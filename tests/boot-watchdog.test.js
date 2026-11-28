@@ -73,13 +73,15 @@ function setup(opts) {
       if (id === 'auth-overlay') return gate;
       if (id === 'auth-overlay-content') return content;
       if (id === 'gate-retry-btn') return null;
-      if (id === 'gate-guest-btn') return null;
+      if (id === 'gate-login-page-btn') return null;
       return null;
     },
     createElement() { const el = makeEl(); created.push(el); return el; }
   };
   const reloadCalls = { n: 0 };
   const reload = () => { reloadCalls.n++; return reloadCalls.n; };
+  const assignCalls = [];
+  const replaceCalls = [];
   const ctx = {
     CA_FETCH_TIMEOUT_MS: undefined, // filled by the sliced code
     document: documentStub,
@@ -92,7 +94,11 @@ function setup(opts) {
         return timers.length;
       },
       clearTimeout(id) { if (opts.realTimers && id) globalThis.clearTimeout(id); },
-      location: { reload }
+      location: {
+        reload,
+        assign: (url) => { assignCalls.push(url); return assignCalls.length; },
+        replace: (url) => { replaceCalls.push(url); return replaceCalls.length; }
+      }
     },
     console: { warn() {}, error() {}, info() {} },
     fetch: opts.fetch,
@@ -110,11 +116,15 @@ function setup(opts) {
     caSettled: (v) => { ctx.__settled = v; },
     caOpenOnboarding: () => { ctx.__onboarding = true; },
     caEnsureFreshToken: async () => { if (opts.refreshFails) throw new Error('invalid_grant: Token use in session invalid'); return { ok: true }; },
-    caFetchProfile: async () => { if (opts.bumpBeforeProfile) vm.runInContext('caBootRunId = 99;', ctx); return opts.profile || null; }
+    caFetchProfile: async () => {
+      if (opts.profileFetchFails) throw new Error('network down');
+      if (opts.bumpBeforeProfile) vm.runInContext('caBootRunId = 99;', ctx);
+      return opts.profile || null;
+    }
   };
   vm.createContext(ctx);
   vm.runInContext(loadCode(), ctx);
-  return { ctx, gate, content, wrap, spinner, errEl, retryBtn, created, timers, reload, reloadCalls };
+  return { ctx, gate, content, wrap, spinner, errEl, retryBtn, created, timers, reload, reloadCalls, assignCalls, replaceCalls };
 }
 const tick = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
 
@@ -158,20 +168,20 @@ test('caFetchWithTimeout falls back to plain fetch without AbortController', asy
   assert.equal(sawSignal, false);
 });
 
-test('caGateStuck replaces the spinner with an error, retry (reload) and guest buttons', () => {
-  const { ctx, content, wrap, created, reloadCalls } = setup({});
+test('caGateStuck replaces the spinner with an error, retry (reload) and login-page buttons', () => {
+  const { ctx, content, wrap, created, reloadCalls, assignCalls } = setup({});
   ctx.caGateStuck('Terlalu lama.');
   const htmls = created.map(b => b.id);
   assert.ok(htmls.includes('gate-retry-btn'), 'retry button created');
-  assert.ok(htmls.includes('gate-guest-btn'), 'guest button created');
+  assert.ok(htmls.includes('gate-login-page-btn'), 'login-page button created (no guest fallback)');
   const retryBtn = created.find(b => b.id === 'gate-retry-btn');
-  const guestBtn = created.find(b => b.id === 'gate-guest-btn');
+  const loginBtn = created.find(b => b.id === 'gate-login-page-btn');
   assert.ok(content.children.some(c => c.className === 'gate-error'), 'error message shown');
   retryBtn.onclick();
   assert.equal(reloadCalls.n, 1, 'retry reloads the page');
-  guestBtn._listeners.click[0]();
-  assert.match(ctx.__guestNote, /Guest/);
-  assert.equal(vm.runInContext('caBootRunId', ctx), 1, 'guest fallback invalidates the running boot');
+  loginBtn._listeners.click[0]();
+  assert.deepEqual(assignCalls, ['welcome.html'], 'login fallback opens the welcome page');
+  assert.equal(vm.runInContext('caBootRunId', ctx), 1, 'login fallback invalidates the running boot');
 });
 
 test('caGateStuck is a no-op once the gate resolved or no spinner is showing', () => {
@@ -221,12 +231,15 @@ test('caBootProfileStep abandons a stale run after the fallback took over', asyn
   assert.equal(ctx.__hooks, undefined);
 });
 
-test('caBootProfileStep enters guest mode on refresh failure, but not on a stale run', async () => {
+test('caBootProfileStep redirects to the login page on refresh failure, but not on a stale run', async () => {
   const failing = setup({ refreshFails: true });
   vm.runInContext('caBootRunId = 1;', failing.ctx);
   await failing.ctx.caBootProfileStep(false, 1);
-  assert.match(failing.ctx.__guestNote, /invalid_grant/);
-  assert.equal(failing.ctx.__cleared, true);
+  assert.equal(failing.ctx.__cleared, true, 'invalid stored session cleared');
+  assert.equal(failing.replaceCalls.length, 1, 'redirects to the login page (no guest mode)');
+  assert.match(failing.replaceCalls[0], /welcome\.html\?error=/);
+  assert.match(failing.replaceCalls[0], /invalid_grant/);
+  assert.equal(failing.ctx.__settled, undefined);
 
   const stale = setup({ refreshFails: true, bumpBeforeProfile: false });
   vm.runInContext('caBootRunId = 1;', stale.ctx);
@@ -236,6 +249,16 @@ test('caBootProfileStep enters guest mode on refresh failure, but not on a stale
     throw new Error('invalid_grant');
   };
   await stale.ctx.caBootProfileStep(false, 1);
-  assert.equal(stale.ctx.__guestNote, undefined, 'no guest mode for an abandoned run');
+  assert.equal(stale.replaceCalls.length, 0, 'no redirect for an abandoned run');
   assert.equal(stale.ctx.__cleared, undefined, 'stored session not cleared for an abandoned run');
+});
+
+test('a profile-fetch failure keeps the session and shows the retry fallback (no login-page loop)', async () => {
+  const failing = setup({ profileFetchFails: true });
+  vm.runInContext('caBootRunId = 1;', failing.ctx);
+  await failing.ctx.caBootProfileStep(false, 1);
+  assert.equal(failing.replaceCalls.length, 0, 'no redirect while the session is still valid');
+  const ids = failing.created.map(b => b.id);
+  assert.ok(ids.includes('gate-retry-btn'), 'retry fallback rendered');
+  assert.equal(failing.ctx.__cleared, undefined, 'session kept');
 });

@@ -9,7 +9,6 @@
   var CRATE_BUCKET = 'chiroot-crate';
   var LS_THEME = 'chiroot_theme_v1';
   var LS_DISPLAY = 'chiroot_display_v1';
-  var LS_GUEST_OK = 'chiroot_guest_ok';
   var WELCOME_URL = 'welcome.html';
   var PAGE_SIZE = 24;
 
@@ -123,18 +122,14 @@
   }
 
   /* ==================================================================
-     1. GATE: pengunjung tanpa sesi -> welcome.html (flag Guest dihormati)
+     1. GATE: Chiroot tanpa mode guest — pengunjung tanpa sesi SELALU
+        diarahkan ke welcome.html untuk login (Google) lebih dulu.
      ================================================================== */
   var _guestMode = window.caEnterGuestMode;
-  window.caEnterGuestMode = function (note) {
-    var hasSession = !!(window.ChirootAuth && ChirootAuth.session);
-    if (!hasSession) {
-      var ok = false;
-      try { ok = localStorage.getItem(LS_GUEST_OK) === '1'; } catch (e) {}
-      if (!ok) {
-        window.location.replace(WELCOME_URL);
-        return Promise.resolve();
-      }
+  window.caEnterGuestMode = function () {
+    if (!(window.ChirootAuth && ChirootAuth.session)) {
+      window.location.replace(WELCOME_URL);
+      return Promise.resolve();
     }
     return _guestMode.apply(this, arguments);
   };
@@ -143,7 +138,7 @@
   var _doSignOut = window.caDoSignOut;
   window.caDoSignOut = function () {
     var r = _doSignOut.apply(this, arguments);
-    try { localStorage.removeItem(LS_GUEST_OK); } catch (e) {}
+    try { localStorage.removeItem('chiroot_guest_ok'); } catch (e) {}
     window.setTimeout(function () { window.location.replace(WELCOME_URL); }, 700);
     return r;
   };

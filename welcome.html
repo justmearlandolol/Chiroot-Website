@@ -1,50 +1,223 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="light">
+<html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign in — Chiroot</title>
+  <title>Masuk — Chiroot</title>
   <meta name="robots" content="noindex">
-  <meta name="description" content="Masuk ke Chiroot dengan akun Google untuk menyimpan dan membagikan lagu.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://astuagdezahmuuwjoghf.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
-  <meta name="theme-color" content="#ececf1">
+  <meta name="description" content="Masuk ke Chiroot untuk menyimpan, memutar, dan membagikan lagu dari device mana saja.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://astuagdezahmuuwjoghf.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+  <meta name="theme-color" content="#000000">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" type="image/png" href="favicon.png">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css">
+  <style>
+    /* Halaman login Chiroot: latar hitam penuh, kartu tengah, aksen geometris
+       di sudut atas & bawah (kerangka garis tipis, tanpa gambar/emoji). */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      background: #000;
+      color: #fff;
+      font-family: 'Plus Jakarta Sans', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 20px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* ---------- dekorasi geometris sudut atas & bawah ---------- */
+    .deco { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+    .deco i { position: absolute; display: block; border: 1px solid rgba(255,255,255,.10); }
+    /* sudut atas kiri: lingkaran konsentris + kotak miring */
+    .deco .c1 { top: -56px; left: -56px; width: 180px; height: 180px; border-radius: 50%; }
+    .deco .c2 { top: -28px; left: -28px; width: 120px; height: 120px; border-radius: 50%; border-color: rgba(30,215,96,.22); }
+    .deco .s1 { top: 64px; left: 88px; width: 34px; height: 34px; transform: rotate(24deg); }
+    .deco .t1 { top: 34px; left: 178px; width: 0; height: 0; border: 13px solid transparent; border-bottom-color: rgba(255,255,255,.12); border-top-width: 0; transform: rotate(14deg); }
+    /* sudut atas kanan */
+    .deco .s2 { top: 40px; right: 96px; width: 46px; height: 46px; transform: rotate(45deg); border-color: rgba(30,215,96,.20); }
+    .deco .c3 { top: 96px; right: 52px; width: 22px; height: 22px; border-radius: 50%; }
+    /* sudut bawah kiri */
+    .deco .s3 { bottom: 84px; left: 64px; width: 30px; height: 30px; transform: rotate(-18deg); }
+    .deco .c4 { bottom: -64px; left: -64px; width: 170px; height: 170px; border-radius: 50%; border-color: rgba(255,255,255,.08); }
+    /* sudut bawah kanan: lingkaran konsentris + segitiga */
+    .deco .c5 { bottom: -70px; right: -70px; width: 210px; height: 210px; border-radius: 50%; }
+    .deco .c6 { bottom: -34px; right: -34px; width: 132px; height: 132px; border-radius: 50%; border-color: rgba(30,215,96,.20); }
+    .deco .t2 { bottom: 60px; right: 150px; width: 0; height: 0; border: 12px solid transparent; border-bottom-color: rgba(255,255,255,.12); border-top-width: 0; transform: rotate(-10deg); }
+    .deco .s4 { bottom: 118px; right: 92px; width: 24px; height: 24px; transform: rotate(30deg); }
+    @media (max-width: 480px) {
+      .deco .s1, .deco .t1, .deco .s3, .deco .t2, .deco .s4 { display: none; }
+      .deco .c1, .deco .c4, .deco .c5 { opacity: .7; }
+    }
+
+    /* ---------- kartu utama ---------- */
+    .auth-card {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 380px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .auth-logo { width: 64px; height: 64px; margin-bottom: 22px; display: block; }
+    .auth-title {
+      font-size: 30px;
+      line-height: 1.25;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      margin-bottom: 26px;
+      max-width: 260px;
+    }
+    .auth-form { width: 100%; display: flex; flex-direction: column; gap: 14px; }
+    .auth-label {
+      display: block;
+      text-align: left;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 6px;
+    }
+    .auth-input {
+      width: 100%;
+      height: 46px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid #3d3d3d;
+      background: #121212;
+      color: #fff;
+      font-size: 14.5px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .15s ease;
+    }
+    .auth-input:focus { border-color: #fff; }
+    .auth-input::placeholder { color: #7a7a7a; }
+    .auth-error {
+      display: none;
+      text-align: left;
+      font-size: 12.5px;
+      color: #f15e5e;
+      margin-top: -6px;
+    }
+    .auth-btn {
+      width: 100%;
+      height: 46px;
+      border-radius: 24px;
+      border: none;
+      cursor: pointer;
+      font-size: 14.5px;
+      font-weight: 800;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      transition: transform .05s ease, background .15s ease, border-color .15s ease;
+    }
+    .auth-btn:active { transform: scale(.985); }
+    .auth-btn[disabled] { opacity: .6; cursor: default; }
+    .auth-btn-primary { background: #1ed760; color: #000; }
+    .auth-btn-primary:hover { background: #3be477; }
+    .auth-btn-google { background: transparent; color: #fff; border: 1px solid #7a7a7a; }
+    .auth-btn-google:hover { border-color: #fff; }
+    .auth-btn-google img { width: 19px; height: 19px; display: block; }
+    .auth-divider {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #b3b3b3;
+      font-size: 12.5px;
+      font-weight: 700;
+      margin: 8px 0;
+    }
+    .auth-divider::before, .auth-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: #2a2a2a;
+    }
+    .auth-status { font-size: 13px; color: #b3b3b3; min-height: 1.3em; margin-top: 10px; }
+    .auth-status.error { color: #f15e5e; }
+    .auth-status .wl-spinner {
+      display: inline-block;
+      width: 13px; height: 13px;
+      border: 2px solid rgba(255,255,255,.25);
+      border-top-color: #fff;
+      border-radius: 50%;
+      margin-right: 7px;
+      vertical-align: -2px;
+      animation: wl-spin .8s linear infinite;
+    }
+    @keyframes wl-spin { to { transform: rotate(360deg); } }
+    .auth-signup {
+      margin-top: 30px;
+      font-size: 13.5px;
+      color: #a7a7a7;
+    }
+    .auth-signup button {
+      background: none;
+      border: none;
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      padding: 0;
+    }
+    .auth-signup button:hover { color: #1ed760; }
+    .auth-fine {
+      position: relative;
+      z-index: 1;
+      margin-top: 34px;
+      font-size: 11.5px;
+      color: #6a6a6a;
+      text-align: center;
+    }
+  </style>
 </head>
-<body class="wl-body">
-  <main class="wl-card" role="main">
-    <img class="wl-logo" src="favicon.svg" alt="Logo Chiroot" width="56" height="56">
-    <h1 class="wl-title">Chiroot</h1>
-    <p class="wl-tagline">Semua musik, tanpa batas.</p>
+<body>
+  <div class="deco" aria-hidden="true">
+    <i class="c1"></i><i class="c2"></i><i class="s1"></i><i class="t1"></i>
+    <i class="s2"></i><i class="c3"></i>
+    <i class="s3"></i><i class="c4"></i>
+    <i class="c5"></i><i class="c6"></i><i class="t2"></i><i class="s4"></i>
+  </div>
 
-    <div class="wl-fields">
-      <button type="button" class="wl-btn" id="wl-login">
-        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-          <path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303C33.902 32.659 29.406 36 24 36c-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/>
-          <path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/>
-          <path fill="#4CAF50" d="M24 44c5.164 0 9.92-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/>
-          <path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571.001-.001.002-.001.003-.002l6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/>
-        </svg>
-        <span>Sign in with Google</span>
-      </button>
+  <main class="auth-card" role="main">
+    <img class="auth-logo" src="favicon.svg" alt="Logo Chiroot" width="64" height="64">
+    <h1 class="auth-title">Selamat datang kembali</h1>
 
-      <button type="button" class="wl-btn wl-btn-ghost" id="wl-guest">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>
-        </svg>
-        <span>Lanjut sebagai Guest</span>
-      </button>
-    </div>
+    <form class="auth-form" id="auth-form" novalidate>
+      <div>
+        <label class="auth-label" for="wl-email">Email</label>
+        <input class="auth-input" type="email" id="wl-email" name="email" placeholder="email@contoh.com" autocomplete="email" inputmode="email" maxlength="100">
+        <p class="auth-error" id="wl-email-error"></p>
+      </div>
+      <button type="submit" class="auth-btn auth-btn-primary" id="wl-continue">Lanjutkan</button>
+    </form>
 
-    <p class="wl-status" id="wl-status" role="status" aria-live="polite"></p>
+    <div class="auth-divider">atau</div>
 
-    <p class="wl-note">Gratis • Tanpa iklan • Lagu &amp; profilmu tersinkron<br>lewat akun Google di semua device.</p>
-    <p class="wl-fine">Chiroot · Est. 1924</p>
+    <button type="button" class="auth-btn auth-btn-google" id="wl-google">
+      <img src="assets/img/google-g.svg" alt="" width="19" height="19">
+      <span>Lanjutkan dengan Google</span>
+    </button>
+
+    <p class="auth-status" id="wl-status" role="status" aria-live="polite"></p>
+
+    <p class="auth-signup">Tidak punya akun? <button type="button" id="wl-signup">Daftar</button></p>
   </main>
+
+  <p class="auth-fine">Chiroot · Semua musik, tanpa batas</p>
 
   <script src="js/welcome.js" defer></script>
 </body>
