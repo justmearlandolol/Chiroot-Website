@@ -702,50 +702,6 @@
     </div>
   </div>
 
-  <div class="modal-overlay" id="settings-modal" aria-hidden="true">
-    <div class="modal-card sketch-border" style="max-width:480px;">
-      <button class="modal-close sketchy" id="btn-settings-close" aria-label="Close">✕</button>
-      <h3 class="modal-title settings-modal-title">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" aria-hidden="true"><path d="M 50,15 C 53,16 54,23 57,24 C 61,23 64,19 68,21 C 71,23 69,29 71,32 C 75,34 80,33 82,37 C 83,41 78,45 78,48 C 79,52 84,54 83,59 C 82,62 76,62 74,66 C 74,70 77,75 74,78 C 71,81 66,78 63,79 C 60,82 59,88 54,88 C 50,87 49,81 46,80 C 42,81 38,85 34,83 C 31,81 33,75 31,72 C 27,70 22,71 20,67 C 19,63 24,59 24,56 C 23,52 18,50 19,45 C 20,41 26,42 28,38 C 28,34 25,29 28,26 C 31,23 36,26 39,25 C 42,22 43,16 48,15 Z" fill="none" stroke="#333333" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M 50,38 C 57,37 63,42 63,49 C 64,56 57,63 49,62 C 42,62 37,56 38,49 C 39,42 44,39 50,38 Z" fill="none" stroke="#333333" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-        <span>Settings</span>
-      </h3>
-      <p class="modal-sub">Kelola crate dan data kamu. Lagu tersinkron di akun Google.</p>
-
-      <div style="display:flex; flex-direction:column; gap:16px; margin-top:10px;">
-
-        <div class="report-box" style="background:#eef6ea;">
-          <div style="font-family:'Kalam',sans-serif; font-size:14px; color:#7a6548; text-transform:uppercase; letter-spacing:0.5px;">✦ Backup &amp; Restore ZIP</div>
-          <p style="font-family:'Kalam',sans-serif; font-size:13px; color:#5b4630; margin: 4px 0 12px;">Simpan semua lagu crate ke satu file ZIP, atau pulihkan lagu dari file ZIP backup.</p>
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button type="button" class="btn-secondary sketch-border-soft" id="btn-crate-export" style="flex:1 1 150px; display:inline-flex; align-items:center; justify-content:center; gap:8px; text-align:center;">⬇ Export ZIP</button>
-            <button type="button" class="btn-secondary sketch-border-soft" id="btn-crate-import" style="flex:1 1 150px; display:inline-flex; align-items:center; justify-content:center; gap:8px; text-align:center;">⬆ Import ZIP</button>
-          </div>
-          <input type="file" id="crate-zip-input" accept=".zip,application/zip,application/x-zip-compressed" hidden>
-          <p id="crate-zip-status" style="font-family:'Kalam',sans-serif; font-size:12.5px; color:#7a6548; margin:10px 0 0; min-height:1.2em; word-break:break-word;"></p>
-        </div>
-
-        <div class="report-box" style="background:#fff4f0;">
-          <div style="font-family:'Kalam',sans-serif; font-size:14px; color:#7a6548; text-transform:uppercase; letter-spacing:0.5px;">️ Danger Zone</div>
-          <p style="font-family:'Kalam',sans-serif; font-size:13px; color:#5b4630; margin: 4px 0 12px;">Hapus seluruh data dan kembalikan ke piringan hitam demo.</p>
-          <button type="button" class="reset-btn sketch-border-soft" id="btn-reset-settings" style="width:100%; text-align:center;">↺ Reset Entire Crate</button>
-        </div>
-
-        <div class="report-box">
-          <div style="font-family:'Kalam',sans-serif; font-size:14px; color:#7a6548; text-transform:uppercase; letter-spacing:0.5px;">✦ Credits</div>
-          <div style="margin-top:10px; display:flex; flex-direction:column; gap:6px; font-family:'Kalam',sans-serif; font-size:14px; color:#5b4630;">
-            <div>Developer: <span style="color:#d84a3a;font-weight:600;">[Arlando D.A]</span></div>
-            <div>Website Designer: <span style="color:#c9a227;font-weight:600;">Mancaw | Figma</span></div>
-            <div>Illustrator: <span style="color:#3a8a6a;font-weight:600;">[Nuclear | Open Source Audio Player]</span></div>
-            <div>Special Thanks: <span style="color:#b65a9a;font-weight:600;">[ChirootDevTeam]</span></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="modal-actions" style="margin-top:20px;">
-        <button type="button" class="btn-primary sketch-border-soft" id="btn-settings-ok" style="width:100%;">Tutup</button>
-      </div>
-    </div>
-  </div>
 
   <div class="modal-overlay" id="onboard-modal" aria-hidden="true">
     <div class="modal-card sketch-border" style="max-width:470px;">
@@ -858,40 +814,6 @@
       <p class="form-note">Akun lama tidak di-logout dari server, jadi bisa dipakai balik kapan pun. Tekan ✕ pada sebuah baris untuk melepasnya dari device ini.</p>
     </div>
   </div>
-
-  <div class="modal-overlay" id="guest-save-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="guest-save-title">
-    <div class="modal-card sketch-border" style="max-width:440px;">
-      <button type="button" class="modal-close sketchy" id="btn-guest-save-close" aria-label="Tutup">✕</button>
-      <h3 class="modal-title" id="guest-save-title">Lagu tersimpan di device ini ✦</h3>
-      <p class="modal-sub">Kamu masih mode Guest record ini cuma kesimpen di browser sekarang,Kalau cache dibersihin atau ganti device, lagunya ikut hilang.</p>
-      <p class="modal-sub" style="margin-top:-8px;">Login Google biar semua record kamu diinget & bisa dibuka lagi dari device manapun.</p>
-      <div class="modal-actions" style="flex-direction:column;gap:8px;margin-top:16px;">
-        <button type="button" class="google-btn" id="btn-guest-save-login" style="width:100%;justify-content:center;"><svg viewBox="0 0 48 48" width="19" height="19" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"></path><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"></path><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path></svg><span>Login with Google</span></button>
-        <button type="button" class="btn-secondary sketch-border-soft" id="btn-guest-save-dismiss" style="width:100%;">Lanjut sebagai Guest</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-(function () {
-  var modal = document.getElementById('guest-save-modal');
-  var shown = false;
-  function close() { modal.classList.remove('open'); modal.setAttribute('aria-hidden', 'true'); }
-  window.caShowGuestSaveReminder = function () {
-    if (shown) return;
-    shown = true;
-    modal.classList.add('open');
-    modal.setAttribute('aria-hidden', 'false');
-  };
-  document.getElementById('btn-guest-save-close').addEventListener('click', close);
-  document.getElementById('btn-guest-save-dismiss').addEventListener('click', close);
-  document.getElementById('btn-guest-save-login').addEventListener('click', function () {
-    close();
-    if (typeof caLoginRedirect === 'function') caLoginRedirect();
-  });
-  modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
-})();
-  </script>
 
   <audio id="audio" preload="metadata"></audio>
 
@@ -2339,10 +2261,10 @@ function caAddGateRetry(fn) {
   btn.onclick = fn;
 }
 
-/* Fallback kalau pemeriksaan sesi saat boot menggantung terlalu lama (koneksi macet,
+/* Fallback kalau pemeriksaan sesi saat boot menggantung terlau lama (koneksi macet,
    jaringan lambat, atau error tak terduga): hentikan spinner, tampilkan pesan,
    tombol coba lagi (reload penuh — membatalkan semua request menggantung), dan
-   tombol lanjut sebagai Guest supaya aplikasi tetap bisa dipakai. */
+   tombol menuju halaman login (Chiroot tidak punya mode guest). */
 function caGateStuck(message) {
   const gate = document.getElementById('auth-overlay');
   const content = document.getElementById('auth-overlay-content');
@@ -2353,17 +2275,17 @@ function caGateStuck(message) {
   caGateError(message);
   caAddGateRetry(function () { try { window.location.reload(); } catch (e) {} });
   const wrap = content.querySelector('.gate-btn-wrap');
-  if (wrap && !document.getElementById('gate-guest-btn')) {
-    const guestBtn = document.createElement('button');
-    guestBtn.type = 'button';
-    guestBtn.className = 'btn-secondary sketch-border-soft gate-pick-btn';
-    guestBtn.id = 'gate-guest-btn';
-    guestBtn.textContent = 'Lanjut sebagai Guest';
-    guestBtn.addEventListener('click', function () {
+  if (wrap && !document.getElementById('gate-login-page-btn')) {
+    const loginBtn = document.createElement('button');
+    loginBtn.type = 'button';
+    loginBtn.className = 'btn-secondary sketch-border-soft gate-pick-btn';
+    loginBtn.id = 'gate-login-page-btn';
+    loginBtn.textContent = 'Buka halaman login';
+    loginBtn.addEventListener('click', function () {
       caBootRunId++; // batalkan boot lama yang masih menggantung agar tidak menimpa fallback
-      caEnterGuestMode('Mode Guest ✦ lagu lokal tetap bisa diputar. Login lagi dari tombol di atas kapan pun kamu siap.');
+      window.location.assign('welcome.html');
     });
-    wrap.appendChild(guestBtn);
+    wrap.appendChild(loginBtn);
   }
 }
 
@@ -2899,7 +2821,8 @@ function caDoSignOut() {
     caRenderTopbar();
     caRenderGreeting();
     document.dispatchEvent(new CustomEvent('chiroot:live-logout'));
-    await caEnterGuestMode('Sampai jumpa lagi! Kamu masih bisa dengar musik sebagai Guest.');
+    // Tanpa mode guest: setelah keluar kembali ke halaman login.
+    window.location.replace('welcome.html');
   }).catch(function (err) {
     showToast('Gagal keluar: ' + (err && err.message ? err.message : err));
   });
@@ -3003,7 +2926,8 @@ async function caBootProfileStep(fresh, runId) {
       if (runId !== caBootRunId) return; // fallback sudah mengambil alih
       ChirootAuth.session = null;
       caClearSession();
-      await caEnterGuestMode('Sesi login sudah tidak valid (' + (err && err.message ? err.message : err) + ') — lanjut sebagai Guest. Login lagi buat sinkron cloud.');
+      // Sesi tidak valid lagi: tanpa mode guest, kembali ke halaman login.
+      window.location.replace('welcome.html?error=' + encodeURIComponent('sesi_berakhir') + '&error_description=' + encodeURIComponent(('Sesi login sudah tidak valid (' + (err && err.message ? err.message : err) + '). Silakan login lagi.').slice(0, 180)));
       return;
     }
   }
@@ -3014,7 +2938,9 @@ async function caBootProfileStep(fresh, runId) {
   } catch (err) {
     console.warn('profile fetch failed', err);
     if (runId !== caBootRunId) return;
-    await caEnterGuestMode('Gagal memuat profil (' + (err && err.message ? err.message : 'terjadi kesalahan') + ') — lanjut sebagai Guest.');
+    // Sesi masih valid (token OK), hanya profil yang gagal dimuat — jangan
+    // kick ke halaman login (bisa loop); tampilkan fallback coba lagi.
+    caGateStuck('Gagal memuat profil (' + (err && err.message ? err.message : 'terjadi kesalahan') + '). Periksa koneksi lalu coba lagi.');
     return;
   }
   if (runId !== caBootRunId) return;
@@ -3047,7 +2973,8 @@ async function caBoot() {
       return;
     }
     ChirootAuth.session = null;
-    await caEnterGuestMode('Login gagal' + (err && err.message ? ': ' + err.message : '') + ' — lanjut sebagai Guest. Coba login lagi dari tombol di atas.');
+    // Tanpa mode guest: login gagal -> kembali ke halaman login dengan pesan.
+    window.location.replace('welcome.html?error=login_gagal&error_description=' + encodeURIComponent((err && err.message ? err.message : 'Gagal menukar kode OAuth.').slice(0, 180)));
     return;
   }
   if (window.__CHIROOT_OAUTH_POPUP_RECEIVER__) {
@@ -3059,7 +2986,8 @@ async function caBoot() {
     ChirootAuth.session = caLoadSession();
   }
   if (!ChirootAuth.session) {
-    await caEnterGuestMode();
+    // Chiroot tidak mengizinkan guest: wajib login lewat halaman welcome.
+    window.location.replace('welcome.html');
     return;
   }
   await caBootProfileStep(fromCallback, runId);
@@ -5324,7 +5252,6 @@ function setupAddModal(){
       ok = true;
 
       loadTrack(tracks.length-1, true, true);
-      if(!authed){ ok = '✦ Tersimpan di device ini (mode Guest)'; if (typeof caShowGuestSaveReminder === 'function') caShowGuestSaveReminder(); }
     } catch(err){
       console.error(err);
       alert('Gagal menyimpan track: ' + (err && err.message ? err.message : err));
@@ -6391,29 +6318,11 @@ function setupCrateBackup(){
 }
 
 function setupSettings(){
-  const modal = $('#settings-modal');
+  // Settings kini halaman tersendiri (settings.html) — semua tombol settings
+  // (sidebar, topbar, bottom-nav, menu pemutar) mengarah ke sana.
   const btnOpen = $('#btn-settings-open');
-  const btnClose = $('#btn-settings-close');
-  const btnOk = $('#btn-settings-ok');
-
   if(btnOpen) btnOpen.addEventListener('click', () => {
-    modal.classList.add('open');
-    modal.setAttribute('aria-hidden', 'false');
-  });
-
-  const close = () => {
-    modal.classList.remove('open');
-    modal.setAttribute('aria-hidden', 'true');
-  };
-
-  if(btnClose) btnClose.addEventListener('click', close);
-  if(btnOk) btnOk.addEventListener('click', close);
-  if(modal) modal.addEventListener('click', (e) => { if(e.target === modal) close(); });
-
-  const btnReset = document.getElementById('btn-reset-settings');
-  if (btnReset) btnReset.addEventListener('click', () => {
-    close();
-    resetCrate();
+    window.location.assign('settings.html');
   });
 }
 

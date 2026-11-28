@@ -1,5 +1,9 @@
-/* Chiroot welcome — Google-only sign-in (PKCE, flow identik dengan Main.html).
-   Konstanta Supabase dibaca dari window.CHIROOT_CONFIG bila ada, sama seperti Main.html. */
+/* Chiroot login page — Google-only sign-in (PKCE, alur identik dengan Main.html).
+   Chiroot tidak memiliki mode guest: satu-satunya cara masuk adalah akun Google.
+   Field email bersifat opsional: bila diisi, diteruskan sebagai login_hint ke
+   Google (param diteruskan Supabase /auth/v1/authorize ke provider) sehingga
+   pemilih akun Google terisi otomatis. Tombol "Daftar" memakai prompt
+   select_account untuk mendaftar dengan akun Google lain. */
 (function () {
   'use strict';
 
@@ -13,7 +17,6 @@
 
   var AUTH_KEY = 'chiroot_auth_v1';
   var PKCE_KEY = 'chiroot_pkce_v1';
-  var GUEST_OK_KEY = 'chiroot_guest_ok';
   var APP_URL = 'Main.html';
 
   function $(id) { return document.getElementById(id); }
@@ -22,7 +25,7 @@
   function setStatus(msg, isError, spinner) {
     var el = $('wl-status');
     if (!el) return;
-    el.className = 'wl-status' + (isError ? ' error' : '');
+    el.className = 'auth-status' + (isError ? ' error' : '');
     el.innerHTML = (spinner ? '<span class="wl-spinner"></span>' : '') + escapeHtml(msg);
   }
 
@@ -66,15 +69,37 @@
     });
   }
 
-  function setBusy(busy) {
-    var btn = $('wl-login');
-    if (!btn) return;
-    btn.disabled = busy;
-    var span = btn.querySelector('span');
-    if (span) span.textContent = busy ? 'Membuka Google…' : 'Sign in with Google';
+  /* Email opsional: kosong boleh (Google memilih akun sendiri), tapi kalau
+     diisi harus berformat email supaya login_hint berguna. */
+  function cleanEmailHint() {
+    var input = $('wl-email');
+    var errEl = $('wl-email-error');
+    var value = input ? String(input.value || '').trim() : '';
+    if (!value) {
+      if (errEl) errEl.style.display = 'none';
+      return { ok: true, hint: '' };
+    }
+    if (value.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) {
+      if (errEl) { errEl.textContent = 'Format email tidak valid.'; errEl.style.display = 'block'; }
+      return { ok: false, hint: '' };
+    }
+    if (errEl) errEl.style.display = 'none';
+    return { ok: true, hint: value };
   }
 
-  function startLogin() {
+  function setBusy(busy) {
+    ['wl-continue', 'wl-google', 'wl-signup'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.disabled = !!busy;
+    });
+    var label = $('wl-continue');
+    if (label) label.textContent = busy ? 'Menyiapkan login…' : 'Lanjutkan';
+  }
+
+  /* opts.loginHint: email untuk login_hint Google.
+     opts.pickAccount: minta Google menampilkan pemilih akun (alur Daftar). */
+  function startLogin(opts) {
+    opts = opts || {};
     if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || SUPABASE_PUBLISHABLE_KEY.indexOf('YOUR_') === 0) {
       setStatus('Konfigurasi Supabase belum lengkap. Hubungi developer Chiroot.', true, false);
       return;
@@ -83,8 +108,12 @@
       setStatus('Browser kamu tidak mendukung kriptografi aman. Pakai browser terbaru.', true, false);
       return;
     }
+    if (opts.loginHint && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(opts.loginHint))) {
+      setStatus('Format email tidak valid.', true, false);
+      return;
+    }
     setBusy(true);
-    setStatus('Menyiapkan login…', false, true);
+    setStatus(opts.signup ? 'Menyiapkan pendaftaran…' : 'Menyiapkan login…', false, true);
     pkcePair()
       .then(function (pair) {
         try { sessionStorage.setItem(PKCE_KEY, pair.verifier); } catch (e) {}
@@ -94,18 +123,14 @@
         params.set('code_challenge', pair.challenge);
         params.set('code_challenge_method', 'S256');
         params.set('redirect_to', new URL(appUrlWithParams(), window.location.href).toString());
+        if (opts.loginHint) params.set('login_hint', opts.loginHint);
+        if (opts.pickAccount) params.set('prompt', 'select_account');
         window.location.assign(base() + '/auth/v1/authorize?' + params.toString());
       })
       .catch(function () {
         setBusy(false);
         setStatus('Gagal menyiapkan login. Coba lagi.', true, false);
       });
-  }
-
-  function continueAsGuest() {
-    try { localStorage.setItem(GUEST_OK_KEY, '1'); } catch (e) {}
-    setStatus('Masuk sebagai Guest…', false, true);
-    window.location.replace(APP_URL);
   }
 
   function boot() {
@@ -130,10 +155,17 @@
       return;
     }
 
-    var btn = $('wl-login');
-    var guest = $('wl-guest');
-    if (btn) btn.addEventListener('click', startLogin);
-    if (guest) guest.addEventListener('click', continueAsGuest);
+    var form = $('auth-form');
+    if (form) form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = cleanEmailHint();
+      if (!email.ok) return;
+      startLogin({ loginHint: email.hint });
+    });
+    var google = $('wl-google');
+    if (google) google.addEventListener('click', function () { startLogin(); });
+    var signup = $('wl-signup');
+    if (signup) signup.addEventListener('click', function () { startLogin({ signup: true, pickAccount: true }); });
   }
 
   if (document.readyState === 'loading') {
