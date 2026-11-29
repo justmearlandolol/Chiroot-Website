@@ -96,7 +96,7 @@ function playerSetup() {
     caBase: () => 'https://supabase.test', caApiKey: () => 'anon-key',
     caCratePublicUrl: p => 'https://supabase.test/storage/v1/object/public/chiroot-crate/' + p,
     showToast: () => {}, refreshDiscover: () => {}, renderPlaylist: () => {}, loadTrack: () => {},
-    tracks: [], playQueue: [], currentIndex: 0, discState: { items: [] },
+    tracks: [], playQueue: [], playlistLoopIds: [], currentIndex: 0, discState: { items: [] },
     caApiCall: async (path, method) => { if (method === 'POST') posts.push([path, method]); return []; },
     fetch: async () => ({ ok: true, json: async () => [] })
   };

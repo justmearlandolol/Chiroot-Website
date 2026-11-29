@@ -1696,6 +1696,7 @@
     caPersistDynamicSongTracks();
     var uniqueIds = ids.filter(function (id, i) { return ids.indexOf(id) === i; });
     playQueue = uniqueIds.slice(1);
+    playlistLoopIds = uniqueIds.slice();
     renderPlaylist();
     loadTrack(queueTrackIndex(uniqueIds[0]), true, false);
     saveState();
