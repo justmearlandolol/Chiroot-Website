@@ -162,6 +162,38 @@ test('playPlaylistSongs does not stack duplicate queue entries', () => {
   assert.equal(ctx.tracks.filter(t => t.id === 'song:' + UUID).length, 1);
 });
 
+test('playPlaylistSongs reuses existing gramophone crate tracks without adding duplicates', () => {
+  const { ctx } = playerSetup();
+  const UUID2 = '22222222-2222-2222-2222-222222222222';
+  let loadedIdx = -1;
+  ctx.tracks = [
+    { id: 'crate-1', title: 'Crate One', artist: 'A', src: 'https://supabase.test/signed/crate-1.mp3', cover: 'https://supabase.test/signed/crate-1.jpg', labelColor: '#d84a3a', vinylColor: '#1e1e24', _audioPath: 'u/crate-1.mp3' },
+    { id: 'crate-2', title: 'Crate Two', artist: 'B', src: 'https://supabase.test/signed/crate-2.mp3', cover: null, labelColor: '#2f8f5b', vinylColor: '#1e1e24', _linkedSongId: UUID2, _audioPath: 'u/crate-2.mp3' },
+    { id: 'song:' + UUID, title: 'Stale Duplicate', artist: 'A', src: 'https://supabase.test/old.mp3', _songId: UUID }
+  ];
+  ctx.detailSongs = [
+    { songs: song({ id: UUID, title: 'Crate One', source_crate_track_id: 'crate-1' }) },
+    { songs: song({ id: UUID2, title: 'Crate Two', source_crate_track_id: null }) }
+  ];
+  ctx.queueTrackIndex = id => ctx.tracks.findIndex(t => String(t.id) === String(id));
+  ctx.loadTrack = idx => { loadedIdx = idx; };
+  ctx.saveState = () => {};
+
+  ctx.playPlaylistSongs(false);
+  assert.equal(ctx.tracks.length, 2);
+  assert.deepEqual(Array.from(ctx.tracks, t => t.id), ['crate-1', 'crate-2']);
+  assert.equal(ctx.tracks[0].src, 'https://supabase.test/signed/crate-1.mp3');
+  assert.equal(ctx.tracks[0].labelColor, '#d84a3a');
+  assert.equal(ctx.tracks[0].cover, 'https://supabase.test/signed/crate-1.jpg');
+  assert.deepEqual(ctx.playQueue, ['crate-2']);
+  assert.equal(loadedIdx, 0);
+
+  ctx.playPlaylistSongs(true);
+  ctx.playSong(ctx.detailSongs[0].songs);
+  assert.equal(ctx.tracks.length, 2);
+  assert.deepEqual(Array.from(ctx.tracks, t => t.id), ['crate-1', 'crate-2']);
+});
+
 function songMenuSetup(viewport) {
   const source = fs.readFileSync('js/app.js', 'utf8');
   const code = cut(source, '  function closeSongMenus(except) {', '  function displayedPlayerTrack()');

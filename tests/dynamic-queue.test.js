@@ -133,3 +133,19 @@ test('restore skips malformed ids and survives fetch failures untouched', async 
   assert.deepEqual(JSON.parse(ls[key()]), [LIVE], 'list kept when the visibility check fails');
   assert.deepEqual(ctx.tracks, [], 'nothing added when the check fails');
 });
+
+test('restore merges into existing crate track without duplicating and prunes redundant dynamic id', async () => {
+  const { ctx, ls, key } = setup();
+  ctx.tracks = [{ id: 'crate-77', title: 'Shared Song', artist: 'Artist', src: 'https://supabase.test/signed/crate-77.mp3', labelColor: '#d84a3a', vinylColor: '#1e1e24' }];
+  ls[key()] = JSON.stringify([LIVE]);
+  ctx.caApiCall = async () => [Object.assign(liveRow(), { source_crate_track_id: 'crate-77' })];
+
+  await ctx.caRestoreDynamicSongTracks();
+  await flush();
+
+  assert.equal(ctx.tracks.length, 1);
+  assert.equal(ctx.tracks[0].id, 'crate-77');
+  assert.equal(ctx.tracks[0]._songId, LIVE);
+  assert.equal(ctx.tracks[0].src, 'https://supabase.test/signed/crate-77.mp3');
+  assert.deepEqual(JSON.parse(ls[key()]), []);
+});
