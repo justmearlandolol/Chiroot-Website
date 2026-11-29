@@ -509,36 +509,75 @@
     };
   }
 
-  /* Cari entri track yang SUDAH mewakili lagu ini berdasarkan ID stabil (bukan judul):
-     1) track "song:<uuid>" yang sama, 2) _songId yang sama,
-     3) track Crate milik pengguna yang terhubung lewat source_crate_track_id lagu.
-     Ini mencegah lagu yang sama muncul dua kali di daftar putar saat diputar dari
-     Discover/Liked/Playlist padahal sudah ada di Crate. */
   function findTrackForSong(song) {
     var songId = String((song && song.id) || '');
-    if (!songId) return -1;
+    if (!songId || typeof tracks === 'undefined' || !Array.isArray(tracks)) return -1;
     var linkedCrateId = song.source_crate_track_id ? String(song.source_crate_track_id) : '';
-    for (var i = 0; i < tracks.length; i++) {
-      var t = tracks[i];
+    var i, t;
+    for (i = 0; i < tracks.length; i++) {
+      t = tracks[i];
+      if (!t || String(t.id).indexOf('song:') === 0) continue;
+      if (linkedCrateId && String(t.id) === linkedCrateId) return i;
+      if (t._songId && String(t._songId) === songId) return i;
+      if (t._linkedSongId && String(t._linkedSongId) === songId) return i;
+    }
+    for (i = 0; i < tracks.length; i++) {
+      t = tracks[i];
       if (!t) continue;
       if (String(t.id) === 'song:' + songId) return i;
       if (t._songId && String(t._songId) === songId) return i;
-      if (linkedCrateId && String(t.id).indexOf('song:') !== 0 && String(t.id) === linkedCrateId) return i;
+      if (t._linkedSongId && String(t._linkedSongId) === songId) return i;
     }
     return -1;
   }
 
-  /* Perbarui track yang sudah ada dengan data lagu tanpa mengganti identitasnya:
-     id lama (termasuk id crate) dipertahankan supaya antrean/index tetap valid. */
   function mergeSongIntoTrack(existing, song) {
     var t = songToTrack(song);
-    return Object.assign({}, existing, t, { id: existing.id, _songId: String(song.id) });
+    var isCrate = String((existing && existing.id) || '').indexOf('song:') !== 0;
+    return Object.assign({}, existing, t, {
+      id: existing.id,
+      _songId: String(song.id),
+      src: (isCrate && existing.src) ? existing.src : t.src,
+      cover: (isCrate && existing.cover) ? existing.cover : (t.cover || existing.cover || null),
+      labelColor: (isCrate && existing.labelColor) ? existing.labelColor : t.labelColor,
+      vinylColor: (isCrate && existing.vinylColor) ? existing.vinylColor : t.vinylColor
+    });
+  }
+
+  function upsertSongTrack(song) {
+    var idx = findTrackForSong(song);
+    if (idx < 0) {
+      tracks.push(songToTrack(song));
+      return tracks.length - 1;
+    }
+    tracks[idx] = mergeSongIntoTrack(tracks[idx], song);
+    var songId = String(song.id);
+    var canonId = String(tracks[idx].id);
+    for (var j = tracks.length - 1; j >= 0; j--) {
+      if (j === idx) continue;
+      var other = tracks[j];
+      if (!other) continue;
+      var sameSong = String(other.id) === 'song:' + songId ||
+        (other._songId && String(other._songId) === songId) ||
+        (other._linkedSongId && String(other._linkedSongId) === songId);
+      if (!sameSong) continue;
+      tracks.splice(j, 1);
+      if (j < idx) idx--;
+      if (typeof currentIndex === 'number') {
+        if (currentIndex === j) currentIndex = idx;
+        else if (currentIndex > j) currentIndex--;
+      }
+      if (typeof playQueue !== 'undefined' && Array.isArray(playQueue)) {
+        for (var q = 0; q < playQueue.length; q++) {
+          if (String(playQueue[q]) === String(other.id)) playQueue[q] = canonId;
+        }
+      }
+    }
+    return idx;
   }
 
   function playSong(song) {
-    var track = songToTrack(song);
-    var idx = findTrackForSong(song);
-    if (idx < 0) { tracks.push(track); idx = tracks.length - 1; } else { tracks[idx] = mergeSongIntoTrack(tracks[idx], song); }
+    var idx = upsertSongTrack(song);
     caPersistDynamicSongTracks();
     try {
       renderPlaylist();
@@ -684,30 +723,44 @@
     try { localStorage.setItem(dynSongsKey(), JSON.stringify(ids.slice(0, DYN_SONGS_MAX))); } catch (e) {}
   }
 
+  function crateLinkedSongIds() {
+    var map = Object.create(null);
+    (tracks || []).forEach(function (t) {
+      if (!t || String(t.id).indexOf('song:') === 0) return;
+      if (t._songId) map[String(t._songId)] = true;
+      if (t._linkedSongId) map[String(t._linkedSongId)] = true;
+    });
+    return map;
+  }
+
   function dynSongIdsInTracks() {
     var ids = [];
+    var crateLinked = crateLinkedSongIds();
     (tracks || []).forEach(function (t) {
-      if (t && t._songId && String(t.id).indexOf('song:') === 0 && ids.indexOf(String(t._songId)) === -1) ids.push(String(t._songId));
+      if (t && t._songId && String(t.id).indexOf('song:') === 0 && !crateLinked[String(t._songId)] && ids.indexOf(String(t._songId)) === -1) {
+        ids.push(String(t._songId));
+      }
     });
     return ids;
   }
 
-  /* Gabungkan (bukan timpa) daftar lagu dinamis — pemanggil bisa terjadi sebelum
-     crate akun baru selesai dimuat, jadi jangan pernah mengecilkan daftar di sini.
-     Pembersihan entri basi dilakukan oleh caRestoreDynamicSongTracks lewat cek RLS. */
   function caPersistDynamicSongTracks() {
     try {
+      var crateLinked = crateLinkedSongIds();
       var current = dynSongIdsInTracks();
-      if (!current.length) return;
       var stored = readDynSongIds();
-      current.forEach(function (id) { if (stored.indexOf(id) === -1) stored.push(id); });
-      writeDynSongIds(stored);
+      var next = stored.filter(function (id) { return !crateLinked[String(id)]; });
+      var changed = next.length !== stored.length;
+      current.forEach(function (id) {
+        if (next.indexOf(id) === -1) {
+          next.push(id);
+          changed = true;
+        }
+      });
+      if (changed) writeDynSongIds(next);
     } catch (e) {}
   }
 
-  /* Muat ulang lagu dinamis ke `tracks` sebelum restoreState(). Lagu yang sudah
-     tidak terlihat (dihapus pemilik lain/dijadikan privat) otomatis dibuang
-     karena query tunduk pada RLS songs. */
   function caRestoreDynamicSongTracks() {
     var stored = readDynSongIds();
     var valid = [];
@@ -722,16 +775,13 @@
       var kept = [];
       (rows || []).forEach(function (song) {
         if (!song || !song.id) return;
-        var track = songToTrack(song);
-        var idx = -1;
-        for (var i = 0; i < tracks.length; i++) {
-          if (String(tracks[i].id) === track.id) { idx = i; break; }
+        var idx = upsertSongTrack(song);
+        if (tracks[idx] && String(tracks[idx].id).indexOf('song:') === 0 && kept.indexOf(String(song.id)) === -1) {
+          kept.push(String(song.id));
         }
-        if (idx < 0) tracks.push(track);
-        kept.push(String(song.id));
       });
-      writeDynSongIds(kept); // buang id yang sudah tidak terlihat
-    }).catch(function () { /* offline/gagal: biarkan daftar tetap, coba lagi reload berikutnya */ });
+      writeDynSongIds(kept);
+    }).catch(function () {});
   }
   window.caPersistDynamicSongTracks = caPersistDynamicSongTracks;
   window.caRestoreDynamicSongTracks = caRestoreDynamicSongTracks;
@@ -1151,8 +1201,15 @@
     if (!hooks || typeof hooks[name] !== 'function') return;
     var orig = hooks[name];
     hooks[name] = function () {
-      var r = orig.apply(this, arguments);
-      try { after.apply(this, arguments); } catch (e) { console.warn('hook wrap failed', e); }
+      var self = this, args = arguments;
+      var r = orig.apply(self, args);
+      if (r && typeof r.then === 'function') {
+        return r.then(function (val) {
+          try { after.apply(self, args); } catch (e) { console.warn('hook wrap failed', e); }
+          return val;
+        });
+      }
+      try { after.apply(self, args); } catch (e) { console.warn('hook wrap failed', e); }
       return r;
     };
   }
@@ -1165,8 +1222,6 @@
     if (currentRoute() === 'playlists') refreshMyPlaylists();
     if (currentRoute() === 'playlist') refreshPlaylistDetail();
     handleDeepLink();
-    /* crate sudah selesai dimuat — kalau user sedang di My Songs,
-       refresh supaya daftar "Masih di Crate" langsung terisi */
     if (currentRoute() === 'songs') refreshSongs();
   });
   wrapHook('onProfileUpdated', function () { renderProfileBox(); });
@@ -1188,14 +1243,10 @@
           showToast('Lagu tidak ditemukan atau sudah dibuat privat.');
           return;
         }
-        var track = songToTrack(song);
-        var exists = -1;
-        for (var i = 0; i < tracks.length; i++) {
-          if (String(tracks[i].id) === track.id) { exists = i; break; }
-        }
-        if (exists < 0) { tracks.push(track); exists = tracks.length - 1; }
+        var exists = upsertSongTrack(song);
+        caPersistDynamicSongTracks();
         renderPlaylist();
-        loadTrack(exists, false, true); // JANGAN autoplay — tunggu aksi user
+        loadTrack(exists, false, true);
         navigate('home');
         showToast('"' + song.title + '" — dibagikan oleh ' + (song.owner_name || 'pengguna Chiroot') + '. Tekan play untuk mendengarkan.');
       })
@@ -1629,14 +1680,25 @@
     ensureTrackSong(track).then(function (song) { if (!track._songId) track._linkedSongId = song.id; if (action === 'like') toggleLike(song); else showPicker(song); }).catch(function (err) { showToast(err.message || String(err)); });
   }
   function playPlaylistSongs(shuffle) {
-    var songs = detailSongs.map(function (row) { return row.songs; });
+    var songs = detailSongs.map(function (row) { return row.songs; }).filter(Boolean);
     if (!songs.length) { showToast('Playlist kosong.'); return; }
-    if (shuffle) for (var i = songs.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), tmp = songs[i]; songs[i] = songs[j]; songs[j] = tmp; }
-    var ids = songs.map(function (song) { var t = songToTrack(song), idx = tracks.findIndex(function (x) { return String(x.id) === t.id; }); if (idx < 0) tracks.push(t); else tracks[idx] = t; return t.id; });
+    if (shuffle) {
+      for (var i = songs.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1)), tmp = songs[i];
+        songs[i] = songs[j];
+        songs[j] = tmp;
+      }
+    }
+    var ids = songs.map(function (song) {
+      var idx = upsertSongTrack(song);
+      return String(tracks[idx].id);
+    });
     caPersistDynamicSongTracks();
-    // Jangan tumpuk entri antrean yang sama persis (id stabil) dari aksi berulang.
     var uniqueIds = ids.filter(function (id, i) { return ids.indexOf(id) === i; });
-    playQueue = uniqueIds.slice(1); renderPlaylist(); loadTrack(queueTrackIndex(uniqueIds[0]), true, false); saveState();
+    playQueue = uniqueIds.slice(1);
+    renderPlaylist();
+    loadTrack(queueTrackIndex(uniqueIds[0]), true, false);
+    saveState();
   }
   $('playlist-create').addEventListener('click', function () { openPlaylistForm(null, false); });
   $('playlist-cancel').addEventListener('click', function () { playlistDialog.close(); if (createFromPicker && pickerSong) showPicker(pickerSong); });
