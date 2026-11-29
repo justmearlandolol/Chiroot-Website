@@ -176,6 +176,18 @@ html[data-theme='light'] .modal-card {
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
   border-right: 1px solid var(--cr-glass-line);
   z-index: 40;
+  /* Di layar pendek sidebar bisa di-scroll internal supaya footer
+     (profil, Ganti Akun, Logout) tidak pernah tak terjangkau. */
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.app-sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+.app-sidebar > * {
+  flex-shrink: 0;
 }
 
 .app-brand {
@@ -331,6 +343,26 @@ html[data-theme='light'] .modal-card {
   margin-top: auto;
   border-top: 1px solid var(--cr-line);
   padding-top: 12px;
+}
+
+/* Ganti Akun + Logout berdempet satu baris supaya footer hemat ruang. */
+.app-footer-actions {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.app-footer-actions .app-logout {
+  margin-top: 0;
+  padding: 7px 6px;
+  min-width: 0;
+}
+
+.app-footer-actions .app-logout-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-profile {
@@ -1981,6 +2013,10 @@ html[data-theme='light'] .cmp-backdrop {
 .persistent-player button:focus-visible, .persistent-player input:focus-visible, .song-menu summary:focus-visible { outline: 2px solid var(--cr-accent); outline-offset: 2px; }
 @media (min-width: 769px) { body.has-persistent-player .app-main { padding-bottom: 105px; } }
 @media (max-width: 768px) { .persistent-player { display: none; } .liked-header { align-items: center; gap: 16px; } .liked-cover { width: 115px; } }
+/* Player bar fixed setinggi ~90px menutupi bawah viewport JUGA di area sidebar —
+   beri padding bawah yang sama agar footer sidebar (profil, Ganti Akun, Logout)
+   tidak ketutup player. */
+@media (min-width: 769px) { body.has-persistent-player .app-sidebar { padding-bottom: 105px; } }
 .persistent-extra { display: flex; justify-self: end; align-items: center; gap: 14px; }
 .persistent-extra button[hidden] { display: none; }
 
