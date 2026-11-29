@@ -462,6 +462,7 @@
       stateEl.style.display = 'block';
       return;
     }
+    if (typeof closeSongMenus === 'function') closeSongMenus();
     stateEl.style.display = 'none';
     listEl.innerHTML = items.map(function (s, i) {
       var mine = authed() && s.owner_id === uid();
@@ -475,13 +476,12 @@
             (s.published_at ? ' · ' + esc(fmtDate(s.published_at)) : '') + '</p>' +
         '</div>' +
         '<div class="song-actions">' +
-          '<button class="song-btn primary" data-song-play="' + i + '">' + ICONS.play + ' Putar</button>' +
+          '<button type="button" class="song-btn primary" data-song-play="' + i + '">' + ICONS.play + ' Putar</button>' +
           '<details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel">' +
-          '<button data-add-source="discover" data-add-index="' + i + '">＋ Tambah ke playlist</button>' +
-          '<button data-like-source="discover" data-like-index="' + i + '">♡ Suka / batal suka</button>' +
-          '<button data-song-share="' + i + '">Salin link</button>' +
-          SONG_APP_BUTTONS('discover', i) +
-          (mine ? '<button data-song-unpublish="' + i + '">Jadikan privat</button><button data-song-del="' + i + '">Hapus lagu</button>' : '') +
+          '<button type="button" data-add-source="discover" data-add-index="' + i + '">＋ Tambah ke playlist</button>' +
+          '<button type="button" data-like-source="discover" data-like-index="' + i + '">♡ Suka / batal suka</button>' +
+          '<button type="button" data-song-share="' + i + '">Salin link</button>' +
+          (mine ? '<button type="button" data-song-unpublish="' + i + '">Jadikan privat</button><button type="button" data-song-del="' + i + '">Hapus lagu</button>' : '') +
           '</div></details>' +
         '</div>' +
       '</li>';
@@ -549,7 +549,7 @@
     }
   }
 
-  $('disc-list').addEventListener('click', function (e) {
+  document.addEventListener('click', function (e) {
     var playBtn = e.target.closest('[data-song-play]');
     var shareBtn = e.target.closest('[data-song-share]');
     var unpBtn = e.target.closest('[data-song-unpublish]');
@@ -784,12 +784,10 @@
   }
 
   function renderMySongs(cloudEl, crateEl, localOnly) {
+    if (typeof closeSongMenus === 'function') closeSongMenus();
     if (songsCache.length) {
       cloudEl.innerHTML = songsCache.map(function (s, i) {
         var isPub = s.visibility === 'public';
-        /* Cover selalu dari songCoverUrl: baris privat yang pernah dipublikasikan
-           masih menyimpan cover di chiroot-shared (source_bucket tetap chiroot-shared
-           setelah unpublish), baris privat murni memakai cover di chiroot-crate. */
         var cover = songCoverUrl(s);
         return '<li class="song-row" data-song-idx="' + i + '">' +
           '<div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</div>' +
@@ -798,14 +796,13 @@
             '<p class="song-sub">' + (isPub ? 'Publik' : 'Privat') + (s.created_at ? ' · ' + esc(fmtDate(s.created_at)) : '') + '</p>' +
           '</div>' +
           '<div class="song-actions">' +
-            '<button class="song-btn primary" data-my-play="' + i + '">' + ICONS.play + ' Putar</button>' +
+            '<button type="button" class="song-btn primary" data-my-play="' + i + '">' + ICONS.play + ' Putar</button>' +
             '<details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel">' +
-            '<button data-add-source="mine" data-add-index="' + i + '">＋ Tambah ke playlist</button>' +
-            '<button data-like-source="mine" data-like-index="' + i + '">♡ Suka / batal suka</button>' +
-            (isPub ? '<button data-my-share="' + i + '">Salin link</button>' : '') +
-            SONG_APP_BUTTONS('mine', i) +
-            (isPub ? '<button data-my-unpub="' + i + '">Jadikan privat</button>' : '<button data-my-pub="' + i + '">Publikasikan</button>') +
-            '<button data-my-del="' + i + '">Hapus lagu</button></div></details>' +
+            '<button type="button" data-add-source="mine" data-add-index="' + i + '">＋ Tambah ke playlist</button>' +
+            '<button type="button" data-like-source="mine" data-like-index="' + i + '">♡ Suka / batal suka</button>' +
+            (isPub ? '<button type="button" data-my-share="' + i + '">Salin link</button>' : '') +
+            (isPub ? '<button type="button" data-my-unpub="' + i + '">Jadikan privat</button>' : '<button type="button" data-my-pub="' + i + '">Publikasikan</button>') +
+            '<button type="button" data-my-del="' + i + '">Hapus lagu</button></div></details>' +
           '</div>' +
         '</li>';
       }).join('');
@@ -1106,18 +1103,17 @@
       var inner = p.pfp
         ? '<img src="' + esc(p.pfp) + '" alt="">'
         : esc(initials(p.display_name || p.email));
-      avEl.innerHTML = inner;
+      if (avEl) avEl.innerHTML = inner;
       if (av2) av2.innerHTML = inner;
     } else {
       nameEl.textContent = 'Mode Guest';
       mailEl.textContent = 'Login untuk sinkron cloud';
       var g = esc(initials('G'));
-      avEl.innerHTML = g;
+      if (avEl) avEl.innerHTML = g;
       if (av2) av2.innerHTML = g;
     }
-    // Ekspos supaya hook onProfileUpdated (Main.html) bisa menyegarkan avatar sidebar.
-    window.__chirootRenderProfileBox = renderProfileBox;
   }
+  window.__chirootRenderProfileBox = renderProfileBox;
 
   var _appLogout = $('app-logout');
   if (_appLogout) _appLogout.addEventListener('click', function () {
@@ -1229,8 +1225,16 @@
       var song = button.dataset.likeSource === 'discover' ? discState.items[i] : button.dataset.likeSource === 'playlist' ? detailSongs[i] && detailSongs[i].songs : songsCache[i];
       if (song) button.textContent = likedIds[song.id] ? '♥ Hapus dari Liked Songs' : '♡ Tambah ke Liked Songs';
     });
-    var track = displayedPlayerTrack(), btn = $('persistent-like');
-    if (btn && track) { var linked = track._songId || track._linkedSongId || ((songsCache || []).find(function (s) { return String(s.source_crate_track_id) === String(track.id); }) || {}).id; btn.textContent = linked && likedIds[linked] ? '♥' : '♡'; btn.setAttribute('aria-label', linked && likedIds[linked] ? 'Hapus dari Liked Songs' : 'Tambah ke Liked Songs'); }
+    if (typeof tracks !== 'undefined' && tracks) {
+      document.querySelectorAll('[data-crate-action="like"]').forEach(function (button) {
+        var t = tracks[Number(button.dataset.crateIndex)];
+        var cache = typeof songsCache !== 'undefined' && songsCache ? songsCache : [];
+        var linked = t && (t._songId || t._linkedSongId || (cache.find(function (s) { return String(s.source_crate_track_id) === String(t.id); }) || {}).id);
+        button.textContent = linked && likedIds[linked] ? '♥ Hapus dari Liked Songs' : '♡ Tambah ke Liked Songs';
+      });
+    }
+    var track = typeof displayedPlayerTrack === 'function' ? displayedPlayerTrack() : null, btn = $('persistent-like');
+    if (btn && track) { var linked = track._songId || track._linkedSongId || (((typeof songsCache !== 'undefined' && songsCache) || []).find(function (s) { return String(s.source_crate_track_id) === String(track.id); }) || {}).id; btn.textContent = linked && likedIds[linked] ? '♥' : '♡'; btn.setAttribute('aria-label', linked && likedIds[linked] ? 'Hapus dari Liked Songs' : 'Tambah ke Liked Songs'); }
   }
   var likesOwner = '';
   var likesRequest = 0;
@@ -1258,6 +1262,7 @@
       });
   }
   function renderLikes() {
+    if (typeof closeSongMenus === 'function') closeSongMenus();
     var state = $('liked-state'), list = $('liked-list');
     $('liked-count').textContent = likedSongs.length + ' lagu';
     if (!likedSongs.length) {
@@ -1271,7 +1276,7 @@
       var song = row.songs, cover = songCoverUrl(song);
       return '<li class="song-row"><div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="" onerror="this.remove()">' : '') + '</div>' +
         '<div class="song-meta"><p class="song-title">' + esc(song.title) + '</p><p class="song-sub">' + esc(song.artist || song.owner_name || 'Pengguna Chiroot') + ' · Disukai ' + esc(fmtDate(row.added_at)) + '</p></div>' +
-        '<div class="song-actions"><button class="song-btn primary" data-liked-play="' + i + '">' + ICONS.play + ' Putar</button><details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel"><button data-add-source="liked" data-add-index="' + i + '">＋ Tambah ke playlist</button><button data-like-source="liked" data-like-index="' + i + '">♥ Hapus dari Liked Songs</button>' + (song.visibility === 'public' ? '<button data-share-liked="' + i + '">Salin link lagu</button>' : '') + SONG_APP_BUTTONS('liked', i) + '</div></details></div></li>';
+        '<div class="song-actions"><button type="button" class="song-btn primary" data-liked-play="' + i + '">' + ICONS.play + ' Putar</button><details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel"><button type="button" data-add-source="liked" data-add-index="' + i + '">＋ Tambah ke playlist</button><button type="button" data-like-source="liked" data-like-index="' + i + '">♥ Hapus dari Liked Songs</button>' + (song.visibility === 'public' ? '<button type="button" data-share-liked="' + i + '">Salin link lagu</button>' : '') + '</div></details></div></li>';
     }).join('');
   }
   function toggleLike(song) {
@@ -1289,39 +1294,145 @@
     }).catch(function (err) { showToast('Gagal menyimpan: ' + (err.message || err)); });
   }
   function closeSongMenus(except) {
-    document.querySelectorAll('details.song-menu[open]').forEach(function (menu) { if (menu !== except) menu.open = false; });
+    if (activeSongPanel && activeSongMenu !== except) {
+      activeSongPanel.classList.remove('song-menu-floating');
+      activeSongPanel.style.position = '';
+      activeSongPanel.style.left = '';
+      activeSongPanel.style.top = '';
+      activeSongPanel.style.right = '';
+      if (activeSongMenu && activeSongMenu.isConnected) {
+        activeSongMenu.appendChild(activeSongPanel);
+        activeSongMenu.open = false;
+        var prevSummary = activeSongMenu.querySelector('summary');
+        if (prevSummary) prevSummary.setAttribute('aria-expanded', 'false');
+      } else if (activeSongPanel.parentNode) {
+        activeSongPanel.parentNode.removeChild(activeSongPanel);
+      }
+      activeSongPanel = null;
+      activeSongMenu = null;
+    }
+    document.querySelectorAll('details.song-menu[open]').forEach(function (menu) {
+      if (menu !== except) {
+        menu.open = false;
+        var s = menu.querySelector('summary');
+        if (s) s.setAttribute('aria-expanded', 'false');
+      }
+    });
   }
+  var activeSongMenu = null;
+  var activeSongPanel = null;
+  window.__chirootCloseSongMenus = closeSongMenus;
+  function positionSongMenu() {
+    if (!activeSongMenu || !activeSongPanel) return;
+    if (!activeSongMenu.isConnected) { closeSongMenus(); return; }
+    var summary = activeSongMenu.querySelector('summary');
+    if (!summary) { closeSongMenus(); return; }
+    var anchor = summary.getBoundingClientRect();
+    if (!anchor.width && !anchor.height) { closeSongMenus(); return; }
+    var scroller = activeSongMenu.closest('.playlist-wrap');
+    if (scroller) {
+      var sb = scroller.getBoundingClientRect();
+      if (anchor.bottom < sb.top + 4 || anchor.top > sb.bottom - 4) { closeSongMenus(); return; }
+    }
+    var vw = (document.documentElement && document.documentElement.clientWidth) || window.innerWidth;
+    var vh = window.innerHeight;
+    if (anchor.bottom < 0 || anchor.top > vh) { closeSongMenus(); return; }
+    activeSongPanel.style.left = '0px';
+    activeSongPanel.style.top = '0px';
+    var rect = activeSongPanel.getBoundingClientRect();
+    var safeBottom = vh - 8;
+    ['persistent-player', 'app-bottomnav'].forEach(function (key) {
+      var bar = document.getElementById(key) || document.querySelector('.' + key);
+      if (!bar || bar.hidden || window.getComputedStyle(bar).display === 'none') return;
+      var br = bar.getBoundingClientRect();
+      if (br.height > 0 && br.top > vh * 0.5 && br.top - 8 < safeBottom) safeBottom = br.top - 8;
+    });
+    var cmpMini = document.querySelector('#chiroot-mobile-player .cmp-mini');
+    if (cmpMini && window.getComputedStyle(cmpMini).display !== 'none' && window.getComputedStyle(cmpMini).pointerEvents !== 'none') {
+      var mr = cmpMini.getBoundingClientRect();
+      if (mr.height > 0 && mr.top > vh * 0.45 && mr.top - 8 < safeBottom) safeBottom = mr.top - 8;
+    }
+    var left = anchor.right - rect.width;
+    if (left < 8) left = anchor.left;
+    left = Math.max(8, Math.min(vw - rect.width - 8, left));
+    var belowTop = anchor.bottom + 6;
+    var aboveTop = anchor.top - rect.height - 6;
+    var top = belowTop;
+    if (belowTop + rect.height > safeBottom && aboveTop >= 8) {
+      top = aboveTop;
+    } else if (belowTop + rect.height > vh - 8) {
+      top = Math.max(8, vh - 8 - rect.height);
+    }
+    activeSongPanel.style.left = Math.round(left) + 'px';
+    activeSongPanel.style.top = Math.round(top) + 'px';
+  }
+  function openSongMenu(menu, summary) {
+    var panel = (activeSongMenu === menu && activeSongPanel) ? activeSongPanel : menu.querySelector('.song-menu-panel');
+    if (!panel) return;
+    closeSongMenus();
+    updateLikeLabels();
+    activeSongMenu = menu;
+    activeSongPanel = panel;
+    menu.open = true;
+    summary.setAttribute('aria-expanded', 'true');
+    panel.classList.add('song-menu-floating');
+    panel.style.position = 'fixed';
+    panel.style.right = 'auto';
+    document.body.appendChild(panel);
+    positionSongMenu();
+  }
+  document.addEventListener('click', function (e) {
+    if (!activeSongPanel) return;
+    var panelBtn = e.target.closest('.song-menu-panel button');
+    if (panelBtn && activeSongPanel.contains(panelBtn)) {
+      var ownerMenu = activeSongMenu;
+      closeSongMenus();
+      if (ownerMenu && ownerMenu.isConnected) {
+        var s = ownerMenu.querySelector('summary');
+        if (s) { try { s.focus({ preventScroll: true }); } catch (err) { s.focus(); } }
+      }
+    }
+  }, true);
   document.addEventListener('click', function (e) {
     var summary = e.target.closest('.song-menu summary');
     if (summary) {
-      closeSongMenus(summary.parentNode);
-      window.requestAnimationFrame(function () {
-        var menu = summary.parentNode, panel = menu.querySelector('.song-menu-panel');
-        if (!menu.open || !panel) return;
-        var anchor = summary.getBoundingClientRect();
-        panel.style.position = 'fixed'; panel.style.left = '0px'; panel.style.top = '0px'; panel.style.right = 'auto';
-        var rect = panel.getBoundingClientRect();
-        var left = Math.max(8, Math.min(window.innerWidth - rect.width - 8, anchor.right - rect.width));
-        var top = anchor.bottom + 5;
-        if (top + rect.height > window.innerHeight - 8) top = Math.max(8, anchor.top - rect.height - 5);
-        panel.style.left = left + 'px'; panel.style.top = top + 'px';
-      });
-    } else if (!e.target.closest('.song-menu')) closeSongMenus();
+      e.preventDefault();
+      var menu = summary.parentNode;
+      if (activeSongMenu === menu) closeSongMenus();
+      else openSongMenu(menu, summary);
+      return;
+    }
+    if (!e.target.closest('.song-menu') && !(activeSongPanel && activeSongPanel.contains(e.target))) {
+      closeSongMenus();
+    }
     var button = e.target.closest('[data-like-source]');
     if (button) {
       var i = Number(button.dataset.likeIndex), source = button.dataset.likeSource;
       var song = source === 'discover' ? discState.items[i] : source === 'mine' ? songsCache[i] : source === 'playlist' ? detailSongs[i] && detailSongs[i].songs : likedSongs[i] && likedSongs[i].songs;
-      closeSongMenus(); if (song) toggleLike(song);
+      closeSongMenus();
+      if (song) toggleLike(song);
     }
     var playButton = e.target.closest('[data-liked-play]');
     if (playButton && likedSongs[Number(playButton.dataset.likedPlay)]) playSong(likedSongs[Number(playButton.dataset.likedPlay)].songs);
-    if (e.target.closest('.song-menu-panel button')) { var parentMenu = e.target.closest('.song-menu'); closeSongMenus(); if (parentMenu) parentMenu.querySelector('summary').focus(); }
   });
-  window.addEventListener('scroll', function () { closeSongMenus(); }, true);
+  window.addEventListener('scroll', function (e) {
+    if (!activeSongPanel || e.target === activeSongPanel) return;
+    positionSongMenu();
+  }, true);
+  window.addEventListener('resize', function () {
+    if (activeSongPanel) positionSongMenu();
+  });
+  document.addEventListener('input', function () {
+    if (activeSongPanel) window.requestAnimationFrame(positionSongMenu);
+  });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
-      var open = document.querySelector('details.song-menu[open]');
-      if (open) { var summary = open.querySelector('summary'); closeSongMenus(); summary.focus(); }
+      var open = activeSongMenu || document.querySelector('details.song-menu[open]');
+      if (open) {
+        var summary = open.querySelector('summary');
+        closeSongMenus();
+        if (summary) { try { summary.focus({ preventScroll: true }); } catch (err) { summary.focus(); } }
+      }
     }
   });
 
@@ -1444,10 +1555,11 @@
       detailPlaylist = p; detailSongs = sortItems(p.playlist_items); state.style.display = 'none';
       var mine = authed() && p.owner_id === uid(), cover = detailSongs.length && songCoverUrl(detailSongs[0].songs);
       detail.innerHTML = '<div class="collection-detail-head"><div class="collection-detail-art">' + (cover ? '<img src="' + esc(cover) + '" alt="">' : '♫') + '</div><div><p class="app-view-sub">' + (p.visibility === 'public' ? 'Playlist publik' : 'Playlist privat') + '</p><h2 class="app-view-title">' + esc(p.name) + '</h2><p class="app-view-sub">' + (p.creator_image ? '<img class="collection-avatar" src="' + esc(p.creator_image) + '" alt=""> ' : '') + esc(p.creator_name || 'Pengguna Chiroot') + ' · Dibuat ' + esc(fmtDate(p.created_at)) + ' · ' + detailSongs.length + ' lagu</p><div class="collection-detail-actions"><button class="song-btn primary" data-playlist-playall>▶ Putar semua</button><button class="song-btn" data-playlist-shuffle>⤨ Acak</button>' + (mine ? '<button class="song-btn" data-playlist-edit>Ubah</button><button class="song-btn danger" data-playlist-delete>Hapus</button>' : '') + '</div></div></div>';
+      if (typeof closeSongMenus === 'function') closeSongMenus();
       if (!detailSongs.length) { list.innerHTML = '<li class="crd-state"><strong>Playlist masih kosong</strong>Tambahkan lagu dari Songs atau Discover.</li>'; return; }
       list.innerHTML = detailSongs.map(function (row, i) {
         var song = row.songs, cover = songCoverUrl(song);
-        return '<li class="song-row"><div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="">' : '') + '</div><div class="song-meta"><p class="song-title">' + esc(song.title) + '</p><p class="song-sub">' + esc(song.artist || song.owner_name || 'Pengguna Chiroot') + ' · Ditambahkan ' + esc(fmtDate(row.added_at)) + '</p></div><div class="song-actions"><button class="song-btn primary" data-playlist-track="' + i + '">' + ICONS.play + ' Putar</button><details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel"><button data-add-source="playlist" data-add-index="' + i + '">＋ Tambah ke playlist</button><button data-like-source="playlist" data-like-index="' + i + '">♡ Suka / batal suka</button>' + (song.visibility === 'public' ? '<button data-share-playlist-track="' + i + '">Salin link lagu</button>' : '') + SONG_APP_BUTTONS('playlist', i) + (mine ? '<button data-remove-playlist-track="' + i + '">Hapus dari playlist</button>' : '') + '</div></details></div></li>';
+        return '<li class="song-row"><div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="">' : '') + '</div><div class="song-meta"><p class="song-title">' + esc(song.title) + '</p><p class="song-sub">' + esc(song.artist || song.owner_name || 'Pengguna Chiroot') + ' · Ditambahkan ' + esc(fmtDate(row.added_at)) + '</p></div><div class="song-actions"><button type="button" class="song-btn primary" data-playlist-track="' + i + '">' + ICONS.play + ' Putar</button><details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel"><button type="button" data-add-source="playlist" data-add-index="' + i + '">＋ Tambah ke playlist</button><button type="button" data-like-source="playlist" data-like-index="' + i + '">♡ Suka / batal suka</button>' + (song.visibility === 'public' ? '<button type="button" data-share-playlist-track="' + i + '">Salin link lagu</button>' : '') + (mine ? '<button type="button" data-remove-playlist-track="' + i + '">Hapus dari playlist</button>' : '') + '</div></details></div></li>';
       }).join('');
       updateLikeLabels();
     }).catch(function (err) { if (request === detailRequest) { state.style.display = ''; state.textContent = 'Gagal memuat playlist: ' + (err.message || err); } });
@@ -1504,46 +1616,6 @@
       return publishTrack(track, false, null).then(function (row) { if (!row || !row.id) throw new Error('Gagal menyimpan lagu.'); return row; });
     });
   }
-  /* ==================================================================
-     9b. BUKA LAGU DI APLIKASI DESKTOP / MOBILE
-     ==================================================================
-     Skema deep-link Chiroot yang TERVERIFIKASI (docs/AUDIT.md + allowlist auth
-     Supabase) hanya untuk callback login: chiroot://auth/callback,
-     com.chiroot.app://auth/player, http://127.0.0.1:47821/auth/callback.
-     Belum ada protokol resmi untuk membuka lagu tertentu, jadi sesuai spesifikasi
-     aksi menu memakai fallback terverifikasi: halaman unduhan/awal aplikasi
-     desktop (exe.html) dan halaman lagu di situs untuk mobile. Jangan mengarang
-     skema lagu — kalau aplikasi kelak mendefinisikannya, isi
-     CHIROOT_APP_SONG_URL (satu tempat) dan kedua aksi otomatis memakainya. */
-  var CHIROOT_APP_SONG_URL = null; // contoh nanti: 'chiroot://song?id=' — hanya setelah terverifikasi di aplikasi
-
-  function openSongInApp(song, target) {
-    if (!song || !song.id) { showToast('Lagu tidak tersedia.'); return; }
-    if (CHIROOT_APP_SONG_URL) {
-      try { window.open(CHIROOT_APP_SONG_URL + encodeURIComponent(song.id), '_blank'); return; } catch (e) {}
-    }
-    if (target === 'desktop') {
-      window.open('exe.html', '_blank');
-      showToast('Membuka halaman aplikasi desktop Chiroot…');
-    } else {
-      window.open(canonicalShareUrl(song.id), '_blank');
-      showToast('Membuka halaman lagu di browser…');
-    }
-  }
-
-  /* Ambil baris lagu dari menu titik-tiga berdasarkan sumber + index (satu resolver
-     untuk semua daftar supaya aksi tetap bekerja di layar kecil). */
-  function songFromMenuSource(source, i) {
-    return source === 'discover' ? discState.items[i]
-      : source === 'mine' ? songsCache[i]
-      : source === 'liked' ? (likedSongs[i] && likedSongs[i].songs)
-      : (detailSongs[i] && detailSongs[i].songs);
-  }
-
-  var SONG_APP_BUTTONS = function (source, i) {
-    return '<button data-song-app="' + source + '" data-song-app-index="' + i + '" data-song-app-kind="desktop">◱ Buka di aplikasi desktop</button>' +
-      '<button data-song-app="' + source + '" data-song-app-index="' + i + '" data-song-app-kind="mobile">▤ Buka di aplikasi mobile</button>';
-  };
 
   function doTrackAction(track, action) {
     if (track && track.isEasterEgg && action !== 'share') { showToast('Secret Track ✦ tidak bisa ditambahkan ke koleksi.'); return; }
@@ -1599,7 +1671,6 @@
     var b = e.target.closest('[data-open-playlist]'); if (b) { navigate('playlist/' + b.dataset.openPlaylist); return; }
     b = e.target.closest('[data-open-liked]'); if (b) { navigate('liked'); return; }
     b = e.target.closest('[data-crate-action]'); if (b) { doTrackAction(tracks[Number(b.dataset.crateIndex)], b.dataset.crateAction); return; }
-    b = e.target.closest('[data-song-app]'); if (b) { openSongInApp(songFromMenuSource(b.dataset.songApp, Number(b.dataset.songAppIndex)), b.dataset.songAppKind); return; }
     b = e.target.closest('[data-add-source]');
     if (b) { var i = Number(b.dataset.addIndex), source = b.dataset.addSource; var song = source === 'discover' ? discState.items[i] : source === 'mine' ? songsCache[i] : source === 'liked' ? likedSongs[i] && likedSongs[i].songs : detailSongs[i] && detailSongs[i].songs; if (song) showPicker(song); return; }
     b = e.target.closest('[data-playlist-track]'); if (b && detailSongs[Number(b.dataset.playlistTrack)]) { playSong(detailSongs[Number(b.dataset.playlistTrack)].songs); return; }

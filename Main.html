@@ -1469,12 +1469,15 @@ function caCleanColor(value, fallback) {
 
 function caSafePfp(value) {
   if (typeof value !== 'string') return '';
-  const comma = value.indexOf(',');
+  const v = value.trim();
+  if (!v) return '';
+  if (/^https:\/\/[^\s"'<>\\]+$/i.test(v) && v.length <= 2048) return v;
+  const comma = v.indexOf(',');
   if (comma <= 0) return '';
-  if (!/^data:image\/(png|jpe?g|webp);base64,$/.test(value.slice(0, comma + 1))) return '';
-  if (value.length > 400000) return '';
-  if (!/^[A-Za-z0-9+/]+=*$/.test(value.slice(comma + 1))) return '';
-  return value;
+  if (!/^data:image\/(png|jpe?g|webp);base64,$/.test(v.slice(0, comma + 1))) return '';
+  if (v.length > 400000) return '';
+  if (!/^[A-Za-z0-9+/]+=*$/.test(v.slice(comma + 1))) return '';
+  return v;
 }
 
 function caSafeImageUrl(value) {
@@ -2566,6 +2569,9 @@ async function caOnboardingSave() {
       throw createErr;
     }
     if (!profile) throw new Error('Gagal menyimpan profil.');
+    if (/^https:\/\//i.test(profile.pfp) && typeof caLoadImage === 'function') {
+      try { await caLoadImage(profile.pfp); } catch (e) {}
+    }
     ChirootAuth.profile = profile;
     caAccountRemember();
     caCloseOnboarding();
@@ -2666,6 +2672,9 @@ async function caProfileSave() {
   if (!consumeClientRateLimit('profileSave', RATE_LIMITS.profileSave)) return;
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…'; }
   try {
+    if (caPfpUploadPromise) {
+      try { await caPfpUploadPromise; } catch (e) {}
+    }
     const updated = await caUpdateProfile({
       display_name: name,
       email: email,
@@ -2689,15 +2698,6 @@ async function caProfileSave() {
   }
 }
 
-/* ==================================================================
-   FOTO PROFIL: validasi -> upload Storage -> simpan URL di profiles.pfp
-   ==================================================================
-   Konvensi storage yang dipakai: bucket publik milik pengguna
-   (chiroot-crate, folder {uid}/… sama seperti file crate), upload via
-   caStorageUpload, URL publik via caCratePublicUrl. Foto diproses menjadi
-   JPEG 256x256 oleh caProcessPfpFile (JPEG diizinkan bucket). File lama
-   hanya dihapus bila milik user ini DAN tidak dipakai snapshot
-   playlists.creator_image; kalau pemeriksaan gagal, file dibiarkan ada. */
 function caDataUrlToBlob(dataUrl) {
   const m = /^data:([^;,]+);base64,([\s\S]*)$/.exec(String(dataUrl || ''));
   if (!m) throw new Error('Foto tidak valid.');
@@ -2716,8 +2716,6 @@ function caPfpPublicUrl(path) {
   return caCratePublicUrl(path);
 }
 
-/* Kembalikan path objek storage HANYA bila URL menunjuk ke bucket crate milik
-   sesi ini (policy storage hanya mengizinkan hapus di folder sendiri). */
 function caOwnPfpStoragePathFromUrl(url) {
   const prefix = caBase() + '/storage/v1/object/public/' + CHIROOT_CRATE_BUCKET + '/';
   const s = String(url || '');
@@ -2728,8 +2726,6 @@ function caOwnPfpStoragePathFromUrl(url) {
   return /^[a-zA-Z0-9._/-]+$/.test(path) && path.indexOf('..') === -1 ? path : null;
 }
 
-/* Snapshot creator_image pada playlists masih memakai URL foto lama —
-   jangan hapus file yang masih direferensikan. Gagal cek -> anggap dipakai. */
 async function caProfileImageReferenced(url) {
   try {
     const rows = await caApiCall('/rest/v1/playlists?select=id&creator_image=eq.' + encodeURIComponent(url) + '&limit=1', 'GET');
@@ -2737,9 +2733,6 @@ async function caProfileImageReferenced(url) {
   } catch (e) { return true; }
 }
 
-/* Upload foto (sudah diproses jadi data URL JPEG) ke storage lalu simpan URL-nya
-   di profiles.pfp. Bila PATCH profil gagal, objek yang baru diunggah dihapus
-   supaya tidak ada file yatim. Kembalikan { url, path }. */
 async function caUploadProfilePictureFromDataUrl(dataUrl, opts) {
   const oldPfp = (opts && opts.oldPfp !== undefined) ? opts.oldPfp : ((ChirootAuth.profile && ChirootAuth.profile.pfp) || '');
   const blob = caDataUrlToBlob(dataUrl);
@@ -2767,33 +2760,58 @@ function caSetAvatarUploading(busy) {
 }
 
 let caPfpUploadBusy = false;
-/* Alur lengkap saat avatar diklik / file dipilih: validasi ketat, proses jadi
-   JPEG persegi, upload, simpan ke profil, perbarui semua tampilan avatar. */
+let caPfpUploadPromise = null;
+
 async function caChangeProfilePictureFromFile(file) {
   if (caPfpUploadBusy) { showToast('Unggahan foto sedang berjalan, tunggu sebentar.'); return null; }
   if (!(ChirootAuth.session && ChirootAuth.profile)) { showToast('Login untuk mengganti foto profil.'); return null; }
   caPfpUploadBusy = true;
   caSetAvatarUploading(true);
-  try {
-    caValidateProfileImageFile(file);
-    const dataUrl = await caProcessPfpFile(file);
-    const up = await caUploadProfilePictureFromDataUrl(dataUrl, {});
-    ChirootAuth.profile = caSanitizeProfile(Object.assign({}, ChirootAuth.profile, { pfp: up.url }), ChirootAuth.profile.id) || ChirootAuth.profile;
-    pfDraft.pfp = up.url;
-    caAccountRemember();
-    caRenderTopbar();
-    caRenderGreeting();
-    caRenderProfilePreview();
-    caFireHook('onProfileUpdated', ChirootAuth.profile);
-    showToast('Foto profil diperbarui ✓');
-    return up.url;
-  } catch (err) {
-    showToast('Gagal mengganti foto: ' + (err && err.message ? err.message : err));
-    return null;
-  } finally {
-    caPfpUploadBusy = false;
-    caSetAvatarUploading(false);
-  }
+  const prevProfile = Object.assign({}, ChirootAuth.profile);
+  const prevDraftPfp = pfDraft.pfp;
+  const run = (async function () {
+    let previewApplied = false;
+    try {
+      caValidateProfileImageFile(file);
+      const dataUrl = await caProcessPfpFile(file);
+      ChirootAuth.profile = caSanitizeProfile(Object.assign({}, prevProfile, { pfp: dataUrl }), prevProfile.id) || Object.assign({}, prevProfile, { pfp: dataUrl });
+      pfDraft.pfp = dataUrl;
+      previewApplied = true;
+      caRenderTopbar();
+      caRenderProfilePreview();
+      caFireHook('onProfileUpdated', ChirootAuth.profile);
+      const up = await caUploadProfilePictureFromDataUrl(dataUrl, { oldPfp: prevProfile.pfp || '' });
+      if (typeof caLoadImage === 'function') {
+        try { await caLoadImage(up.url); } catch (e) {}
+      }
+      const currentBase = ChirootAuth.profile || prevProfile;
+      ChirootAuth.profile = caSanitizeProfile(Object.assign({}, currentBase, { pfp: up.url }), prevProfile.id) || Object.assign({}, currentBase, { pfp: up.url });
+      pfDraft.pfp = up.url;
+      caAccountRemember();
+      caRenderTopbar();
+      caRenderGreeting();
+      caRenderProfilePreview();
+      caFireHook('onProfileUpdated', ChirootAuth.profile);
+      showToast('Foto profil diperbarui ✓');
+      return up.url;
+    } catch (err) {
+      if (previewApplied) {
+        ChirootAuth.profile = prevProfile;
+        pfDraft.pfp = prevDraftPfp;
+        caRenderTopbar();
+        caRenderProfilePreview();
+        caFireHook('onProfileUpdated', ChirootAuth.profile);
+      }
+      showToast('Gagal mengganti foto: ' + (err && err.message ? err.message : err));
+      return null;
+    } finally {
+      caPfpUploadBusy = false;
+      caPfpUploadPromise = null;
+      caSetAvatarUploading(false);
+    }
+  })();
+  caPfpUploadPromise = run;
+  return run;
 }
 
 function caAskSignOut() {
@@ -2859,6 +2877,7 @@ async function caAdoptLiveSession() {
       if (!musicPlaying) {
         caFireHook('onProfileReady');
       } else {
+        caFireHook('onProfileUpdated', profile);
         try {
           await loadPlaylist();
           renderPlaylist();
@@ -3035,14 +3054,13 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
-  /* Avatar bisa diklik (termasuk foto default) untuk langsung membuka file picker
-     foto profil; satu alur dengan input di modal Edit Profil. */
   ['app-profile-avatar', 'bn-avatar', 'pf-avatar', 'pf-preview-avatar'].forEach(function (id) {
     const el = document.getElementById(id);
     if (!el) return;
     el.classList.add('avatar-editable');
     el.setAttribute('title', 'Klik untuk ganti foto profil');
-    el.addEventListener('click', function () {
+    el.addEventListener('click', function (e) {
+      e.stopPropagation();
       if (!(ChirootAuth.session && ChirootAuth.profile)) { showToast('Login untuk mengganti foto profil.'); return; }
       const input = document.getElementById('pf-pfp-input');
       if (input) input.click();
@@ -3273,6 +3291,7 @@ function caStopPlaybackForSwitch() {
 }
 
 function caRerenderForUser(keepPlayer) {
+  caFireHook('onProfileUpdated', ChirootAuth.profile);
   renderPlaylist();
   renderTop10();
   if (keepPlayer) return;
@@ -3886,6 +3905,7 @@ function restoreState(){
 }
 
 function renderPlaylist(){
+  if (window.__chirootCloseSongMenus) window.__chirootCloseSongMenus();
   syncQueueWithTracks();
   if(!tracks || tracks.length===0){
     playlistEl.innerHTML = '<li style="list-style:none;text-align:center;padding:28px 12px;color:#7a6548;font-family:Kalam,sans-serif;border:2px dashed #c9b88a;border-radius:16px;background:#fffcf5;">'
@@ -3934,9 +3954,9 @@ function renderPlaylist(){
         <span class="p-duration" data-pd="${i}">--:--</span>
         <details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel playlist-actions-row">
           <button type="button" data-crate-action="like" data-crate-index="${i}">♡ Suka / batal suka</button><button type="button" data-crate-action="playlist" data-crate-index="${i}">＋ Tambah ke playlist</button><button type="button" data-crate-action="share" data-crate-index="${i}">↗ Salin link lagu</button>
-          <button class="queue-track${isTrackQueued(t.id) ? ' queued' : ''}" data-queue="${i}" title="Add to Queue" aria-label="Add to Queue"><svg class="doodle-queue" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.6h10.5"/><path d="M4 11h10.5"/><path d="M4 15.4h5.5"/><path d="M18.4 10.2v7.6"/><path d="M14.6 14h7.6"/></svg><span>Add to Queue</span></button>
-          ${t._songId ? '' : `<button class="edit-track" data-edit="${i}" title="Edit record" aria-label="Edit record"><svg class="doodle-pencil" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 19.6h8"/><path d="M16.9 3.5a2.15 2.15 0 0 1 3.1 3.1L8 18.5l-4 1.4 1.4-4Z"/><path d="M14.7 5.8l3.1 3.1"/></svg><span>edit</span></button>
-          <button class="delete-track" data-remove="${i}" title="Delete record"><svg class="doodle-trash" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:4px;"><path d="M3.5 6.5h17"/><path d="M8 6.5l1-2.5h6l1 2.5"/><path d="M19.2 6.5c-.3 3.8-.9 9-1.4 13.2-.1 1-1 1.8-2 1.8H8.2c-1 0-1.9-.8-2-1.8C5.7 15.5 5.1 10.3 4.8 6.5"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/><path d="M7 6.5l.8 13" opacity=".45"/><path d="M17 6.5l-.8 13" opacity=".45"/></svg><span>hapus</span></button>`}
+          <button type="button" class="queue-track${isTrackQueued(t.id) ? ' queued' : ''}" data-queue="${i}" title="Add to Queue" aria-label="Add to Queue"><svg class="doodle-queue" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.6h10.5"/><path d="M4 11h10.5"/><path d="M4 15.4h5.5"/><path d="M18.4 10.2v7.6"/><path d="M14.6 14h7.6"/></svg><span>Add to Queue</span></button>
+          ${t._songId ? '' : `<button type="button" class="edit-track" data-edit="${i}" title="Edit record" aria-label="Edit record"><svg class="doodle-pencil" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 19.6h8"/><path d="M16.9 3.5a2.15 2.15 0 0 1 3.1 3.1L8 18.5l-4 1.4 1.4-4Z"/><path d="M14.7 5.8l3.1 3.1"/></svg><span>edit</span></button>
+          <button type="button" class="delete-track" data-remove="${i}" title="Delete record"><svg class="doodle-trash" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:4px;"><path d="M3.5 6.5h17"/><path d="M8 6.5l1-2.5h6l1 2.5"/><path d="M19.2 6.5c-.3 3.8-.9 9-1.4 13.2-.1 1-1 1.8-2 1.8H8.2c-1 0-1.9-.8-2-1.8C5.7 15.5 5.1 10.3 4.8 6.5"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/><path d="M7 6.5l.8 13" opacity=".45"/><path d="M17 6.5l-.8 13" opacity=".45"/></svg><span>hapus</span></button>`}
         </div></details>
       </div>
     `;

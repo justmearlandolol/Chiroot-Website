@@ -30,7 +30,7 @@ function playlistSetup() {
   const rows = [{ id: UUID, name: 'My list', creator_name: 'Owner', owner_id: 'user-a', visibility: 'private', created_at: '2026-01-01', playlist_items: [] }];
   const ctx = {
     $: id => el[id], SONG_SELECT: 'id,title', PL_SELECT: 'id,name,playlist_items(id,songs(id))', ICONS: { note: '', play: '' },
-    SONG_APP_BUTTONS: () => '', likedIds: { 's1': true, 's2': true },
+    likedIds: { 's1': true, 's2': true },
     window: { location: { hash: '' } },
     authed: () => !!ctx.__user, uid: () => ctx.__user || '', songCoverUrl: () => null,
     esc: x => String(x || ''), fmtDate: () => '1 Jan 2026', cleanSearch: x => x, updateLikeLabels: () => {},
@@ -162,100 +162,291 @@ test('playPlaylistSongs does not stack duplicate queue entries', () => {
   assert.equal(ctx.tracks.filter(t => t.id === 'song:' + UUID).length, 1);
 });
 
-/* ---------------- 4. App-link menu actions ---------------- */
-function appLinkSetup() {
+function songMenuSetup(viewport) {
   const source = fs.readFileSync('js/app.js', 'utf8');
-  const code = COMMON_APP_SLICES(source).concat([
-    cut(source, '  var CHIROOT_APP_SONG_URL = null;', '  function doTrackAction(track, action) {')
-  ]).join('\n');
-  const opened = [];
-  const toasts = [];
+  const code = cut(source, '  function closeSongMenus(except) {', '  function displayedPlayerTrack()');
+  const docCapture = [], docBubble = [], docKey = [], docInput = [], winScroll = [], winResize = [];
+  let vw = (viewport && viewport.w) || 1440;
+  let vh = (viewport && viewport.h) || 900;
+  const bars = {};
+  function makeClassList() {
+    const set = new Set();
+    return {
+      add: c => set.add(c),
+      remove: c => set.delete(c),
+      contains: c => set.has(c)
+    };
+  }
+  const body = {
+    children: [],
+    appendChild(child) {
+      if (child.parentNode && child.parentNode.removeChild) child.parentNode.removeChild(child);
+      child.parentNode = body;
+      body.children.push(child);
+      return child;
+    },
+    removeChild(child) {
+      const idx = body.children.indexOf(child);
+      if (idx !== -1) body.children.splice(idx, 1);
+      child.parentNode = null;
+      return child;
+    },
+    contains(node) {
+      let cur = node;
+      while (cur) { if (cur === body) return true; cur = cur.parentNode; }
+      return false;
+    }
+  };
+  function makeMenu(opts) {
+    const scroller = opts.scroller || null;
+    const summary = {
+      attrs: {},
+      focused: false,
+      parentNode: null,
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      getAttribute(k) { return this.attrs[k] || null; },
+      focus() { this.focused = true; },
+      getBoundingClientRect: () => opts.anchorRect(),
+      closest(sel) {
+        if (sel === '.song-menu summary') return summary;
+        if (sel === '.song-menu') return menu;
+        return null;
+      }
+    };
+    const btn = {
+      parentNode: null,
+      closest(sel) {
+        if (sel === '.song-menu-panel button') return btn;
+        if (sel === '.song-menu') return panel.parentNode === menu ? menu : null;
+        return null;
+      }
+    };
+    const panel = {
+      style: {},
+      classList: makeClassList(),
+      parentNode: null,
+      children: [btn],
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: opts.panelW || 210, height: opts.panelH || 180 }),
+      contains(node) { return node === panel || node === btn; },
+      closest(sel) { return sel === '.song-menu' && panel.parentNode === menu ? menu : null; }
+    };
+    btn.parentNode = panel;
+    const menu = {
+      open: false,
+      isConnected: true,
+      children: [summary, panel],
+      appendChild(child) {
+        if (child.parentNode && child.parentNode.removeChild) child.parentNode.removeChild(child);
+        child.parentNode = menu;
+        if (!menu.children.includes(child)) menu.children.push(child);
+        return child;
+      },
+      removeChild(child) {
+        const idx = menu.children.indexOf(child);
+        if (idx !== -1) menu.children.splice(idx, 1);
+        child.parentNode = null;
+        return child;
+      },
+      querySelector(sel) {
+        if (sel === 'summary') return summary;
+        if (sel === '.song-menu-panel') return menu.children.includes(panel) ? panel : null;
+        return null;
+      },
+      closest(sel) { return sel === '.playlist-wrap' ? scroller : null; }
+    };
+    summary.parentNode = menu;
+    panel.parentNode = menu;
+    menus.push(menu);
+    return { menu, summary, panel, btn };
+  }
+  const menus = [];
+  const document = {
+    documentElement: { get clientWidth() { return vw; } },
+    body,
+    getElementById: id => bars[id] || null,
+    querySelector(sel) {
+      if (sel === 'details.song-menu[open]') return menus.find(m => m.open) || null;
+      if (sel === '.app-bottomnav') return bars['app-bottomnav'] || null;
+      if (sel === '#chiroot-mobile-player .cmp-mini') return bars['cmp-mini'] || null;
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel === 'details.song-menu[open]') return menus.filter(m => m.open);
+      return [];
+    },
+    addEventListener(type, fn, capture) {
+      if (type === 'click') (capture ? docCapture : docBubble).push(fn);
+      if (type === 'keydown') docKey.push(fn);
+      if (type === 'input') docInput.push(fn);
+    }
+  };
+  const window = {
+    get innerWidth() { return vw; },
+    get innerHeight() { return vh; },
+    getComputedStyle: el => ({ display: el && el._display ? el._display : 'block', pointerEvents: el && el._pe ? el._pe : 'auto' }),
+    requestAnimationFrame: fn => fn(),
+    addEventListener(type, fn) {
+      if (type === 'scroll') winScroll.push(fn);
+      if (type === 'resize') winResize.push(fn);
+    }
+  };
   const ctx = {
-    SONGS_BUCKET: 'chiroot-shared', CRATE_BUCKET: 'chiroot-crate',
-    $: () => ({ addEventListener() {}, style: {} }),
-    window: { open: (url, t) => { opened.push([url, t]); return {}; } },
-    canonicalShareUrl: id => 'https://chiroot.test/Main.html?song=' + id,
-    showToast: m => toasts.push(m),
-    tracks: [], currentIndex: 0, discState: { items: [song()] }, songsCache: [song()], likedSongs: [{ songs: song() }], detailSongs: [{ songs: song() }],
-    authed: () => true, uid: () => 'user-1',
-    caBase: () => 'https://supabase.test', caApiKey: () => 'anon-key', caCratePublicUrl: p => 'https://supabase.test/storage/v1/object/public/chiroot-crate/' + p,
-    showToast: m => toasts.push(m), refreshDiscover: () => {}, renderPlaylist: () => {}, loadTrack: () => {},
-    playQueue: [], caApiCall: async () => [], fetch: async () => ({ ok: true, json: async () => [] })
+    document, window,
+    updateLikeLabels: () => {},
+    toggleLike: () => {},
+    playSong: () => {},
+    discState: { items: [] }, songsCache: [], detailSongs: [], likedSongs: []
   };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
-  return { ctx, opened, toasts };
+  function click(target) {
+    let prevented = false;
+    const ev = { target, preventDefault() { prevented = true; } };
+    docCapture.forEach(fn => fn(ev));
+    docBubble.forEach(fn => fn(ev));
+    return prevented;
+  }
+  return {
+    ctx, body, bars, makeMenu, click,
+    setViewport(w, h) { vw = w; vh = h; winResize.forEach(fn => fn()); },
+    scroll(target) { winScroll.forEach(fn => fn({ target })); },
+    keydown(key) { docKey.forEach(fn => fn({ key })); }
+  };
 }
 
-test('app menu actions use verified fallbacks (download page / song page), no invented scheme', () => {
-  const { ctx, opened, toasts } = appLinkSetup();
-  ctx.openSongInApp(song(), 'desktop');
-  assert.deepEqual(opened[0], ['exe.html', '_blank'], 'desktop falls back to the verified app download page');
-  ctx.openSongInApp(song(), 'mobile');
-  assert.deepEqual(opened[1], ['https://chiroot.test/Main.html?song=' + UUID, '_blank'], 'mobile falls back to the website song page');
-  ctx.openSongInApp(null, 'desktop');
-  assert.match(toasts[toasts.length - 1], /tidak tersedia/);
-  assert.equal(opened.length, 2, 'nothing opened without a song');
-  assert.ok(!opened.some(o => String(o[0]).indexOf('chiroot://') === 0), 'no unverified deep link is attempted');
-});
-
-test('once a verified song scheme exists, both actions use it via one constant', () => {
-  const { ctx, opened } = appLinkSetup();
-  vm.runInContext('CHIROOT_APP_SONG_URL = "app://song?id="', ctx);
-  ctx.openSongInApp(song(), 'desktop');
-  ctx.openSongInApp(song(), 'mobile');
-  assert.deepEqual(opened, [['app://song?id=' + UUID, '_blank'], ['app://song?id=' + UUID, '_blank']]);
-});
-
-test('every song three-dot menu includes the app actions and the resolver covers all sources', () => {
-  const { ctx } = appLinkSetup();
-  const buttons = ctx.SONG_APP_BUTTONS('discover', 0);
-  assert.match(buttons, /data-song-app="discover"/);
-  assert.match(buttons, /data-song-app-kind="desktop"/);
-  assert.match(buttons, /data-song-app-kind="mobile"/);
-  assert.equal(ctx.songFromMenuSource('discover', 0).id, UUID);
-  assert.equal(ctx.songFromMenuSource('mine', 0).id, UUID);
-  assert.equal(ctx.songFromMenuSource('liked', 0).id, UUID);
-  assert.equal(ctx.songFromMenuSource('playlist', 0).id, UUID);
+test('three-dot song menus omit desktop and mobile open-in-app options everywhere', () => {
   const app = fs.readFileSync('js/app.js', 'utf8');
-  for (const marker of ['SONG_APP_BUTTONS(\'discover\', i)', 'SONG_APP_BUTTONS(\'mine\', i)', 'SONG_APP_BUTTONS(\'liked\', i)', 'SONG_APP_BUTTONS(\'playlist\', i)']) {
-    assert.ok(app.includes(marker), 'menu wired: ' + marker);
+  const main = fs.readFileSync('Main.html', 'utf8');
+  for (const forbidden of ['SONG_APP_BUTTONS', 'data-song-app', 'openSongInApp', 'CHIROOT_APP_SONG_URL', 'Buka di aplikasi desktop', 'Buka di aplikasi mobile']) {
+    assert.ok(!app.includes(forbidden), 'js/app.js omits ' + forbidden);
+    assert.ok(!main.includes(forbidden), 'Main.html omits ' + forbidden);
   }
-  assert.ok(app.includes("data-song-app]"), 'click handler is wired for data-song-app');
 });
 
-/* ---------------- 2. Profile picture ---------------- */
+test('three-dot song menu portals to body and positions cleanly across desktop, tablet, and mobile viewports', () => {
+  const env = songMenuSetup({ w: 1440, h: 900 });
+  env.bars['persistent-player'] = { hidden: false, getBoundingClientRect: () => ({ top: 810, height: 90 }) };
+  let anchor = { left: 920, right: 960, top: 700, bottom: 734, width: 40, height: 34 };
+  const scroller = { getBoundingClientRect: () => ({ top: 440, bottom: 760 }) };
+  const m1 = env.makeMenu({ scroller, anchorRect: () => anchor, panelW: 210, panelH: 180 });
+
+  const prevented = env.click(m1.summary);
+  assert.equal(prevented, true);
+  assert.equal(m1.menu.open, true);
+  assert.equal(m1.panel.parentNode, env.body);
+  assert.equal(m1.panel.classList.contains('song-menu-floating'), true);
+  assert.equal(m1.panel.style.position, 'fixed');
+  assert.equal(m1.panel.style.left, '750px');
+  assert.equal(m1.panel.style.top, '514px');
+
+  env.bars['persistent-player'].hidden = true;
+  env.bars['app-bottomnav'] = { hidden: false, getBoundingClientRect: () => ({ top: 1120, height: 60 }) };
+  anchor = { left: 740, right: 780, top: 500, bottom: 534, width: 40, height: 34 };
+  env.setViewport(820, 1180);
+  assert.equal(m1.panel.style.left, '570px');
+  assert.equal(m1.panel.style.top, '540px');
+
+  env.bars['app-bottomnav'] = { hidden: false, getBoundingClientRect: () => ({ top: 784, height: 60 }) };
+  env.bars['cmp-mini'] = { getBoundingClientRect: () => ({ top: 716, height: 58 }) };
+  anchor = { left: 108, right: 148, top: 620, bottom: 654, width: 40, height: 34 };
+  m1.menu.closest = () => null;
+  env.setViewport(390, 844);
+  assert.equal(m1.panel.style.left, '108px');
+  assert.equal(m1.panel.style.top, '434px');
+
+  anchor = { left: 260, right: 300, top: 120, bottom: 154, width: 40, height: 34 };
+  env.setViewport(320, 568);
+  assert.equal(m1.panel.style.left, '90px');
+  assert.equal(m1.panel.style.top, '160px');
+
+  env.click(m1.summary);
+  assert.equal(m1.menu.open, false);
+  assert.equal(m1.panel.parentNode, m1.menu);
+  assert.equal(m1.panel.classList.contains('song-menu-floating'), false);
+});
+
+test('three-dot song menu restores panel on action click, Escape, outside click, and scroll out of crate bounds', () => {
+  const env = songMenuSetup({ w: 1280, h: 800 });
+  let a1 = { left: 800, right: 840, top: 500, bottom: 534, width: 40, height: 34 };
+  let a2 = { left: 800, right: 840, top: 560, bottom: 594, width: 40, height: 34 };
+  const scroller = { getBoundingClientRect: () => ({ top: 380, bottom: 640 }) };
+  const m1 = env.makeMenu({ scroller, anchorRect: () => a1, panelW: 200, panelH: 150 });
+  const m2 = env.makeMenu({ scroller, anchorRect: () => a2, panelW: 200, panelH: 150 });
+
+  env.click(m1.summary);
+  assert.equal(m1.panel.parentNode, env.body);
+  env.click(m2.summary);
+  assert.equal(m1.menu.open, false);
+  assert.equal(m1.panel.parentNode, m1.menu);
+  assert.equal(m2.menu.open, true);
+  assert.equal(m2.panel.parentNode, env.body);
+
+  env.click(m2.btn);
+  assert.equal(m2.menu.open, false);
+  assert.equal(m2.panel.parentNode, m2.menu);
+  assert.equal(m2.summary.focused, true);
+
+  env.click(m1.summary);
+  a1 = { left: 800, right: 840, top: 470, bottom: 504, width: 40, height: 34 };
+  env.scroll(scroller);
+  assert.equal(m1.menu.open, true);
+  assert.equal(m1.panel.style.top, '510px');
+
+  a1 = { left: 800, right: 840, top: 320, bottom: 354, width: 40, height: 34 };
+  env.scroll(scroller);
+  assert.equal(m1.menu.open, false);
+  assert.equal(m1.panel.parentNode, m1.menu);
+
+  a1 = { left: 800, right: 840, top: 470, bottom: 504, width: 40, height: 34 };
+  env.click(m1.summary);
+  env.keydown('Escape');
+  assert.equal(m1.menu.open, false);
+  assert.equal(m1.panel.parentNode, m1.menu);
+
+  env.click(m1.summary);
+  env.click({ closest: () => null });
+  assert.equal(m1.menu.open, false);
+  assert.equal(m1.panel.parentNode, m1.menu);
+});
+
 function pfpSetup() {
   const source = fs.readFileSync('Main.html', 'utf8');
   const code = [
+    cut(source, 'function caCleanText(value, maxLen) {', 'async function caFetchProfile() {'),
     cut(source, 'const CHIROOT_PFP_MAX_BYTES = 5 * 1024 * 1024;', 'async function caProcessPfpFile(file) {'),
-    cut(source, 'function caDataUrlToBlob(dataUrl) {', 'function caAskSignOut() {')
+    cut(source, 'async function caProfileSave() {', 'function caAskSignOut() {')
   ].join('\n');
   const uploads = [], deletes = [], patches = [], gets = [];
   const imageData = 'iVBORw0KGgoAAAANSUhEUg==';
   const ctx = {
     CHIROOT_CRATE_BUCKET: 'chiroot-crate',
-    ChirootAuth: { session: { user: { id: 'user-1' } }, profile: { id: 'user-1', display_name: 'U', pfp: '' } },
+    RATE_LIMITS: { profileSave: { max: 10, windowMs: 60000 } },
+    consumeClientRateLimit: () => true,
+    ChirootAuth: { session: { user: { id: 'user-1' } }, profile: { id: 'user-1', display_name: 'U', email: 'u@example.com', description: '', banner_color: '#d84a3a', pfp: '' } },
     caBase: () => 'https://supabase.test',
     caCratePublicUrl: p => 'https://supabase.test/storage/v1/object/public/chiroot-crate/' + p,
     caStorageUpload: async (path, blob, type) => { uploads.push({ path, type, size: blob.size }); return path; },
     caStorageDelete: async path => { deletes.push(path); return true; },
-    document: { getElementById: () => null },
+    document: { getElementById: id => (ctx.__els && ctx.__els[id]) || null },
     caApiCall: async (path, method) => {
       if (method === 'GET' && path.includes('/rest/v1/playlists')) { gets.push(path); return ctx.__playlistRefs; }
       return [];
     },
-    caUpdateProfile: async fields => { patches.push(fields); return Object.assign({}, ctx.ChirootAuth.profile, fields); },
-    caSanitizeProfile: (row, uid) => (row && String(row.id) === String(uid)) ? row : null,
+    caUpdateProfile: async fields => { patches.push(fields); return ctx.caSanitizeProfile(Object.assign({}, ctx.ChirootAuth.profile, fields), ctx.ChirootAuth.session.user.id); },
     caAccountRemember: () => {}, caRenderTopbar: () => {}, caRenderGreeting: () => {},
-    caRenderProfilePreview: () => {}, caFireHook: (n, p) => { ctx.__hook = [n, p]; },
-    pfDraft: { pfp: '' },
+    caRenderProfilePreview: () => { ctx.__previewRenders.push(ctx.pfDraft.pfp); },
+    caCloseProfileModal: () => {},
+    caFireHook: (n, p) => { ctx.__hook = [n, p]; ctx.__hooks.push([n, p && p.pfp]); },
+    pfDraft: { name: 'U', email: 'u@example.com', description: '', bannerColor: '#d84a3a', pfp: '' },
     showToast: m => { ctx.__toasts.push(m); },
     caProcessPfpFile: async () => 'data:image/jpeg;base64,' + imageData,
     atob: s => Buffer.from(s, 'base64').toString('binary'),
     Blob: globalThis.Blob,
     __playlistRefs: [],
-    __toasts: []
+    __toasts: [],
+    __previewRenders: [],
+    __hooks: [],
+    __els: {}
   };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
@@ -344,4 +535,61 @@ test('clicking the avatar runs validate -> upload -> profile update -> UI refres
   assert.equal(r, null, 'guests cannot change a profile picture');
   assert.match(ctx.__toasts[ctx.__toasts.length - 1], /Login/);
   assert.equal(uploads.length, 1);
+});
+
+test('caSanitizeProfile preserves both https storage URLs and data URLs while rejecting unsafe values', () => {
+  const { ctx } = pfpSetup();
+  const storageUrl = 'https://astuagdezahmuuwjoghf.supabase.co/storage/v1/object/public/chiroot-crate/f8fc9e57-6bee-4ac0-ade1-c5c60d77ab7d/profile/avatar-mx16f6e7-wyr99i.jpg';
+  const sanitized = ctx.caSanitizeProfile({
+    id: 'user-1',
+    display_name: 'Arlando type',
+    email: 'arlando.1703014@bpkpenabur.sch.id',
+    pfp: storageUrl,
+    description: '',
+    banner_color: '#d84a3a'
+  }, 'user-1');
+  assert.equal(sanitized.pfp, storageUrl);
+
+  const dataUrl = 'data:image/jpeg;base64,iVBORw0KGgoAAAANSUhEUg==';
+  assert.equal(ctx.caSanitizeProfile({ id: 'user-1', pfp: dataUrl }, 'user-1').pfp, dataUrl);
+  assert.equal(ctx.caSanitizeProfile({ id: 'user-1', pfp: 'http://insecure.example/a.jpg' }, 'user-1').pfp, '');
+  assert.equal(ctx.caSanitizeProfile({ id: 'user-1', pfp: 'javascript:alert(1)' }, 'user-1').pfp, '');
+  assert.equal(ctx.caSanitizeProfile({ id: 'user-1', pfp: 'https://bad.example/"onerror="1' }, 'user-1').pfp, '');
+});
+
+test('custom pfp renders immediately before storage upload finishes, rolls back on failure, and coordinates with caProfileSave', async () => {
+  const { ctx, patches } = pfpSetup();
+  let releaseUpload;
+  ctx.caStorageUpload = () => new Promise(resolve => { releaseUpload = () => resolve('ok'); });
+  ctx.__els = {
+    'pf-name': { value: 'Arlando type', focus() {} },
+    'pf-email': { value: 'arlando.1703014@bpkpenabur.sch.id', focus() {} },
+    'pf-desc': { value: '' },
+    'pf-save': { disabled: false, textContent: 'Simpan Profil' }
+  };
+
+  const pendingChange = ctx.caChangeProfilePictureFromFile({ name: 'pfp.png', type: 'image/png', size: 120 });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.match(ctx.pfDraft.pfp, /^data:image\/jpeg;base64,/);
+  assert.match(ctx.ChirootAuth.profile.pfp, /^data:image\/jpeg;base64,/);
+  assert.equal(ctx.__hooks.length, 1);
+  assert.match(ctx.__hooks[0][1], /^data:image\/jpeg;base64,/);
+
+  const pendingSave = ctx.caProfileSave();
+  releaseUpload();
+  const finalUrl = await pendingChange;
+  await pendingSave;
+
+  assert.match(finalUrl, /^https:\/\/supabase\.test\/storage\/v1\/object\/public\/chiroot-crate\/user-1\/profile\/avatar-/);
+  assert.equal(ctx.ChirootAuth.profile.pfp, finalUrl);
+  assert.equal(ctx.pfDraft.pfp, finalUrl);
+  assert.equal(patches[patches.length - 1].pfp, finalUrl);
+
+  const prevUrl = finalUrl;
+  ctx.caStorageUpload = async () => { throw new Error('network down'); };
+  const failed = await ctx.caChangeProfilePictureFromFile({ name: 'next.png', type: 'image/png', size: 120 });
+  assert.equal(failed, null);
+  assert.equal(ctx.ChirootAuth.profile.pfp, prevUrl);
+  assert.equal(ctx.pfDraft.pfp, prevUrl);
 });
