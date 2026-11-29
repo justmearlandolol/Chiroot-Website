@@ -1,0 +1,321 @@
+/* ==========================================================================
+   Chiroot — css/theme.css (centralized design-token system)
+   --------------------------------------------------------------------------
+   Single source of truth for ALL colors used across the site:
+   Main.html (via app.css aliases), index.html, panel-gramo-7xk4q.html.
+
+   Rules of this system:
+   1. Component styles must reference semantic tokens (--color-*), never
+      literal #hex / rgb() / hsl() / named colors — documented special cases
+      live here as tokens (e.g. the auth surface mirrors welcome.html).
+   2. Text color is always assigned explicitly per semantic role. There is no
+      global `color: white`-style rule: body pairs var(--color-text) with
+      var(--color-bg), and every control (input/button/card/table/toast)
+      re-declares its own foreground/background pairing.
+   3. Themes: <html data-theme="dark|light|system"> (default: dark).
+      `system` follows prefers-color-scheme.
+   4. Every token has a concrete fallback at the point of definition, so
+      var() references in component CSS can safely add their own fallback.
+   ========================================================================== */
+
+/* ---------- 1. Semantic tokens — dark (default) ---------- */
+:root,
+html[data-theme='dark'],
+html[data-theme='system'] {
+  /* surfaces */
+  --color-bg: #101014;
+  --color-surface: #16161c;
+  --color-surface-elevated: #1e1e26;
+  --color-surface-inverse: #f6f6f9; /* rare light panels inside dark theme */
+
+  /* text */
+  --color-text: #f2f2f7;
+  --color-text-soft: #c9c9d4;
+  --color-text-muted: #9a9aa8;
+  --color-text-inverse: #221a06; /* text on accent / solid fills */
+  --color-text-on-inverse: #17171c; /* text on --color-surface-inverse */
+
+  /* lines */
+  --color-border: #262630;
+  --color-border-strong: #3a3a45;
+
+  /* accent (gramophone gold — Main.html identity) */
+  --color-accent: #f5b73e;
+  --color-accent-hover: #ffd060;
+  --color-accent-ink: #221a06; /* text/icons placed on accent */
+
+  /* status */
+  --color-danger: #ff5d5d;
+  --color-danger-ink: #2a0c0c;
+  --color-success: #4cd787;
+  --color-success-ink: #0c2415;
+  --color-info: #8f9cf0;
+  --color-info-ink: #10131f;
+
+  /* translucent tints (badge/pill/icon surfaces & rings) */
+  --color-accent-tint: rgba(245, 183, 62, 0.14);
+  --color-accent-tint-strong: rgba(245, 183, 62, 0.16);
+  --color-accent-glow: rgba(245, 183, 62, 0.07);
+  --color-accent-line: rgba(245, 183, 62, 0.35);
+  --color-accent-line-soft: rgba(245, 183, 62, 0.3);
+  --color-success-tint: rgba(76, 215, 135, 0.14);
+  --color-success-line: rgba(76, 215, 135, 0.3);
+  --color-success-ring: rgba(76, 215, 135, 0.18);
+  --color-danger-tint: rgba(255, 93, 93, 0.14);
+  --color-danger-tint-weak: rgba(255, 93, 93, 0.1);
+  --color-info-tint: rgba(91, 110, 225, 0.16);
+  --color-plum-tint: rgba(182, 90, 154, 0.16);
+  --color-neutral-glow: rgba(255, 255, 255, 0.05);
+  --color-overlay: rgba(0, 0, 0, 0.62);
+  --color-label-shadow: rgba(0, 0, 0, 0.55);
+
+  /* form controls */
+  --color-input-bg: #16161c;
+  --color-input-text: #f2f2f7;
+  --color-input-placeholder: #85859a;
+  --color-input-border: #262630;
+
+  /* focus + selection */
+  --color-focus: #f5b73e;
+  --color-focus-ink: #221a06;
+  --color-selection-bg: rgba(245, 183, 62, 0.28);
+
+  /* elevation + glass */
+  --color-shadow: rgba(0, 0, 0, 0.5);
+  --color-shadow-card: rgba(0, 0, 0, 0.42);
+  --color-shadow-pop: rgba(0, 0, 0, 0.45);
+  --color-glass: rgba(17, 17, 22, 0.6);
+  --color-glass-strong: rgba(17, 17, 22, 0.8);
+  --color-glass-line: rgba(255, 255, 255, 0.07);
+  --color-glass-shadow: rgba(0, 0, 0, 0.38);
+
+  /* gramophone hardware accents (documented special case: player artwork) */
+  --color-wood: #2a2a33;
+  --color-wood-dark: #1c1c24;
+  --color-wood-light: #3a3a45;
+  --color-vinyl: #18181d;
+  --color-vinyl-edge: #24242c;
+  --color-label-red: #f5b73e;
+
+  /* radii (shape tokens ride along with colors) */
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 9px;
+  --radius-pill: 999px;
+}
+
+/* ---------- 2. Semantic tokens — light ---------- */
+html[data-theme='light'] {
+  --color-bg: #f6f6f9;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #f1f1f5;
+  --color-surface-inverse: #17171c;
+
+  --color-text: #17171c;
+  --color-text-soft: #3a3a44;
+  --color-text-muted: #6b6b78;
+  --color-text-inverse: #ffffff;
+  --color-text-on-inverse: #f2f2f7;
+
+  --color-border: #e4e4ea;
+  --color-border-strong: #c9c9d4;
+
+  --color-accent: #b98a12;
+  --color-accent-hover: #93720e;
+  --color-accent-ink: #ffffff;
+
+  --color-danger: #d43a3a;
+  --color-danger-ink: #ffffff;
+  --color-success: #2e9e63;
+  --color-success-ink: #ffffff;
+
+  --color-input-bg: #ffffff;
+  --color-input-text: #17171c;
+  --color-input-placeholder: #8a8a96;
+  --color-input-border: #e4e4ea;
+
+  --color-focus: #b98a12;
+  --color-focus-ink: #ffffff;
+  --color-selection-bg: rgba(185, 138, 18, 0.22);
+
+  --color-shadow: rgba(20, 20, 40, 0.12);
+  --color-shadow-card: rgba(20, 20, 40, 0.1);
+  --color-shadow-pop: rgba(20, 20, 40, 0.16);
+  --color-glass: rgba(255, 255, 255, 0.6);
+  --color-glass-strong: rgba(255, 255, 255, 0.8);
+  --color-glass-line: rgba(20, 20, 40, 0.08);
+  --color-glass-shadow: rgba(20, 20, 40, 0.14);
+
+  --color-wood: #e8e2d4;
+  --color-wood-dark: #d6cfbe;
+  --color-wood-light: #f2ede1;
+  --color-vinyl: #1e1e24;
+  --color-vinyl-edge: #2b2b33;
+  --color-label-red: #c99a1d;
+}
+
+@media (prefers-color-scheme: light) {
+  html[data-theme='system'] {
+    --color-bg: #f6f6f9;
+    --color-surface: #ffffff;
+    --color-surface-elevated: #f1f1f5;
+    --color-surface-inverse: #17171c;
+
+    --color-text: #17171c;
+    --color-text-muted: #6b6b78;
+    --color-text-inverse: #ffffff;
+    --color-text-on-inverse: #f2f2f7;
+
+    --color-border: #e4e4ea;
+    --color-border-strong: #c9c9d4;
+
+    --color-accent: #b98a12;
+    --color-accent-hover: #93720e;
+    --color-accent-ink: #ffffff;
+
+    --color-danger: #d43a3a;
+    --color-danger-ink: #ffffff;
+    --color-success: #2e9e63;
+    --color-success-ink: #ffffff;
+
+    --color-input-bg: #ffffff;
+    --color-input-text: #17171c;
+    --color-input-placeholder: #8a8a96;
+    --color-input-border: #e4e4ea;
+
+    --color-focus: #b98a12;
+    --color-focus-ink: #ffffff;
+    --color-selection-bg: rgba(185, 138, 18, 0.22);
+
+    --color-shadow: rgba(20, 20, 40, 0.12);
+    --color-shadow-card: rgba(20, 20, 40, 0.1);
+    --color-shadow-pop: rgba(20, 20, 40, 0.16);
+    --color-glass: rgba(255, 255, 255, 0.6);
+    --color-glass-strong: rgba(255, 255, 255, 0.8);
+    --color-glass-line: rgba(20, 20, 40, 0.08);
+    --color-glass-shadow: rgba(20, 20, 40, 0.14);
+
+    --color-wood: #e8e2d4;
+    --color-wood-dark: #d6cfbe;
+    --color-wood-light: #f2ede1;
+    --color-vinyl: #1e1e24;
+    --color-vinyl-edge: #2b2b33;
+    --color-label-red: #c99a1d;
+  }
+}
+
+/* ---------- 3. Auth-surface tokens (documented special case) ----------
+   The sign-in experience (welcome.html) is intentionally always-black with a
+   Spotify-green primary action. The admin panel gate reuses exactly this
+   visual language, so it is tokenized here instead of being hardcoded in
+   page CSS. These values do not change between dark/light themes. */
+:root {
+  --color-auth-bg: #000000;
+  --color-auth-surface: #121212;
+  --color-auth-border: #3d3d3d;
+  --color-auth-border-soft: rgba(255, 255, 255, 0.1);
+  --color-auth-text: #ffffff;
+  --color-auth-text-muted: #b3b3b3;
+  --color-auth-text-dim: #7a7a7a;
+  --color-auth-accent: #1ed760;
+  --color-auth-accent-hover: #3be477;
+  --color-auth-accent-ink: #000000;
+  --color-auth-danger: #f15e5e;
+  --color-auth-danger-tint: rgba(241, 94, 94, 0.14);
+  --color-auth-divider: #2a2a2a;
+  --color-auth-spinner: #ffffff;
+  --color-auth-spinner-track: rgba(255, 255, 255, 0.25);
+}
+
+/* ---------- 4. Base element defaults (correct fg/bg pairing) ---------- */
+/* Pairing rule: every text-bearing element gets an explicit color from its
+   semantic role — nothing relies on "inherited white". */
+html {
+  color-scheme: dark;
+}
+html[data-theme='light'] {
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  html[data-theme='system'] {
+    color-scheme: light;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg, #101014);
+  color: var(--color-text, #f2f2f7);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6,
+p, figcaption, blockquote, li, dt, dd, label, summary,
+span, small, strong, em, b, i, code, pre {
+  /* inherit from nearest semantic container; never forced to a theme color */
+}
+
+::selection {
+  background: var(--color-selection-bg, rgba(245, 183, 62, 0.28));
+  color: var(--color-text, #f2f2f7);
+}
+
+/* Form controls: explicit background/foreground/border token pairs.
+   Hanya input teks — range/checkbox/radio/color/file punya UI bawaan
+   browser dan tidak boleh diberi latar (perilaku sama seperti app.css). */
+input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='color']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']),
+textarea,
+select {
+  font-family: inherit;
+  background: var(--color-input-bg, #16161c);
+  color: var(--color-input-text, #f2f2f7);
+  border: 1px solid var(--color-input-border, #262630);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-input-placeholder, #85859a);
+  opacity: 1;
+}
+
+input:disabled,
+textarea:disabled,
+select:disabled,
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Buttons keep their own pairing; components may override with tokens. */
+button {
+  font-family: inherit;
+}
+
+/* Visible keyboard focus everywhere, driven by the focus token. */
+:focus-visible {
+  outline: 2px solid var(--color-focus, #f5b73e);
+  outline-offset: 2px;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- 5. Motion safety ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001s !important;
+    scroll-behavior: auto !important;
+  }
+}
