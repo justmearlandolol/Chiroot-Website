@@ -1988,12 +1988,16 @@ html[data-theme='light'] .cmp-backdrop {
 /* Kartu Liked Songs yang dipin di Playlists + pesan kosong di dalam grid. */
 .liked-card .collection-art { background: linear-gradient(145deg, #4b1f18, #1d1d25); }
 .collection-empty { grid-column: 1 / -1; text-align: center; color: var(--cr-muted); font-size: 13px; padding: 6px 8px 2px; }
-.song-menu { position: relative; }
-.song-menu summary { list-style: none; cursor: pointer; font-size: 22px; line-height: 1; }
-.song-menu summary::-webkit-details-marker { display: none; }
-.song-menu-panel { position: absolute; z-index: 65; right: 0; top: calc(100% + 5px); min-width: 190px; padding: 5px; background: var(--cr-elevated); border: 1px solid var(--cr-line); border-radius: 12px; box-shadow: 0 12px 30px #0006; }
-.song-menu-panel button { width: 100%; display: block; padding: 10px 12px; text-align: left; border: 0; border-radius: 8px; color: var(--cr-text); background: transparent; font: inherit; cursor: pointer; }
-.song-menu-panel button:hover, .song-menu-panel button:focus-visible { background: var(--cr-line); outline: 2px solid var(--cr-accent); }
+.song-menu { position: relative; display: inline-flex; }
+.song-menu summary { list-style: none; cursor: pointer; font-size: 22px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 38px; min-height: 34px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.song-menu summary::-webkit-details-marker, .song-menu summary::marker { display: none; content: ''; }
+.song-menu:not([open]) > .song-menu-panel { display: none !important; }
+.song-menu-panel { position: absolute; z-index: 88; right: 0; top: calc(100% + 6px); min-width: 200px; max-width: min(280px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 6px; background: var(--cr-elevated); border: 1px solid var(--cr-line); border-radius: 12px; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45); font: 600 13.5px/1.35 'Plus Jakarta Sans', system-ui, sans-serif; color: var(--cr-text); text-align: left; }
+.song-menu-panel.song-menu-floating { display: flex !important; flex-direction: column; gap: 2px; position: fixed !important; z-index: 88 !important; }
+.song-menu-panel button, html[data-theme='dark'] .song-menu-panel :is(.queue-track, .edit-track, .delete-track) { width: 100%; display: flex !important; align-items: center; gap: 8px; min-height: 38px; margin: 0 !important; padding: 9px 12px !important; text-align: left; border: 0 !important; border-radius: 8px !important; color: var(--cr-text) !important; background: transparent !important; box-shadow: none !important; font: inherit !important; cursor: pointer; transform: none !important; touch-action: manipulation; }
+.song-menu-panel button:hover, .song-menu-panel button:focus-visible, html[data-theme='dark'] .song-menu-panel :is(.queue-track, .edit-track, .delete-track):hover, html[data-theme='dark'] .song-menu-panel :is(.queue-track, .edit-track, .delete-track):focus-visible { background: var(--cr-line) !important; outline: 2px solid var(--cr-accent); }
+.song-menu-panel .queue-track.queued, html[data-theme='dark'] .song-menu-panel .queue-track.queued { color: var(--cr-accent) !important; }
+.song-menu-panel .delete-track:hover, html[data-theme='dark'] .song-menu-panel .delete-track:hover { color: var(--cr-danger) !important; }
 .persistent-player[hidden] { display: none; }
 .persistent-player { position: fixed; z-index: 61; left: 0; bottom: 0; width: 100%; min-height: 90px; padding: 12px 22px; display: grid; grid-template-columns: minmax(160px,1fr) minmax(220px, 480px) minmax(130px,1fr); align-items: center; gap: 24px; background: var(--cr-glass-strong); border-top: 1px solid var(--cr-line); color: var(--cr-text); backdrop-filter: blur(18px); }
 .persistent-track { display: flex; align-items: center; min-width: 0; gap: 12px; color: inherit; text-align: left; border: 0; background: transparent; cursor: pointer; }
@@ -2043,7 +2047,7 @@ html[data-theme='light'] .cmp-backdrop {
 .picker-row { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 12px; color: var(--cr-text); border: 0; border-bottom: 1px solid var(--cr-line); background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .picker-row span { color: var(--cr-muted); font-size: 12px; }
 .collection-card:focus-visible, .collection-dialog :focus-visible { outline: 2px solid var(--cr-accent); outline-offset: 2px; }
-.playlist-actions-row.song-menu-panel { display: block; }
-.playlist-actions-row.song-menu-panel button { display: block; width: 100%; height: auto; min-height: 38px; padding: 9px 12px; background: transparent; border: 0; color: var(--cr-text); text-align: left; box-shadow: none; }
+.playlist-actions-row.song-menu-panel { display: flex; flex-direction: column; gap: 2px; }
+.playlist-actions-row.song-menu-panel button { display: flex; width: 100%; height: auto; min-height: 38px; padding: 9px 12px; background: transparent; border: 0; color: var(--cr-text); text-align: left; box-shadow: none; }
 @media (max-width: 768px) { .collection-detail-head { align-items: center; gap: 14px; } .collection-detail-actions { margin-top: 10px; } .playlist-grid { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); } }
-.playlist-item:has(.song-menu[open]) { transform: none !important; z-index: 70; }
+.playlist-item:has(.song-menu[open]) { transform: none !important; transition: none !important; z-index: 70; }
