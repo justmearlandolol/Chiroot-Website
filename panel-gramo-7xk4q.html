@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,981 +7,29 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://i.ytimg.com https://i.scdn.co https://*.scdn.co https://astuagdezahmuuwjoghf.supabase.co; connect-src 'self' https://astuagdezahmuuwjoghf.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
   <meta name="referrer" content="no-referrer">
   <title>Chiroot • Admin Studio</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%231e1e24' stroke='%231a1a1a' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%23c9a227' stroke='%231a1a1a' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='3' fill='%23f7f3e9'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Gloria+Hallelujah&family=Kalam:wght@300;400;700&family=Patrick+Hand&display=swap" rel="stylesheet">
-
-  <style>
-:root{
-  --paper: #f7f3e9;
-  --paper-2: #f1e9d6;
-  --ink: #1a1a1a;
-  --ink-soft: #33323a;
-  --wood: #a66b3a;
-  --wood-dark: #7a4b26;
-  --wood-light: #d2a772;
-  --gold: #c9a227;
-  --gold-soft: #e2c86a;
-  --vinyl: #1e1e24;
-  --vinyl-edge: #2b2b33;
-  --shadow: rgba(40,28,12,0.18);
-  --card-shadow: rgba(48,34,16,0.16);
-  --muted: #7b6f5f;
-  --red-label: #d84a3a;
-  --teal: #3a8a6a;
-  --blue: #5b6ee1;
-  --plum: #b65a9a;
-  --amber: #d28a3a;
-  --radius-sketch: 255px 15px 225px 15px / 15px 225px 15px 255px;
-  --radius-sketch-soft: 22px 26px 20px 24px / 24px 20px 26px 22px;
-  --radius-tiny: 13px 16px 14px 15px / 15px 14px 16px 13px;
-}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-html,body{height:100%}
-body{
-  margin:0;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: 'Patrick Hand', 'Kalam', system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-  position: relative;
-}
-.paper-texture{
-  position:fixed; inset:0;
-  pointer-events:none;
-  z-index:0;
-  opacity:.95;
-  background:
-    radial-gradient(circle at 20% 18%, rgba(200,170,120,0.07) 0 120px, transparent 121px),
-    radial-gradient(circle at 80% 70%, rgba(190,150,100,0.05) 0 180px, transparent 181px),
-    repeating-linear-gradient(0deg, rgba(64,42,18,0.012) 0 2px, transparent 2px 5px),
-    repeating-linear-gradient(90deg, rgba(64,42,18,0.008) 0 1px, transparent 1px 4px);
-}
-.paper-texture::after{
-  content:"";
-  position:absolute; inset:0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
-  mix-blend-mode: multiply;
-}
-.doodle-notes{
-  position:fixed; inset:0; pointer-events:none; z-index:1;
-  font-family: 'Gloria Hallelujah', cursive;
-  color: rgba(26,26,26,0.24);
-  font-size: 28px;
-}
-.doodle-notes .note{position:absolute; animation: floatNote 7s ease-in-out infinite;}
-.n1{ left:9%; top:13%; animation-delay:.1s; transform:rotate(-12deg);}
-.n2{ right:11%; top:19%; font-size:34px; animation-delay:1.2s;}
-.n3{ left:6%; top:52%; font-size:30px; animation-delay:2.6s;}
-.n4{ right:8%; top:58%; animation-delay:.8s;}
-.n5{ left:14%; bottom:14%; animation-delay:1.8s;}
-.n6{ right:15%; bottom:18%; font-size:32px; animation-delay:3s;}
-@keyframes floatNote{
-  0%,100%{ transform: translateY(0) rotate(-6deg); opacity:.78;}
-  50%{ transform: translateY(-14px) rotate(2deg); opacity:1;}
-}
-.sketch-border{ border:3px solid var(--ink); border-radius: var(--radius-sketch); }
-.sketch-border-soft{ border:2.4px solid var(--ink); border-radius: var(--radius-sketch-soft); }
-.sketch-border-tiny{ border:2px solid var(--ink); border-radius: var(--radius-tiny); }
-.corner-doodle{
-  position:absolute; font-size:20px; color:var(--gold); z-index:3; pointer-events:none;
-  font-family:'Gloria Hallelujah',cursive;
-}
-.corner-doodle.tl{ left:10px; top:6px; }
-.corner-doodle.tr{ right:10px; top:6px; }
-.corner-doodle.bl{ left:10px; bottom:6px; }
-.corner-doodle.br{ right:10px; bottom:6px; }
-.gate-overlay{
-  position:relative; z-index:5;
-  min-height:100dvh; display:flex; align-items:center; justify-content:center;
-  padding:34px 18px 44px;
-}
-.gate-card{
-  width:100%; max-width:470px;
-  background: linear-gradient(180deg, #fdf9f0 0%, #f7f0df 100%);
-  padding:30px 28px 26px; position:relative;
-  box-shadow: 0 18px 50px var(--card-shadow);
-  display:flex; flex-direction:column; align-items:center; text-align:center;
-}
-.gate-logo{ width:92px; height:92px; margin-bottom:6px; animation: gateSpinSlow 14s linear infinite; }
-@keyframes gateSpinSlow{ to{ transform: rotate(360deg);} }
-.gate-title{
-  font-family:'Caveat',cursive; font-size:40px; margin:4px 0 0; line-height:1;
-  transform: rotate(-0.8deg);
-}
-.gate-title .sub{ color:var(--wood-dark); }
-.gate-brand-plate{
-  display:inline-block; margin-top:8px; padding:3px 12px;
-  font-family:'Kalam',sans-serif; font-size:11.5px; letter-spacing:.14em;
-  background:#efe3c2; color:#5a4630;
-}
-.gate-sub{
-  font-family:'Kalam',sans-serif; font-size:14px; color:#7a6548; margin:12px 0 4px;
-}
-.gate-status{
-  display:flex; align-items:center; justify-content:center; gap:10px;
-  font-family:'Kalam',sans-serif; font-size:14.5px; color:#7a6548;
-  padding:14px 0 4px; min-height:52px; text-align:center; flex-wrap:wrap;
-}
-.gate-spinner{
-  width:22px; height:22px; flex-shrink:0; border-radius:50%;
-  border:3px solid #d8c9a3; border-top-color:#1a1a1a;
-  animation: gateSpin .8s linear infinite;
-}
-@keyframes gateSpin{ to{transform:rotate(360deg);} }
-.gate-btn-wrap{display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:8px; width:100%;}
-.gate-demo-link{
-  background:none; border:none; cursor:pointer; padding:4px 8px;
-  font-family:'Kalam',sans-serif; font-size:12.5px; color:#9a8264;
-  text-decoration:underline dotted;
-}
-.gate-demo-link:hover{ color:#5a4630; }
-.gate-error{
-  font-family:'Kalam',sans-serif; font-size:13.5px; color:#b42318;
-  background:#ffe9e5; border:2px dashed #d84a3a; border-radius:12px;
-  padding:8px 12px; margin-top:10px; text-align:center; max-width:100%;
-}
-.gate-form{ width:100%; display:flex; flex-direction:column; gap:12px; margin-top:10px; text-align:left; }
-.gate-form .field{ display:flex; flex-direction:column; gap:5px; font-family:'Kalam',sans-serif; font-size:14px; color:#5b4630;}
-.gate-form .sketch-input{ width:100%; }
-.pw-wrap{ position:relative; }
-.pw-wrap .sketch-input{ padding-right:46px; }
-.pw-toggle{
-  position:absolute; right:6px; top:50%; transform:translateY(-50%);
-  background:none; border:none; cursor:pointer; font-size:17px; padding:4px 6px;
-}
-.gate-submit{ width:100%; margin-top:4px; }
-.gate-divider{
-  display:flex; align-items:center; gap:12px; width:100%; margin-top:16px;
-  font-family:'Kalam',sans-serif; font-size:12px; color:#9a8264;
-}
-.gate-divider::before, .gate-divider::after{
-  content:""; flex:1; border-top:2px dashed #d8c9a3;
-}
-.google-btn.full{ width:100%; justify-content:center; padding:11px 18px; margin-top:10px; }
-.gate-links{ display:flex; gap:14px; justify-content:center; flex-wrap:wrap; margin-top:6px; }
-.gate-denied{ display:flex; flex-direction:column; align-items:center; gap:6px; }
-.gate-denied-icon{ font-size:42px; line-height:1; }
-.gate-denied-title{ font-family:'Caveat',cursive; font-size:32px; color:#8a3a2a; margin:2px 0 0; }
-.gate-denied-mail{
-  font-family:'Kalam',sans-serif; font-size:13px; color:#5a4630;
-  background:#fff8e7; border:2px dashed #c9b88a; border-radius:10px; padding:5px 12px;
-  word-break:break-all;
-}
-.tfa-qr-wrap{
-  background:#fffdf7; border:2.4px solid var(--ink);
-  border-radius:18px 16px 19px 17px / 17px 19px 16px 18px;
-  padding:12px; margin:6px auto 0; width:fit-content;
-}
-.tfa-qr-wrap img{ display:block; width:172px; height:172px; }
-.tfa-secret{
-  font-family:'Kalam',monospace; font-size:13px; letter-spacing:.08em;
-  background:#fff8e7; border:2px dashed #c9b88a; border-radius:10px;
-  padding:6px 12px; word-break:break-all; margin-top:10px; color:#5a4630;
-}
-.tfa-steps{
-  font-family:'Kalam',sans-serif; font-size:13px; color:#5b4630; text-align:left;
-  background:#fff9ee; border:2px dashed #c9b88a; border-radius:14px;
-  padding:12px 16px; margin-top:12px; line-height:1.7;
-}
-.code-input{
-  font-family:'Kalam',sans-serif; font-size:26px; letter-spacing:.45em; text-align:center;
-  padding:10px 12px 10px 20px;
-}
-.google-btn{
-  display:inline-flex; align-items:center; gap:9px;
-  background:#fff; border:2.2px solid var(--ink);
-  border-radius:14px 12px 15px 13px / 12px 15px 12px 14px;
-  padding:10px 18px; cursor:pointer;
-  font-family:'Kalam',sans-serif; font-size:15px; font-weight:600; color:#1a1a1a;
-  box-shadow:0 3px 0 #c8b78a; transition:transform .12s ease, box-shadow .12s ease;
-}
-.google-btn:hover{transform:translateY(-2px); box-shadow:0 5px 0 #c8b78a;}
-.google-btn:active{transform:translateY(0); box-shadow:0 2px 0 #c8b78a;}
-.admin-shell{
-  position:relative; z-index:5;
-  min-height:100dvh;
-  display:flex; align-items:flex-start; justify-content:center;
-  padding:26px 14px 40px;
-}
-.admin-card{
-  width:100%; max-width:1060px;
-  background: linear-gradient(180deg, #fdf9f0 0%, #f7f0df 100%);
-  padding:24px 22px 20px; position:relative;
-  box-shadow: 0 18px 50px var(--card-shadow);
-  animation: paperBounce .6s cubic-bezier(.2,1.2,.35,1) both;
-}
-@keyframes paperBounce{
-  0%{ transform: translateY(8px) rotate(-0.8deg); opacity:0;}
-  60%{ transform: translateY(-3px) rotate(0.4deg); opacity:1;}
-  100%{ transform: translateY(0) rotate(-0.5deg);}
-}
-.chiroot-topbar{
-  display:flex; align-items:center; justify-content:space-between; gap:12px;
-  padding:8px 6px 12px; margin:0 0 12px;
-  border-bottom:2px dashed #d8c9a3;
-  flex-wrap:wrap;
-}
-.topbar-left{display:flex; flex-direction:column; gap:4px; min-width:0;}
-.topbar-greeting{
-  font-family:'Caveat',cursive; font-size:30px; line-height:1; color:#1a1a1a;
-  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
-}
-.admin-badge{
-  display:inline-block; font-family:'Kalam',sans-serif; font-size:12px; font-weight:700;
-  letter-spacing:.08em; color:#6a4a08; background:linear-gradient(180deg,#f7df8e,#e2c86a);
-  border:2px solid #1a1a1a; border-radius:11px 14px 10px 13px / 13px 10px 14px 11px;
-  padding:2px 10px; transform: rotate(-2deg); box-shadow:0 2px 0 #c8b78a; white-space:nowrap;
-}
-.topbar-sub{ font-family:'Kalam',sans-serif; font-size:12.5px; color:#9a8264; }
-.topbar-auth{display:flex; align-items:center; gap:10px; flex-shrink:0; flex-wrap:wrap;}
-.topbar-user{display:flex; align-items:center; gap:10px;}
-.topbar-avatar{
-  width:40px; height:40px; border-radius:50%;
-  border:2.4px solid var(--ink); background:#f2e0a8;
-  display:flex; align-items:center; justify-content:center;
-  font-family:'Caveat',cursive; font-size:19px; font-weight:700; color:#5a3f1f;
-  overflow:hidden; cursor:default; padding:0; flex-shrink:0;
-  box-shadow:0 2px 0 #c8b78a;
-}
-.topbar-avatar img{width:100%; height:100%; object-fit:cover; display:block;}
-.topbar-logout{
-  background:#fff4ec; border:2.2px solid var(--ink);
-  border-radius:14px 12px 15px 13px / 12px 15px 12px 14px;
-  padding:8px 14px; cursor:pointer;
-  font-family:'Kalam',sans-serif; font-size:14.5px; font-weight:700; color:#8a3a2a;
-  box-shadow:0 3px 0 #dcb9a4; transition:transform .12s ease, box-shadow .12s ease;
-}
-.topbar-logout:hover{transform:translateY(-2px); box-shadow:0 5px 0 #dcb9a4; background:#ffe9dc;}
-.topbar-logout:active{transform:translateY(0); box-shadow:0 2px 0 #dcb9a4;}
-.player-link{
-  background:#eef4fb; border:2.2px solid var(--ink);
-  border-radius:14px 12px 15px 13px / 12px 15px 12px 14px;
-  padding:8px 14px; cursor:pointer; text-decoration:none;
-  font-family:'Kalam',sans-serif; font-size:14.5px; font-weight:700; color:#2a4a8a;
-  box-shadow:0 3px 0 #b9c8e4; transition:transform .12s ease, box-shadow .12s ease;
-  display:inline-flex; align-items:center; gap:6px;
-}
-.player-link:hover{transform:translateY(-2px); box-shadow:0 5px 0 #b9c8e4; background:#f2f8ff;}
-.src-chip{
-  font-family:'Kalam',sans-serif; font-size:11.5px; font-weight:700; letter-spacing:.06em;
-  border:2px solid var(--ink); border-radius:10px 12px 9px 11px / 11px 9px 12px 10px;
-  padding:3px 9px; transform: rotate(1.2deg); white-space:nowrap;
-}
-.src-chip.live{ background:#e5f4ea; color:#22633e; box-shadow:0 2px 0 #a9d5b8;}
-.src-chip.demo{ background:#fdf0dc; color:#8a5514; box-shadow:0 2px 0 #e3c795;}
-.admin-tabs{
-  display:flex; gap:10px; flex-wrap:wrap; margin:4px 0 18px;
-}
-.admin-tab{
-  font-family:'Patrick Hand',sans-serif; font-size:16.5px; color:#4a3b23;
-  background:#fff6df; border:2.3px solid var(--ink);
-  border-radius:15px 13px 16px 14px / 13px 16px 14px 15px;
-  padding:8px 16px; cursor:pointer; box-shadow:0 3px 0 #d7c18a;
-  transition:transform .13s ease, background .15s, box-shadow .15s;
-  display:inline-flex; align-items:center; gap:7px;
-}
-.admin-tab:hover{ transform:translateY(-2px); background:#fffbf0;}
-.admin-tab.active{
-  background:linear-gradient(180deg,#f7df8e,#e2c86a); color:#3a2c08;
-  box-shadow:0 3px 0 #c8a84a; transform:rotate(-0.8deg);
-}
-.view{ display:none; }
-.view.active{ display:block; animation: viewIn .3s ease both; }
-@keyframes viewIn{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
-.view-head{
-  display:flex; align-items:flex-end; justify-content:space-between; gap:14px;
-  flex-wrap:wrap; margin-bottom:12px;
-}
-.view-title{
-  margin:0; font-family:'Caveat',cursive; font-size:32px; transform:rotate(-0.7deg); line-height:1;
-}
-.crate-count{ font-family:'Kalam',sans-serif; font-size:14px; color:var(--muted); font-weight:400; }
-.view-tools{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-.field-inline{
-  display:inline-flex; align-items:center; gap:8px;
-  font-family:'Kalam',sans-serif; font-size:13.5px; color:#5b4630;
-}
-.sketch-input{
-  font-family:'Patrick Hand',sans-serif; font-size:16px;
-  padding:8px 12px; background:#fffdf7;
-  border:2.2px solid #1a1a1a; border-radius: var(--radius-tiny);
-  outline:none; color:var(--ink);
-}
-.sketch-input:focus{ background:#fff9e6; box-shadow:0 0 0 3px rgba(201,162,39,.18);}
-.btn-primary, .btn-secondary{
-  font-family:'Patrick Hand',sans-serif; font-size:17px;
-  padding:10px 16px; cursor:pointer; transition:transform .12s ease;
-  border:2.3px solid #1a1a1a;
-}
-.btn-primary{ background:#f3d986; }
-.btn-secondary{ background:#fff8ea; }
-.btn-primary:hover, .btn-secondary:hover{ transform:translateY(-1px);}
-.btn-primary:disabled{ opacity:.45; cursor:default; transform:none; }
-.btn-danger{
-  font-family:'Patrick Hand',sans-serif; font-size:16px;
-  padding:9px 15px; cursor:pointer; background:#f6cfc7; color:#7a2418; border:2.3px solid #1a1a1a;
-  transition:transform .12s ease;
-}
-.btn-danger:hover{ transform:translateY(-1px); background:#f3beb2;}
-.hint-text{
-  text-align:center; font-family:'Kalam',sans-serif; font-size:13px; color:#8a7560;
-  margin:14px 4px 10px;
-}
-.hint-text b{ color:#5a3f1f; font-weight:700; }
-.metric-grid{
-  display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px;
-}
-.metric-card{
-  background:#fffcf5; border:2.4px solid var(--ink);
-  border-radius:20px 24px 18px 22px / 22px 18px 24px 20px;
-  padding:14px 16px 12px; position:relative; overflow:hidden;
-  transition:transform .15s ease, box-shadow .15s ease;
-}
-.metric-card:hover{ transform:translateY(-3px) rotate(-.4deg); box-shadow:0 8px 18px rgba(90,60,20,.12);}
-.metric-icon{
-  width:38px; height:38px; border-radius:50%;
-  display:flex; align-items:center; justify-content:center;
-  font-size:19px; border:2.2px solid var(--ink); margin-bottom:8px;
-}
-.metric-value{ font-family:'Caveat',cursive; font-size:42px; line-height:1; font-weight:700; }
-.metric-label{ font-family:'Kalam',sans-serif; font-size:12.5px; color:#7a6548; margin-top:3px; }
-.metric-foot{ font-family:'Kalam',sans-serif; font-size:11.5px; color:#9a8264; margin-top:5px; }
-.dash-grid{
-  display:grid; grid-template-columns:1.55fr 1fr; gap:14px; align-items:start;
-}
-.panel{
-  background:#fffcf5; padding:14px; margin-bottom:14px; position:relative;
-}
-.panel-head{
-  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
-  margin-bottom:10px;
-}
-.panel-title{
-  margin:0; font-family:'Caveat',cursive; font-size:26px; transform:rotate(-.5deg); line-height:1.05;
-}
-.panel-note{ font-family:'Kalam',sans-serif; font-size:12px; color:#9a8264; }
-.chart-wrap{ overflow-x:auto; padding:4px 2px 2px; }
-.chart-wrap svg{ display:block; width:100%; height:auto; }
-.chart-bar-anim{ transform-box:fill-box; transform-origin:center bottom; animation:chartRise .55s cubic-bezier(.2,1.1,.4,1) both; }
-@keyframes chartRise{ from{ transform:scaleY(0);} to{ transform:scaleY(1);} }
-.spark-wrap svg{ display:block; width:100%; height:auto; }
-.activity-list{ display:flex; flex-direction:column; gap:8px; margin-top:10px; }
-.activity-item{
-  display:flex; gap:10px; align-items:center;
-  font-family:'Kalam',sans-serif; font-size:13px; color:#5b4630;
-  background:#fff9ee; border:2px solid #2c261c;
-  border-radius:14px 12px 15px 13px / 13px 15px 12px 14px;
-  padding:8px 12px;
-}
-.activity-item .act-ico{
-  width:30px; height:30px; border-radius:50%; flex-shrink:0;
-  border:2px solid var(--ink); background:#f2e0a8;
-  display:flex; align-items:center; justify-content:center; font-size:14px;
-}
-.activity-item .act-time{ margin-left:auto; color:#9a8264; font-size:11.5px; white-space:nowrap; }
-.mini-plays{ display:flex; flex-direction:column; gap:8px; }
-.mini-play-row{
-  display:grid; grid-template-columns:34px 44px 1fr auto; gap:10px; align-items:center;
-  background:#fff9ee; border:2px solid #2c261c;
-  border-radius:16px 14px 17px 15px / 14px 16px 14px 17px;
-  padding:8px 12px;
-}
-.mini-rank{ font-family:'Caveat',cursive; font-size:26px; font-weight:700; text-align:center; line-height:1; }
-.mini-rank.r1{ color:#c9a227; text-shadow:0 1px 0 #e2c86a;}
-.mini-rank.r2{ color:#8a8a8a;}
-.mini-rank.r3{ color:#b87333;}
-.thumb{
-  width:44px; height:44px; border-radius:50%;
-  border:2px solid #1a1a1a; background:#1f1f26; position:relative; overflow:hidden; flex-shrink:0;
-  box-shadow: inset 0 0 0 3px #111, 0 0 0 2px #1a1a1a, 0 2px 6px rgba(0,0,0,.18);
-}
-.thumb img{ width:100%; height:100%; object-fit:cover; display:block;}
-.thumb .t-label{
-  position:absolute; inset:12px; border-radius:50%;
-  display:flex; align-items:center; justify-content:center;
-  font-size:9px; font-family:'Kalam',sans-serif; color:#fff6e2; text-align:center; line-height:1.05;
-}
-.mini-meta{ min-width:0; }
-.mini-title{ font-family:'Caveat',cursive; font-size:20px; line-height:1.05; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.mini-artist{ font-family:'Kalam',sans-serif; font-size:12px; color:#6b5a40; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.mini-bar-wrap{ height:7px; background:#efe3c2; border:1.6px solid #1a1a1a; border-radius:6px; margin-top:5px; overflow:hidden; max-width:230px;}
-.mini-bar{ height:100%; background:linear-gradient(90deg,#e2c86a,#c9a227); border-radius:5px; }
-.mini-count{ font-family:'Caveat',cursive; font-size:24px; font-weight:700; text-align:right; line-height:1;}
-.mini-count small{ font-family:'Kalam',sans-serif; font-size:11px; color:#9a8264; display:block; font-weight:400;}
-.track-list{ display:flex; flex-direction:column; gap:10px; }
-.group-box{ display:flex; flex-direction:column; gap:8px; }
-.user-box{ margin-bottom:18px; }
-.user-box-head{ display:flex; justify-content:space-between; font-family:'Kalam',sans-serif; font-weight:700; font-size:13.5px; color:#5a4630; padding:6px 2px; border-bottom:2px dashed var(--wood-light); margin-bottom:8px; }
-.group-head{
-  display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none;
-  font-family:'Caveat',cursive; font-size:23px; color:#3a2c14;
-  background:#f4ead0; border:2px dashed #b8a476; border-radius:14px;
-  padding:7px 14px; margin-top:4px; flex-wrap:wrap;
-}
-.group-head .g-ico{ font-size:17px; }
-.group-head .g-count{ font-family:'Kalam',sans-serif; font-size:12px; color:#8a7560; font-weight:400;}
-.group-head .g-caret{ margin-left:auto; font-size:14px; color:#8a7560; transition:transform .18s ease;}
-.group-box.collapsed .g-caret{ transform:rotate(-90deg);}
-.group-box.collapsed .group-body{ display:none;}
-.group-body{ display:flex; flex-direction:column; gap:8px; }
-.adm-track{
-  display:grid; grid-template-columns:34px 46px 1fr auto; gap:12px; align-items:center;
-  padding:10px 12px; background:#fff9ee;
-  border:2px solid #2c261c; border-radius:16px 14px 17px 15px / 14px 16px 14px 17px;
-  transition:transform .12s ease, background .15s, box-shadow .15s, opacity .15s;
-  position:relative; touch-action:manipulation;
-}
-.adm-track:hover{ background:#fff3d6; transform:translateY(-1px) rotate(-.3deg); box-shadow:0 4px 10px rgba(90,60,20,.08);}
-.adm-track.dragging{ opacity:.35; background:#f7e6b6; }
-.adm-track .pos-num{
-  font-family:'Caveat',cursive; font-size:24px; font-weight:700; color:#8a7560; text-align:center; line-height:1;
-}
-.drag-handle{
-  width:26px; height:34px; margin:0 auto; border-radius:9px;
-  display:flex; align-items:center; justify-content:center;
-  cursor:grab; color:#7a6548; font-size:15px; letter-spacing:1px;
-  touch-action:none; user-select:none;
-}
-.drag-handle:hover{ background:#f4ead0; color:#3a2c14;}
-.drag-ghost{
-  position:fixed; left:0; top:0; z-index:120; pointer-events:none;
-  transform-origin:center; opacity:.96; margin:0;
-  box-shadow:0 16px 34px rgba(40,24,8,.3); background:#fff3d6;
-}
-.track-meta{ min-width:0; }
-.track-title{ font-family:'Caveat',cursive; font-size:22px; line-height:1.05; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.track-artist{ font-family:'Kalam',sans-serif; font-size:13px; color:#6b5a40; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.chip-row{ display:flex; gap:6px; flex-wrap:wrap; margin-top:5px; }
-.chip{
-  font-family:'Kalam',sans-serif; font-size:11px; font-weight:700;
-  border:1.8px solid #1a1a1a; border-radius:9px 11px 8px 10px / 10px 8px 11px 9px;
-  padding:1px 8px; background:#fff; color:#4a3b23; white-space:nowrap;
-}
-.chip.album{ background:#eef4fb; color:#2a4a8a;}
-.chip.genre{ background:#f6ecf4; color:#8a3a6a;}
-.chip.plays{ background:#e5f4ea; color:#22633e;}
-.track-right{ display:flex; align-items:center; gap:8px; }
-.icon-btn{
-  width:36px; height:34px; border-radius:11px;
-  border:2.2px solid var(--ink); background:#fff8e7; cursor:pointer;
-  font-size:15px; line-height:1; display:inline-flex; align-items:center; justify-content:center;
-  transition:transform .12s ease, background .15s;
-}
-.icon-btn:hover{ transform:translateY(-2px) rotate(-4deg); background:#fff3d6;}
-.icon-btn.del:hover{ background:#ffe3dc; color:#8a3a2a;}
-.empty-state{
-  text-align:center; padding:30px 14px; color:#7a6548; font-family:'Kalam',sans-serif;
-  border:2px dashed #c9b88a; border-radius:16px; background:#fffcf5;
-}
-.empty-icon{ font-size:36px; margin-bottom:6px; }
-.empty-title{ font-family:'Caveat',cursive; font-size:27px; color:#4a3b23;}
-.ana-table{ display:flex; flex-direction:column; gap:8px; }
-.ana-row{
-  display:grid; grid-template-columns:40px 48px 1.4fr 1fr 118px; gap:12px; align-items:center;
-  background:#fff9ee; border:2px solid #2c261c;
-  border-radius:16px 14px 17px 15px / 14px 16px 14px 17px;
-  padding:9px 13px;
-}
-.ana-rank{ font-family:'Caveat',cursive; font-size:27px; font-weight:700; text-align:center; line-height:1;}
-.ana-rank.r1{ color:#c9a227; text-shadow:0 1px 0 #e2c86a;}
-.ana-rank.r2{ color:#8a8a8a;}
-.ana-rank.r3{ color:#b87333;}
-.ana-cat{ font-family:'Kalam',sans-serif; font-size:11.5px; color:#6b5a40; line-height:1.5; min-width:0;}
-.ana-cat b{ display:block; font-size:12.5px; color:#4a3b23;}
-.ana-num{ font-family:'Caveat',cursive; font-size:26px; font-weight:700; text-align:right; line-height:1;}
-.ana-num small{ display:block; font-family:'Kalam',sans-serif; font-size:11px; color:#9a8264; font-weight:400;}
-.user-list{ display:flex; flex-direction:column; gap:9px; }
-.user-row{
-  display:grid; grid-template-columns:52px 1.5fr 1fr 190px; gap:12px; align-items:center;
-  background:#fff9ee; border:2px solid #2c261c;
-  border-radius:16px 14px 17px 15px / 14px 16px 14px 17px;
-  padding:10px 13px;
-}
-.user-avatar{
-  width:48px; height:48px; border-radius:50%;
-  border:2.4px solid var(--ink);
-  display:flex; align-items:center; justify-content:center;
-  font-family:'Caveat',cursive; font-size:21px; font-weight:700; color:#fffdf7;
-  overflow:hidden; flex-shrink:0; box-shadow:0 2px 0 #c8b78a;
-}
-.user-avatar img{ width:100%; height:100%; object-fit:cover; display:block;}
-.user-name{ font-family:'Caveat',cursive; font-size:22px; line-height:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.user-mail{ font-family:'Kalam',sans-serif; font-size:12px; color:#6b5a40; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.user-joined{ font-family:'Kalam',sans-serif; font-size:11.5px; color:#9a8264; margin-top:2px;}
-.role-badge{
-  display:inline-block; font-family:'Kalam',sans-serif; font-size:11.5px; font-weight:700; letter-spacing:.05em;
-  border:2px solid #1a1a1a; border-radius:10px 12px 9px 11px / 11px 9px 12px 10px;
-  padding:3px 10px; white-space:nowrap;
-}
-.role-badge.dev{ background:linear-gradient(180deg,#f7df8e,#e2c86a); color:#5a4008; transform:rotate(-1.4deg);}
-.role-badge.uploader{ background:#e5f4ea; color:#22633e;}
-.role-badge.listener{ background:#eef0f6; color:#3a4a6a;}
-.role-select{
-  font-family:'Kalam',sans-serif; font-size:13px; font-weight:600;
-  padding:7px 10px; background:#fffdf7; color:var(--ink);
-  border:2.2px solid #1a1a1a; border-radius:var(--radius-tiny); outline:none; cursor:pointer; width:100%;
-}
-.status-dot{ display:inline-block; width:9px; height:9px; border-radius:50%; border:1.6px solid #1a1a1a; margin-right:5px; vertical-align:middle;}
-.status-dot.on{ background:#3a8a6a;}
-.status-dot.off{ background:#c9c2b4;}
-.role-summary{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
-.access-note{
-  font-family:'Kalam',sans-serif; font-size:13px; color:#5b4630; line-height:1.75;
-  background:#fff9ee; border:2px dashed #c9b88a; border-radius:14px; padding:12px 16px;
-}
-.access-note b{ color:#3a2c14;}
-.modal-overlay{
-  position:fixed; inset:0;
-  background: rgba(30,20,8,0.38);
-  display:none; align-items:center; justify-content:center;
-  z-index:50; padding:18px;
-  backdrop-filter: blur(2px);
-}
-.modal-overlay.open{ display:flex; }
-.modal-card{
-  width:100%; max-width:480px;
-  background: linear-gradient(180deg, #fffdf7, #f8f0dc);
-  padding:16px 14px 14px; position:relative;
-  box-shadow: 0 18px 50px rgba(40,24,8,.28);
-  animation: paperPop .34s cubic-bezier(.22,1.2,.36,1);
-  border-radius:6px;
-}
-@keyframes paperPop{
-  from{ transform: translateY(16px) scale(.97) rotate(-1deg); opacity:0;}
-  to{ transform: translateY(0) scale(1) rotate(-0.5deg); opacity:1;}
-}
-.modal-close{
-  position:absolute; right:12px; top:10px;
-  background:#fff8e7; border:2px solid #1a1a1a;
-  width:36px; height:34px; border-radius:12px; cursor:pointer; font-size:16px;
-}
-.modal-title{ margin:0 28px 2px 0; font-family:'Caveat',cursive; font-size:32px;}
-.modal-sub{ margin:0 0 16px; font-family:'Kalam',sans-serif; color:#7a6548; font-size:14px;}
-.form-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-.field{ display:flex; flex-direction:column; gap:5px; font-family:'Kalam',sans-serif; font-size:14px; color:#5b4630;}
-.field .sketch-input{ width:100%; }
-.label-picker{ margin-top:14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-family:'Kalam',sans-serif; font-size:14px;}
-.swatches{ display:flex; gap:8px; flex-wrap:wrap;}
-.swatch{
-  width:30px; height:30px; border-radius:50%;
-  border:2.4px solid #1a1a1a; cursor:pointer;
-  box-shadow: inset 0 2px 0 rgba(255,255,255,.25);
-}
-.swatch.active{ outline:3px solid #f3d87a; outline-offset:2px;}
-.modal-actions{ display:flex; justify-content:flex-end; gap:10px; margin-top:18px; flex-wrap:wrap;}
-.toasts{
-  position:fixed; right:16px; bottom:16px; z-index:200;
-  display:flex; flex-direction:column; gap:9px; max-width:330px;
-}
-.toast{
-  font-family:'Kalam',sans-serif; font-size:13.5px; color:#3a2c14;
-  background:linear-gradient(180deg,#fffdf7,#f8f0dc);
-  border:2.4px solid #1a1a1a; border-radius:14px 16px 13px 15px / 15px 13px 16px 14px;
-  padding:10px 15px; box-shadow:0 6px 18px rgba(40,24,8,.22);
-  animation: toastIn .3s cubic-bezier(.2,1.2,.4,1) both;
-}
-.toast.err{ background:#ffe9e5; color:#8a2418; border-color:#8a2418;}
-@keyframes toastIn{ from{ transform:translateY(12px) rotate(1deg); opacity:0;} to{ transform:none; opacity:1;} }
-.toast.out{ animation: toastOut .3s ease both;}
-@keyframes toastOut{ to{ transform:translateY(10px); opacity:0;} }
-.player-footer{
-  margin-top:18px; text-align:center; font-family:'Kalam',sans-serif; font-size:12.5px; color:#9b8264;
-  letter-spacing:.04em; display:flex; justify-content:center; gap:14px; flex-wrap:wrap;
-}
-.footer-dot{ color:var(--gold); }
-.demo-banner{
-  position:fixed; left:14px; top:14px; z-index:150;
-  font-family:'Kalam',sans-serif; font-size:12px; font-weight:700; letter-spacing:.06em;
-  background:#fdf0dc; color:#8a5514; border:2.4px solid #1a1a1a;
-  border-radius:12px 14px 11px 13px / 13px 11px 14px 12px;
-  padding:6px 13px; transform:rotate(-2deg); box-shadow:0 4px 0 #e3c795; pointer-events:none;
-}
-.admin-sticker{
-  position:absolute; right:26px; top:56px; z-index:4; pointer-events:none;
-  font-family:'Gloria Hallelujah',cursive; font-size:12px; color:#6a4a08;
-  background:linear-gradient(180deg,#f7df8e,#e2c86a);
-  border:2.2px solid #1a1a1a; border-radius:10px 13px 9px 12px / 12px 9px 13px 10px;
-  padding:5px 11px; transform:rotate(7deg); box-shadow:0 3px 0 #c8a84a;
-}
-::-webkit-scrollbar{ width:9px; height:9px;}
-::-webkit-scrollbar-track{ background:transparent;}
-::-webkit-scrollbar-thumb{ background:#dcc29a; border-radius:6px; border:2px solid #fffcf5;}
-button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px solid #e2b84a; outline-offset:2px;}
-.sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0);}
-@media (max-width:880px){
-  .dash-grid{ grid-template-columns:1fr; }
-  .ana-row{ grid-template-columns:34px 44px 1.3fr 1fr 92px; gap:8px;}
-  .user-row{ grid-template-columns:48px 1.4fr 1fr; }
-  .user-row .u-role{ grid-column:1 / -1; }
-}
-@media (max-width:640px){
-  .admin-card{ padding:16px 12px 14px;}
-  .topbar-greeting{ font-size:24px; width:100%;}
-  .metric-grid{ grid-template-columns:repeat(auto-fit,minmax(140px,1fr));}
-  .form-grid{ grid-template-columns:1fr;}
-  .adm-track{ grid-template-columns:30px 40px 1fr; }
-  .track-right{ grid-column:1 / -1; justify-content:flex-end;}
-  .ana-row{ grid-template-columns:30px 42px 1.2fr 86px;}
-  .ana-row .ana-cat{ display:none;}
-  .admin-sticker{ display:none;}
-}
-  
-.pn-layout {
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 18px;
-  align-items: start;
-}
-@media (max-width: 960px) {
-  .pn-layout {
-    grid-template-columns: 1fr;
-  }
-}
-.pn-template-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  background: #fdfaf2;
-  border: 1.6px dashed #d2a772;
-  border-radius: 12px;
-  padding: 8px 12px;
-  margin-bottom: 14px;
-}
-.pn-template-label {
-  font-family: 'Kalam', sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-  color: #7a6548;
-}
-.pn-template-btns {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.btn-template {
-  font-family: 'Patrick Hand', sans-serif;
-  font-size: 14px;
-  background: #ffffff;
-  border: 1.8px solid #1a1a1a;
-  border-radius: 9px;
-  padding: 3px 10px;
-  cursor: pointer;
-  transition: transform .12s ease, background .12s ease;
-}
-.btn-template:hover {
-  background: #f3d986;
-  transform: translateY(-1px);
-}
-.pn-form-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.pn-row-2 {
-  display: grid;
-  grid-template-columns: 1fr 140px;
-  gap: 12px;
-}
-@media (max-width: 540px) {
-  .pn-row-2 {
-    grid-template-columns: 1fr;
-  }
-}
-.pn-snippet-helpers {
-  display: flex;
-  gap: 4px;
-}
-.btn-snippet {
-  font-family: 'Patrick Hand', sans-serif;
-  font-size: 12.5px;
-  background: #f4eee1;
-  border: 1.5px solid #1a1a1a;
-  border-radius: 6px;
-  padding: 2px 7px;
-  cursor: pointer;
-}
-.btn-snippet:hover {
-  background: #e2c86a;
-}
-.pn-textarea {
-  font-family: 'Patrick Hand', system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.45;
-  resize: vertical;
-  min-height: 140px;
-}
-.pn-switches-row {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: #fcf8ee;
-  border: 1.5px solid #dfd3bd;
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-.pn-checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: 'Kalam', sans-serif;
-  font-size: 13.5px;
-  color: #33323a;
-  cursor: pointer;
-}
-.pn-checkbox-label input {
-  width: 16px;
-  height: 16px;
-  accent-color: #c9a227;
-  cursor: pointer;
-}
-.pn-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 6px;
-  flex-wrap: wrap;
-}
-.pn-list-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: 650px;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-.pn-card-item {
-  background: #fffdf8;
-  border: 2px solid #1a1a1a;
-  border-radius: 14px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  position: relative;
-  transition: transform .12s ease;
-}
-.pn-card-item:hover {
-  transform: translateY(-1px);
-}
-.pn-card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-}
-.pn-card-title {
-  font-family: 'Caveat', cursive;
-  font-size: 20px;
-  font-weight: 700;
-  color: #1a1a1a;
-  margin: 0;
-  line-height: 1.2;
-}
-.pn-card-meta {
-  font-family: 'Kalam', sans-serif;
-  font-size: 12px;
-  color: #7b6f5f;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.pn-card-summary {
-  font-family: 'Patrick Hand', sans-serif;
-  font-size: 14px;
-  color: #4a3f33;
-  line-height: 1.35;
-}
-.pn-card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  align-items: center;
-  margin-top: 4px;
-  border-top: 1px dashed #e2d7c0;
-  padding-top: 8px;
-}
-.pn-type-badge {
-  display: inline-block;
-  font-family: 'Kalam', sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 6px;
-  border: 1.4px solid #1a1a1a;
-  text-transform: uppercase;
-}
-.pn-type-major { background: #e2c86a; color: #1a1a1a; }
-.pn-type-minor { background: #cce7dc; color: #174e38; }
-.pn-type-patch { background: #fedbcf; color: #7d2a1c; }
-.pn-type-maintenance { background: #dce5fa; color: #233e7d; }
-.patchnotes-modal-card {
-  max-width: 540px;
-  width: 100%;
-  max-height: 88vh;
-  display: flex;
-  flex-direction: column;
-  background: linear-gradient(180deg, #fffdf7, #f7efe0);
-  padding: 20px 22px;
-  position: relative;
-  box-shadow: 0 16px 36px rgba(40,28,12,0.28);
-}
-.patchnotes-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 12px;
-  flex-shrink: 0;
-}
-.patchnotes-tags-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.patchnotes-type-pill {
-  font-family: 'Kalam', system-ui, sans-serif;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  padding: 2px 9px;
-  border-radius: 6px;
-  border: 1.8px solid #1a1a1a;
-  text-transform: uppercase;
-}
-.patchnotes-version-pill {
-  font-family: 'Kalam', system-ui, sans-serif;
-  font-size: 12.5px;
-  font-weight: 700;
-  background: #1a1a1a;
-  color: #f7f3e9;
-  padding: 2px 9px;
-  border-radius: 6px;
-}
-.patchnotes-title {
-  font-family: 'Caveat', cursive;
-  font-size: 30px;
-  line-height: 1.15;
-  color: #1a1a1a;
-  margin: 4px 0 2px;
-}
-.patchnotes-date {
-  font-family: 'Kalam', system-ui, sans-serif;
-  font-size: 12.5px;
-  color: #7b6f5f;
-  margin: 0;
-}
-.patchnotes-summary-box {
-  background: #fdf8eb;
-  border: 1.8px dashed #c9a227;
-  border-radius: 10px;
-  padding: 10px 14px;
-  font-family: 'Patrick Hand', system-ui, sans-serif;
-  font-size: 15px;
-  color: #433728;
-  line-height: 1.4;
-  margin-bottom: 12px;
-  flex-shrink: 0;
-}
-.patchnotes-scroll-area {
-  background: #ffffff;
-  border: 2px solid #1a1a1a;
-  border-radius: 12px;
-  padding: 14px 16px;
-  overflow-y: auto;
-  flex: 1 1 auto;
-  max-height: 44vh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.patchnotes-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.patchnotes-group-title {
-  font-family: 'Kalam', system-ui, sans-serif;
-  font-size: 14px;
-  font-weight: 700;
-  color: #5b4630;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-bottom: 1.5px dashed #ded4be;
-  padding-bottom: 3px;
-}
-.patchnotes-item {
-  font-family: 'Patrick Hand', system-ui, sans-serif;
-  font-size: 16px;
-  color: #242220;
-  line-height: 1.4;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding-left: 4px;
-}
-.patchnotes-bullet {
-  color: #c9a227;
-  font-size: 18px;
-  line-height: 1.1;
-  flex-shrink: 0;
-}
-</style>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/admin.css">
 </head>
 <body>
-
-  <div class="paper-texture"></div>
-
-  <div class="doodle-notes" aria-hidden="true">
-    <span class="note n1">♪</span>
-    <span class="note n2">♫</span>
-    <span class="note n3">♬</span>
-    <span class="note n4">♪</span>
-    <span class="note n5">♩</span>
-    <span class="note n6">♫</span>
-  </div>
 
   <div id="demo-banner" class="demo-banner" hidden>MODE DEMO ✦ DATA CONTOH</div>
 
   <div class="gate-overlay" id="gate">
-    <div class="gate-card sketch-border">
-      <div class="corner-doodle tl">✦</div>
-      <div class="corner-doodle tr">✧</div>
-      <div class="corner-doodle bl">✧</div>
-      <div class="corner-doodle br">✦</div>
-      <svg class="gate-logo" viewBox="0 0 96 96" aria-hidden="true">
-        <circle cx="48" cy="48" r="44" fill="#1e1e24" stroke="#1a1a1a" stroke-width="3.4"/>
-        <circle cx="48" cy="48" r="36" fill="none" stroke="#33323c" stroke-width="1.6"/>
-        <circle cx="48" cy="48" r="29" fill="none" stroke="#33323c" stroke-width="1.4"/>
-        <circle cx="48" cy="48" r="22" fill="none" stroke="#3c3b46" stroke-width="1.6"/>
-        <circle cx="48" cy="48" r="15" fill="#c9a227" stroke="#1a1a1a" stroke-width="2.6"/>
-        <path d="M40 46 q8 -5 16 0 q-8 6 -16 0" fill="none" stroke="#5a4008" stroke-width="1.6"/>
-        <circle cx="48" cy="48" r="4" fill="#f7f3e9" stroke="#1a1a1a" stroke-width="1.8"/>
-        <text x="76" y="20" font-size="13" fill="#c9a227">✦</text>
-      </svg>
+    <div class="gate-card">
+      <img class="gate-logo" src="favicon.svg" alt="Logo Chiroot" width="64" height="64">
       <h1 class="gate-title">Chiroot <span class="sub">Admin Studio</span></h1>
-      <div class="gate-brand-plate sketch-border-tiny">STUDIO • 1924</div>
       <p class="gate-sub">Panel khusus developer — login email / Google + verifikasi 2 langkah (2FA) ✦</p>
       <div id="gate-dyn"></div>
     </div>
   </div>
 
   <main class="admin-shell" id="app" hidden>
-    <div class="admin-card sketch-border">
-      <div class="corner-doodle tl">✦</div>
-      <div class="corner-doodle tr">✧</div>
-      <div class="corner-doodle bl">✧</div>
-      <div class="corner-doodle br">✦</div>
-      <div class="admin-sticker">ADMIN ONLY ✦</div>
+    <div class="admin-card">
+      <span class="admin-sticker">Admin Only ✦</span>
 
       <section class="chiroot-topbar" aria-label="Sapaan dan akun">
         <div class="topbar-left">
@@ -1003,14 +51,14 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
         <div class="metric-grid" id="metrics"></div>
         <div class="dash-grid">
           <div>
-            <div class="panel sketch-border-soft">
+            <div class="panel">
               <div class="panel-head">
                 <h2 class="panel-title">Lagu Paling Populer Minggu Ini</h2>
                 <span class="panel-note" id="week-note"></span>
               </div>
               <div class="chart-wrap" id="week-chart"></div>
             </div>
-            <div class="panel sketch-border-soft">
+            <div class="panel">
               <div class="panel-head">
                 <h2 class="panel-title">Metrik Play Count per Lagu</h2>
                 <span class="panel-note">total sepanjang waktu</span>
@@ -1019,14 +67,14 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
             </div>
           </div>
           <div>
-            <div class="panel sketch-border-soft">
+            <div class="panel">
               <div class="panel-head">
                 <h2 class="panel-title">Aktivitas 7 Hari</h2>
                 <span class="panel-note" id="spark-note"></span>
               </div>
               <div class="spark-wrap" id="spark"></div>
             </div>
-            <div class="panel sketch-border-soft">
+            <div class="panel">
               <div class="panel-head"><h2 class="panel-title">Aktivitas Terbaru</h2></div>
               <div class="activity-list" id="activity"></div>
             </div>
@@ -1046,7 +94,7 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
                 <option value="artist">Artis</option>
               </select>
             </label>
-            <button type="button" class="btn-primary sketch-border-soft" id="btn-save-order" disabled>Simpan Urutan</button>
+            <button type="button" class="btn-primary" id="btn-save-order" disabled>Simpan Urutan</button>
           </div>
         </div>
         <p class="hint-text">Tarik tombol <b>⠿</b> untuk <b>drag &amp; drop</b> urutan lagu ✦ klik <b>✎</b> untuk edit album &amp; genre</p>
@@ -1066,23 +114,23 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
             </label>
           </div>
         </div>
-        <div class="panel sketch-border-soft">
+        <div class="panel">
           <div class="panel-head">
             <h2 class="panel-title" id="ana-chart-title">Grafik Lagu Terpopuler</h2>
             <span class="panel-note" id="ana-src-note"></span>
           </div>
           <div class="chart-wrap" id="ana-chart"></div>
         </div>
-        <div class="panel sketch-border-soft">
+        <div class="panel">
           <div class="panel-head"><h2 class="panel-title">Metrik Play Count per Lagu</h2></div>
           <div class="ana-table" id="ana-table"></div>
         </div>
-        <div class="panel sketch-border-soft">
+        <div class="panel">
           <div class="panel-head">
             <h2 class="panel-title">Pengguna Aktif — Supabase Auth</h2>
             <span class="panel-note" id="auth-src-note"></span>
           </div>
-          <div class="metric-grid" id="ana-users" style="margin-bottom:2px;"></div>
+          <div class="metric-grid" id="ana-users"></div>
         </div>
       </section>
 
@@ -1094,7 +142,7 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
           </div>
         </div>
         <div class="role-summary" id="role-summary"></div>
-        <div class="panel sketch-border-soft">
+        <div class="panel">
           <div class="user-list" id="user-list"></div>
         </div>
         <div class="access-note">
@@ -1109,16 +157,16 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
         <div class="view-head">
           <div>
             <h2 class="view-title">📢 Manajemen Patch Notes</h2>
-            <p class="panel-note" style="margin-top:2px;">Kirim pengumuman pembaruan yang otomatis muncul sebagai pop-up di player musik pengguna.</p>
+            <p class="panel-note">Kirim pengumuman pembaruan yang otomatis muncul sebagai pop-up di player musik pengguna.</p>
           </div>
           <div class="view-tools">
-            <button type="button" class="btn-primary sketch-border-soft" id="btn-pn-scroll-new">✦ Buat Rilis Baru</button>
+            <button type="button" class="btn-primary" id="btn-pn-scroll-new">✦ Buat Rilis Baru</button>
           </div>
         </div>
 
         <div class="pn-layout">
-          <div class="panel sketch-border-soft pn-form-card" id="pn-form-container">
-            <div class="panel-head" style="margin-bottom:12px;">
+          <div class="panel pn-form-card" id="pn-form-container">
+            <div class="panel-head">
               <h3 class="panel-title" id="pn-form-title">✦ Buat Patch Notes Baru</h3>
               <span class="role-badge dev" id="pn-mode-badge">Baru</span>
             </div>
@@ -1126,23 +174,23 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
             <div class="pn-template-bar">
               <span class="pn-template-label">⚡ Template Cepat:</span>
               <div class="pn-template-btns">
-                <button type="button" class="btn-template sketch-border-tiny" data-pn-template="minor">✦ Fitur Baru</button>
-                <button type="button" class="btn-template sketch-border-tiny" data-pn-template="patch">🐛 Hotfix / Bug Fix</button>
-                <button type="button" class="btn-template sketch-border-tiny" data-pn-template="major">🚀 Major Update</button>
-                <button type="button" class="btn-template sketch-border-tiny" data-pn-template="maint">🛠️ Pemeliharaan</button>
+                <button type="button" class="btn-template" data-pn-template="minor">✦ Fitur Baru</button>
+                <button type="button" class="btn-template" data-pn-template="patch">🐛 Hotfix / Bug Fix</button>
+                <button type="button" class="btn-template" data-pn-template="major">🚀 Major Update</button>
+                <button type="button" class="btn-template" data-pn-template="maint">🛠️ Pemeliharaan</button>
               </div>
             </div>
 
             <form id="pn-form" class="pn-form-grid">
               <input type="hidden" id="pn-edit-id" value="">
-              
+
               <div class="pn-row-2">
                 <div class="field">
-                  <label for="pn-input-title">Judul Pembaruan / Rilis <span style="color:#d84a3a;">*</span></label>
+                  <label for="pn-input-title">Judul Pembaruan / Rilis <span class="req">*</span></label>
                   <input type="text" id="pn-input-title" class="sketch-input" placeholder="contoh: Chiroot v2.1 • Audio Reverb &amp; Bluetooth" required>
                 </div>
                 <div class="field">
-                  <label for="pn-input-version">Nomor Versi <span style="color:#d84a3a;">*</span></label>
+                  <label for="pn-input-version">Nomor Versi <span class="req">*</span></label>
                   <input type="text" id="pn-input-version" class="sketch-input" placeholder="contoh: v2.1.0" required>
                 </div>
               </div>
@@ -1169,8 +217,8 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
               </div>
 
               <div class="field">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                  <label for="pn-input-content">Konten Rincian Catatan Pembaruan <span style="color:#d84a3a;">*</span></label>
+                <div class="pn-content-label-row">
+                  <label for="pn-input-content">Konten Rincian Catatan Pembaruan <span class="req">*</span></label>
                   <div class="pn-snippet-helpers">
                     <button type="button" class="btn-snippet" data-snippet="[FITUR BARU]&#10;• ">+ Fitur</button>
                     <button type="button" class="btn-snippet" data-snippet="[PENINGKATAN]&#10;• ">+ Peningkatan</button>
@@ -1180,22 +228,22 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
                 <textarea id="pn-input-content" class="sketch-input pn-textarea" rows="8" placeholder="Tulis rincian pembaruan di sini..." required></textarea>
               </div>
 
-              <div class="field" style="background:#fdfaf2;border:1.8px dashed #d2a772;border-radius:12px;padding:12px 14px;">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#5b4630" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                  <label style="font-family:'Kalam',sans-serif;font-size:14px;font-weight:700;color:#5b4630;margin:0;">Upload Gambar / GIF untuk Patch Notes</label>
+              <div class="field pn-image-field">
+                <div class="pn-image-field-head">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                  <label for="pn-image-input" class="pn-image-field-label">Upload Gambar / GIF untuk Patch Notes</label>
                 </div>
-                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-                  <input type="file" id="pn-image-input" accept=".jpg,.jpeg,.png,.gif,.webp,image/jpeg,image/png,image/gif,image/webp" style="font-family:'Kalam',sans-serif;font-size:13px;flex:1;min-width:180px;">
-                  <button type="button" class="btn-secondary sketch-border-tiny" id="btn-pn-upload-img" style="font-size:14px;padding:7px 14px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <div class="pn-image-field-row">
+                  <input type="file" id="pn-image-input" accept=".jpg,.jpeg,.png,.gif,.webp,image/jpeg,image/png,image/gif,image/webp">
+                  <button type="button" class="btn-secondary" id="btn-pn-upload-img">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                     Upload &amp; Sisipkan
                   </button>
                 </div>
-                <p style="font-family:'Kalam',sans-serif;font-size:12px;color:#8b745b;margin:6px 0 0;">JPG, PNG, GIF, WEBP — maks 10 MB. Gambar otomatis di-upload ke Supabase Storage &amp; disisipkan ke konten.</p>
-                <div id="pn-image-preview" style="display:none;margin-top:10px;text-align:center;">
-                  <img id="pn-image-preview-img" style="max-width:100%;max-height:180px;border-radius:8px;border:2px solid #1a1a1a;" alt="Preview">
-                  <p id="pn-image-status" style="font-family:'Kalam',sans-serif;font-size:12px;color:#2a7a3a;margin:6px 0 0;"></p>
+                <p class="pn-image-hint">JPG, PNG, GIF, WEBP — maks 10 MB. Gambar otomatis di-upload ke Supabase Storage &amp; disisipkan ke konten.</p>
+                <div id="pn-image-preview">
+                  <img id="pn-image-preview-img" class="pn-image-preview-img" alt="Preview">
+                  <p id="pn-image-status" class="pn-image-status"></p>
                 </div>
               </div>
 
@@ -1211,14 +259,14 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
               </div>
 
               <div class="pn-form-actions">
-                <button type="button" class="btn-secondary sketch-border-soft" id="btn-pn-reset">↺ Reset Form</button>
-                <button type="button" class="btn-secondary sketch-border-soft" id="btn-pn-preview">👁️ Preview Modal</button>
-                <button type="submit" class="btn-primary sketch-border-soft" id="btn-pn-submit">📢 Kirim &amp; Publikasikan</button>
+                <button type="button" class="btn-secondary" id="btn-pn-reset">↺ Reset Form</button>
+                <button type="button" class="btn-secondary" id="btn-pn-preview">👁️ Preview Modal</button>
+                <button type="submit" class="btn-primary" id="btn-pn-submit">📢 Kirim &amp; Publikasikan</button>
               </div>
             </form>
           </div>
 
-          <div class="panel sketch-border-soft pn-history-card">
+          <div class="panel pn-history-card">
             <div class="panel-head">
               <h3 class="panel-title">Riwayat Catatan Pembaruan</h3>
               <span class="panel-note" id="pn-count-note">0 rilis</span>
@@ -1237,7 +285,7 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
   </main>
 
   <div class="modal-overlay" id="edit-modal" aria-hidden="true">
-    <div class="modal-card sketch-border">
+    <div class="modal-card">
       <button type="button" class="modal-close" data-close="edit-modal" aria-label="Close">✕</button>
       <h3 class="modal-title">Edit Record</h3>
       <p class="modal-sub">Ubah judul, artis, album, genre, &amp; warna label ✦</p>
@@ -1264,15 +312,15 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
       <datalist id="dl-albums"></datalist>
       <datalist id="dl-genres"></datalist>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary sketch-border-soft" data-close="edit-modal">Cancel</button>
-        <button type="button" class="btn-primary sketch-border-soft" id="btn-edit-save">Simpan Record →</button>
+        <button type="button" class="btn-secondary" data-close="edit-modal">Cancel</button>
+        <button type="button" class="btn-primary" id="btn-edit-save">Simpan Record →</button>
       </div>
     </div>
   </div>
 
   <div class="modal-overlay" id="preview-patch-modal" aria-hidden="true">
-    <div class="modal-card sketch-border patchnotes-modal-card">
-      <button class="modal-close sketchy" data-close="preview-patch-modal" aria-label="Close">✕</button>
+    <div class="modal-card patchnotes-modal-card">
+      <button class="modal-close" data-close="preview-patch-modal" aria-label="Close">✕</button>
       <div class="patchnotes-head">
         <div class="patchnotes-tags-row">
           <span class="patchnotes-type-pill pn-type-minor" id="prev-pn-pill-type">✦ UPDATE FITUR</span>
@@ -1282,20 +330,20 @@ button:focus-visible, input:focus-visible, select:focus-visible{ outline:3px sol
         <p class="patchnotes-date" id="prev-pn-disp-date">Dipublikasikan baru saja</p>
       </div>
       <div class="patchnotes-summary-box" id="prev-pn-disp-summary"></div>
-      <div class="patchnotes-scroll-area sketch-border-tiny" id="prev-pn-disp-content"></div>
-      <div class="modal-actions" style="margin-top:14px; justify-content:space-between; align-items:center;">
-        <span style="font-family:'Kalam',sans-serif; font-size:12.5px; color:#7a6548;">✦ Tampilan simulasi pop-up player</span>
-        <button type="button" class="btn-primary sketch-border-soft" data-close="preview-patch-modal">Tutup Preview</button>
+      <div class="patchnotes-scroll-area" id="prev-pn-disp-content"></div>
+      <div class="modal-actions pn-preview-actions">
+        <span class="panel-note">✦ Tampilan simulasi pop-up player</span>
+        <button type="button" class="btn-primary" data-close="preview-patch-modal">Tutup Preview</button>
       </div>
     </div>
   </div>
   <div class="modal-overlay" id="confirm-modal" aria-hidden="true">
-    <div class="modal-card sketch-border" style="max-width:420px;">
+    <div class="modal-card modal-card-confirm">
       <button type="button" class="modal-close" data-close="confirm-modal" aria-label="Close">✕</button>
       <h3 class="modal-title" id="confirm-title">Yakin?</h3>
       <p class="modal-sub" id="confirm-msg"></p>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary sketch-border-soft" data-close="confirm-modal">Cancel</button>
+        <button type="button" class="btn-secondary" data-close="confirm-modal">Cancel</button>
         <button type="button" class="btn-danger" id="confirm-ok">Ya, Lanjutkan</button>
       </div>
     </div>
@@ -1735,7 +783,7 @@ function renderGate(mode, info){
   }
   if (mode === 'config'){
     gateDyn(
-      '<div class="gate-status" style="color:#b42318;">chiroot-config.js belum ditemukan</div>' +
+      '<div class="gate-status gate-status-error">chiroot-config.js belum ditemukan</div>' +
       '<div class="tfa-steps">Buat file <b>chiroot-config.js</b> di folder yang sama dengan halaman ini, lalu isi:<br><b>SUPABASE_URL</b> dan <b>SUPABASE_ANON_KEY</b> dari Project Settings → API di Supabase.</div>'
     );
     return;
@@ -1795,7 +843,7 @@ function renderGate(mode, info){
       btn.textContent = 'Mengirim…';
       try {
         await requestPasswordReset(email);
-        gateDyn('<div class="gate-status" style="color:#22633e;">Kalau email terdaftar, tautan reset sudah terkirim ✦<br>Cek inbox (dan folder spam).</div><div class="gate-links"><button type="button" class="gate-demo-link" id="g-back">← Kembali login</button></div>');
+        gateDyn('<div class="gate-status gate-status-ok">Kalau email terdaftar, tautan reset sudah terkirim ✦<br>Cek inbox (dan folder spam).</div><div class="gate-links"><button type="button" class="gate-demo-link" id="g-back">← Kembali login</button></div>');
         $('#g-back').addEventListener('click', function(){ renderGate('login'); });
       } catch(err2){
         err.textContent = 'Gagal mengirim tautan reset.';
@@ -1812,7 +860,7 @@ function renderGate(mode, info){
       '<div class="gate-denied-icon">✕</div>' +
       '<div class="gate-denied-title">Akses Ditolak</div>' +
       '<div class="gate-denied-mail">' + esc(info || '') + '</div>' +
-      '<div style="font-family:Kalam,sans-serif;font-size:12.5px;color:#9a8264;">Akun ini belum terdaftar sebagai admin — daftarkan email-nya di tabel chiroot_admins (SQL) atau isi CHIROOT_ADMIN_EMAILS di chiroot-config.js.</div>' +
+      '<div class="gate-denied-note">Akun ini belum terdaftar sebagai admin — daftarkan email-nya di tabel chiroot_admins (SQL) atau isi CHIROOT_ADMIN_EMAILS di chiroot-config.js.</div>' +
       '</div></div>' +
       '<div class="gate-btn-wrap">' +
       '<button type="button" class="google-btn" id="g-switch"><span>Ganti Akun</span></button>' +
@@ -1827,7 +875,7 @@ function renderGate(mode, info){
     const f = state.enroll || {};
     const totp = f.totp || {};
     gateDyn(
-      '<div class="gate-status" style="min-height:0;color:#5a4630;font-weight:700;">Aktifkan 2FA — wajib untuk admin ✦</div>' +
+      '<div class="gate-status gate-status-strong">Aktifkan 2FA — wajib untuk admin ✦</div>' +
       '<div class="tfa-steps">1. Buka app authenticator (Google Authenticator, Authy, 1Password, dll).<br>2. Pilih “Tambah akun” lalu scan QR di bawah — atau masukkan kode secret secara manual.<br>3. Masukkan 6 digit kode dari app untuk memverifikasi.</div>' +
       (totp.qr_code ? '<div class="tfa-qr-wrap"><img src="' + esc('data:image/svg+xml;utf-8,' + encodeURIComponent(totp.qr_code)) + '" alt="QR Code 2FA"></div>' : '') +
       (totp.secret ? '<div class="tfa-secret">Secret: <b>' + esc(totp.secret) + '</b></div>' : '') +
@@ -1845,7 +893,7 @@ function renderGate(mode, info){
   }
   if (mode === 'verify'){
     gateDyn(
-      '<div class="gate-status" style="min-height:0;color:#5a4630;font-weight:700;">Verifikasi 2 Langkah ✦</div>' +
+      '<div class="gate-status gate-status-strong">Verifikasi 2 Langkah ✦</div>' +
       '<p class="gate-sub" style="margin:4px 0 0;">Masukkan kode 6 digit dari app authenticator kamu.</p>' +
       '<form id="verify-form" class="gate-form" novalidate>' +
       '<label class="field">Kode autentikasi<input type="text" id="vf-code" class="sketch-input code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••••" required></label>' +
@@ -2317,13 +1365,13 @@ function chartSVG(items, opt){
   const topPad = 44;
   const slot = (W - 70) / n;
   const bw = Math.min(62, slot - 20);
-  const colors = ['#e2c86a', '#cfc8ba', '#d29a6a', '#d2a772', '#c9b78a', '#d2a772', '#c9b78a', '#d2a772', '#c9b78a'];
+  const colors = ['#f5b73e', '#d9a52f', '#b9872a', '#8f6a24', '#6e5320', '#8f6a24', '#b9872a', '#d9a52f', '#f5b73e'];
   let bars = '';
   let grid = '';
   for (let g = 1; g <= 3; g++){
     const y = baseY - ((baseY - topPad) * g) / 3;
-    grid += '<line x1="34" y1="' + y.toFixed(1) + '" x2="' + (W - 26) + '" y2="' + y.toFixed(1) + '" stroke="#cbbb92" stroke-width="1.4" stroke-dasharray="5 7" stroke-linecap="round"/>';
-    grid += '<text x="28" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#9a8264" font-family="Kalam,sans-serif">' + Math.round((max * g) / 3) + '</text>';
+    grid += '<line x1="34" y1="' + y.toFixed(1) + '" x2="' + (W - 26) + '" y2="' + y.toFixed(1) + '" style="stroke:var(--color-border-strong)" stroke-width="1.4" stroke-dasharray="5 7" stroke-linecap="round"/>';
+    grid += '<text x="28" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="11" style="fill:var(--color-text-muted)" font-family="Plus Jakarta Sans,sans-serif">' + Math.round((max * g) / 3) + '</text>';
   }
   items.forEach(function(it, i){
     const h = Math.max(5, ((baseY - topPad) * it.value) / max);
@@ -2333,16 +1381,16 @@ function chartSVG(items, opt){
     const rot = i % 2 === 0 ? -0.7 : 0.8;
     const fill = colors[Math.min(i, colors.length - 1)];
     bars += '<g transform="rotate(' + rot + ' ' + cx.toFixed(1) + ' ' + baseY + ')">';
-    bars += '<rect class="chart-bar-anim" style="animation-delay:' + (i * 60) + 'ms" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="9" fill="' + fill + '" stroke="#1a1a1a" stroke-width="2.4"/>';
+    bars += '<rect class="chart-bar-anim" style="animation-delay:' + (i * 60) + 'ms;stroke:var(--color-bg)" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="9" fill="' + fill + '" stroke-width="2.4"/>';
     if (i === 0){
-      bars += '<rect x="' + (x - 4).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" width="' + (bw + 8).toFixed(1) + '" height="' + (h + 8).toFixed(1) + '" rx="12" fill="none" stroke="#c9a227" stroke-width="2" stroke-dasharray="7 6" stroke-linecap="round"/>';
+      bars += '<rect x="' + (x - 4).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" width="' + (bw + 8).toFixed(1) + '" height="' + (h + 8).toFixed(1) + '" rx="12" fill="none" style="stroke:var(--color-accent)" stroke-width="2" stroke-dasharray="7 6" stroke-linecap="round"/>';
     }
-    bars += '<text x="' + cx.toFixed(1) + '" y="' + (y - 9).toFixed(1) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#4a3b23" font-family="Caveat,cursive">' + fmtNum(it.value) + '</text>';
-    bars += '<text x="' + cx.toFixed(1) + '" y="' + (baseY + 21) + '" text-anchor="middle" font-size="12.5" fill="#3a2c14" font-family="Kalam,sans-serif">' + esc(it.label.length > 11 ? it.label.slice(0, 10) + '…' : it.label) + '</text>';
-    bars += '<text x="' + cx.toFixed(1) + '" y="' + (baseY + 36) + '" text-anchor="middle" font-size="10.5" fill="#9a8264" font-family="Kalam,sans-serif">' + esc(it.sub || '') + '</text>';
+    bars += '<text x="' + cx.toFixed(1) + '" y="' + (y - 9).toFixed(1) + '" text-anchor="middle" font-size="14" font-weight="700" style="fill:var(--color-text)" font-family="Plus Jakarta Sans,sans-serif">' + fmtNum(it.value) + '</text>';
+    bars += '<text x="' + cx.toFixed(1) + '" y="' + (baseY + 21) + '" text-anchor="middle" font-size="12.5" style="fill:var(--color-text-muted)" font-family="Plus Jakarta Sans,sans-serif">' + esc(it.label.length > 11 ? it.label.slice(0, 10) + '…' : it.label) + '</text>';
+    bars += '<text x="' + cx.toFixed(1) + '" y="' + (baseY + 36) + '" text-anchor="middle" font-size="10.5" style="fill:var(--color-text-muted)" font-family="Plus Jakarta Sans,sans-serif">' + esc(it.sub || '') + '</text>';
     bars += '</g>';
   });
-  const baseline = '<line x1="34" y1="' + baseY + '" x2="' + (W - 26) + '" y2="' + baseY + '" stroke="#2c261c" stroke-width="2.6" stroke-linecap="round"/>';
+  const baseline = '<line x1="34" y1="' + baseY + '" x2="' + (W - 26) + '" y2="' + baseY + '" style="stroke:var(--color-border-strong)" stroke-width="2.6" stroke-linecap="round"/>';
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Grafik bar">' + grid + bars + baseline + '</svg>';
 }
 function sparklineSVG(){
@@ -2367,10 +1415,10 @@ function sparklineSVG(){
     const x = 22 + step * i;
     const y = H - 26 - ((H - 52) * v) / max;
     const lbl = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'][i];
-    dots += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (i === todayIdx ? 5 : 3.4) + '" fill="' + (i === todayIdx ? '#d84a3a' : '#c9a227') + '" stroke="#1a1a1a" stroke-width="1.8"/>';
-    dots += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="#9a8264" font-family="Kalam,sans-serif">' + lbl + '</text>';
+    dots += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (i === todayIdx ? 5 : 3.4) + '" fill="' + (i === todayIdx ? 'var(--color-accent-hover)' : 'var(--color-accent)') + '" style="stroke:var(--color-bg)" stroke-width="1.8"/>';
+    dots += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" style="fill:var(--color-text-muted)" font-family="Plus Jakarta Sans,sans-serif">' + lbl + '</text>';
   });
-  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Aktivitas 7 hari"><polyline points="' + pts.trim() + '" fill="none" stroke="#a66b3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' + dots + '</svg>';
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Aktivitas 7 hari"><polyline points="' + pts.trim() + '" fill="none" style="stroke:var(--color-accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' + dots + '</svg>';
 }
 function sortedByRange(){
   return state.tracks.slice().sort(function(a, b){ return rangeValue(b.id) - rangeValue(a.id); });
@@ -2389,11 +1437,11 @@ function renderDashboard(){
     return { label: t.title, sub: t.artist, value: weekTotal(t.id) };
   }), { width: Math.max(560, 46 + weekly.length * 104), height: 300 });
   const metrics = [
-    { icon: '♫', bg: '#f2e0a8', value: fmtNum(tracks.length), label: 'Total Records', foot: state.sources.tracks === 'live' ? 'Supabase • crate_tracks' : 'data contoh' },
-    { icon: '▶', bg: '#e5f4ea', value: fmtNum(totalPlays()), label: 'Total Play (sepanjang masa)', foot: state.sources.plays === 'live' ? 'Supabase • play_events' : 'data contoh' },
-    { icon: '✦', bg: '#fdf0dc', value: fmtNum(weekPlays()), label: 'Play Minggu Ini', foot: weekLabel() },
-    { icon: '●', bg: '#eef4fb', value: fmtNum(activeUsersCount()), label: 'Pengguna Aktif (7 hari)', foot: state.sources.users === 'live' ? 'Supabase Auth ✦ live' : 'perkiraan lokal' },
-    { icon: '👥', bg: '#f6ecf4', value: fmtNum(state.users.length), label: 'Total Pengguna', foot: state.sources.users === 'live' ? 'Supabase • profiles' : 'data contoh' }
+    { icon: '♫', bg: 'rgba(245,183,62,0.16)', value: fmtNum(tracks.length), label: 'Total Records', foot: state.sources.tracks === 'live' ? 'Supabase • crate_tracks' : 'data contoh' },
+    { icon: '▶', bg: 'rgba(76,215,135,0.14)', value: fmtNum(totalPlays()), label: 'Total Play (sepanjang masa)', foot: state.sources.plays === 'live' ? 'Supabase • play_events' : 'data contoh' },
+    { icon: '✦', bg: 'rgba(245,183,62,0.12)', value: fmtNum(weekPlays()), label: 'Play Minggu Ini', foot: weekLabel() },
+    { icon: '●', bg: 'rgba(91,110,225,0.16)', value: fmtNum(activeUsersCount()), label: 'Pengguna Aktif (7 hari)', foot: state.sources.users === 'live' ? 'Supabase Auth ✦ live' : 'perkiraan lokal' },
+    { icon: '👥', bg: 'rgba(182,90,154,0.16)', value: fmtNum(state.users.length), label: 'Total Pengguna', foot: state.sources.users === 'live' ? 'Supabase • profiles' : 'data contoh' }
   ];
   $('#metrics').innerHTML = metrics.map(function(m){
     return '<div class="metric-card"><div class="metric-icon" style="background:' + m.bg + '">' + m.icon + '</div>' +
@@ -2414,7 +1462,7 @@ function renderDashboard(){
   $('#spark-note').textContent = fmtNum(weekPlays()) + ' play';
   const acts = state.sources.plays === 'live' && state.events.length ? liveActivity(state.events) : demoActivity();
   $('#activity').innerHTML = acts.map(function(a){
-    return '<div class="activity-item"><div class="act-ico">♫</div><div style="min-width:0;"><b>' + esc(a.title) + '</b><br><span style="color:#9a8264;">didengar oleh ' + esc(a.who) + '</span></div><div class="act-time">' + esc(timeAgo(a.at)) + '</div></div>';
+    return '<div class="activity-item"><div class="act-ico">♫</div><div style="min-width:0;"><b>' + esc(a.title) + '</b><br><span class="act-who">didengar oleh ' + esc(a.who) + '</span></div><div class="act-time">' + esc(timeAgo(a.at)) + '</div></div>';
   }).join('');
 }
 function trackRowHTML(t, idx){
@@ -2732,10 +1780,10 @@ function renderAnalytics(){
       '</div>';
   }).join('') : '<div class="empty-state"><div class="empty-icon">📈</div><div class="empty-title">Belum ada statistik</div><div>Putar lagu di player biar tercatat ✦</div></div>';
   const authUsers = [
-    { icon: '👥', bg: '#eef4fb', value: fmtNum(state.users.length), label: 'Total Pengguna (Auth)', foot: state.sources.users === 'live' ? 'profiles ✦ live' : 'data contoh' },
-    { icon: '●', bg: '#e5f4ea', value: fmtNum(activeUsersCount()), label: 'Aktif 7 Hari Terakhir', foot: state.sources.plays === 'live' ? 'dari play_events' : 'estimasi' },
-    { icon: '♫', bg: '#f2e0a8', value: fmtNum(state.tracks.length), label: 'Records di Crate', foot: state.sources.tracks === 'live' ? 'crate_tracks ✦ live' : 'data contoh' },
-    { icon: '▶', bg: '#fdf0dc', value: fmtNum(totalPlays()), label: 'Total Play Semua Lagu', foot: state.sources.plays === 'live' ? 'play_events ✦ live' : 'data contoh' }
+    { icon: '👥', bg: 'rgba(91,110,225,0.16)', value: fmtNum(state.users.length), label: 'Total Pengguna (Auth)', foot: state.sources.users === 'live' ? 'profiles ✦ live' : 'data contoh' },
+    { icon: '●', bg: 'rgba(76,215,135,0.14)', value: fmtNum(activeUsersCount()), label: 'Aktif 7 Hari Terakhir', foot: state.sources.plays === 'live' ? 'dari play_events' : 'estimasi' },
+    { icon: '♫', bg: 'rgba(245,183,62,0.16)', value: fmtNum(state.tracks.length), label: 'Records di Crate', foot: state.sources.tracks === 'live' ? 'crate_tracks ✦ live' : 'data contoh' },
+    { icon: '▶', bg: 'rgba(245,183,62,0.12)', value: fmtNum(totalPlays()), label: 'Total Play Semua Lagu', foot: state.sources.plays === 'live' ? 'play_events ✦ live' : 'data contoh' }
   ];
   $('#ana-users').innerHTML = authUsers.map(function(m){
     return '<div class="metric-card"><div class="metric-icon" style="background:' + m.bg + '">' + m.icon + '</div>' +
@@ -2874,7 +1922,7 @@ function parsePatchContent(content) {
     const imgMatch = t.match(/^\[IMG:(https?:\/\/[^\]]+)\]$/);
     if (imgMatch) {
       flushGroup();
-      out += '<img src="' + esc(imgMatch[1]) + '" alt="Patch note image" style="max-width:100%;max-height:280px;border-radius:10px;border:2px solid #1a1a1a;margin:6px 0;display:block;" loading="lazy">';
+      out += '<img src="' + esc(imgMatch[1]) + '" alt="Patch note image" class="patchnotes-image" loading="lazy">';
       return;
     }
 
