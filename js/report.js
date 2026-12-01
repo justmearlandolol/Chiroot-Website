@@ -19,6 +19,7 @@
     summaryCache: {},
     prevScroll: 0,
     manualIntent: false,
+    authSettled: false,
     srcMap: {}
   };
 
@@ -1340,6 +1341,7 @@
     cloudFlush();
     setRecapButtonVisible(false);
     setTimeout(function () { updateRecapButton(); }, 900);
+    setTimeout(function () { if (!STATE.open) maybeShowDue().catch(function () {}); }, 1600);
   }
 
   function bindStageGestures() {
@@ -1445,6 +1447,8 @@
 
   function maybeShowDue() {
     if (STATE.open || STATE.busy || STATE.manualIntent) return Promise.resolve(false);
+    // Jangan pop-up di tab yang tidak terlihat; dicek lagi saat tab kembali aktif.
+    if (document.hidden) return Promise.resolve(false);
     var now = new Date();
     var curM = monthKeyOf(now);
     var curY = yearKeyOf(now);
@@ -1454,14 +1458,20 @@
     var cands = [];
     if (endOfYear && !store.marks['pre:year:' + curY]) cands.push({ kind: 'year', key: curY, markKey: 'pre:year:' + curY, localMark: true });
     if (endOfMonth && !store.marks['pre:month:' + curM]) cands.push({ kind: 'month', key: curM, markKey: 'pre:month:' + curM, localMark: true });
-    var atNewPeriodMidnight = now.getHours() === 0 && now.getMinutes() < 30;
-    if (atNewPeriodMidnight) freshRecaps().forEach(function (c) { cands.push(c); });
+    // Recap periode baru muncul otomatis jam berapa pun selama jendela
+    // RECAP_WINDOW_DAYS hari pertama, sekali per periode (ditandai saat dibuka).
+    // Tunggu sesi auth siap dulu supaya mark dari server (perangkat lain) ikut
+    // diperhitungkan dan recap yang sudah ditonton tidak muncul lagi.
+    if (STATE.authSettled) freshRecaps().forEach(function (c) { cands.push(c); });
     if (!cands.length) return Promise.resolve(false);
 
     var tryNext = function (i) {
       if (i >= cands.length) return Promise.resolve(false);
       var c = cands[i];
       return loadRecap(c.kind, c.key).then(function (data) {
+        // loadRecap menarik mark terbaru dari server; lewati kalau ternyata
+        // recap ini sudah ditonton di perangkat lain.
+        if (!c.localMark && isMarked(periodKeyOf(c.kind, c.key))) return tryNext(i + 1);
         if (!data.hasData) {
           var key = c.markKey || periodKeyOf(c.kind, c.key);
           if (c.localMark) { store.marks[key] = Date.now(); persist(); }
@@ -1497,13 +1507,20 @@
     setRecapButtonVisible(false);
     startTicker();
     var kick = function () {
+      STATE.authSettled = true;
       bindAudioHooks();
       bindEntryButton();
-      updateRecapButton().catch(function () {});
-      setTimeout(function () { maybeShowDue().catch(function () {}); }, 2600);
+      // Auto-show setelah cek tombol selesai (loadRecap memakai STATE.busy, jadi
+      // jangan balapan dengannya).
+      var autoShow = function () { setTimeout(function () { maybeShowDue().catch(function () {}); }, 1800); };
+      updateRecapButton().then(autoShow, autoShow);
       setInterval(function () { if (!STATE.open) maybeShowDue().catch(function () {}); }, 300000);
       setInterval(function () { if (!STATE.open) updateRecapButton().catch(function () {}); }, 600000);
-      document.addEventListener('visibilitychange', function () { if (!document.hidden) updateRecapButton().catch(function () {}); });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) return;
+        updateRecapButton().catch(function () {});
+        if (!STATE.open) setTimeout(function () { maybeShowDue().catch(function () {}); }, 1200);
+      });
     };
     try {
       if (window.ChirootAuth && typeof ChirootAuth.waitReady === 'function') {
