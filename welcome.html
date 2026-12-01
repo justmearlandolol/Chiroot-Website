@@ -269,30 +269,36 @@
       color: #fff;
       font-variant-numeric: tabular-nums;
     }
+    .qr-steps-heading {
+      text-align: left;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #9e9e9e;
+      margin: 2px 0 8px;
+    }
     .qr-steps {
       list-style: none;
       text-align: left;
-      background: #171717;
-      border: 1px solid #262626;
-      border-radius: 12px;
-      padding: 12px 14px;
+      padding: 0;
+      margin: 0 0 18px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
       font-size: 12.5px;
-      color: #cfcfcf;
-      margin-bottom: 14px;
+      color: #d4d4d4;
     }
     .qr-steps li {
       display: flex;
       align-items: flex-start;
-      gap: 9px;
-      line-height: 1.4;
+      gap: 10px;
+      line-height: 1.45;
     }
     .qr-step-num {
-      flex: 0 0 19px;
-      width: 19px;
-      height: 19px;
+      flex: 0 0 20px;
+      width: 20px;
+      height: 20px;
       border-radius: 50%;
       background: rgba(30, 215, 96, 0.16);
       color: #1ed760;
@@ -302,12 +308,6 @@
       align-items: center;
       justify-content: center;
       margin-top: 1px;
-    }
-    .qr-security-note {
-      font-size: 11.5px;
-      color: #8a8a8a;
-      line-height: 1.4;
-      margin-bottom: 14px;
     }
     .qr-modal-actions {
       display: flex;
@@ -453,13 +453,13 @@
         </div>
       </div>
 
+      <p class="qr-steps-heading">Cara Masuk dengan QR Code</p>
       <ol class="qr-steps">
-        <li><span class="qr-step-num">1</span><span>Buka <strong>Chiroot</strong> di HP atau perangkat yang sudah login.</span></li>
-        <li><span class="qr-step-num">2</span><span>Pilih menu <strong>Settings</strong> di navbar lalu ketuk <strong>Login with QR Code</strong>.</span></li>
-        <li><span class="qr-step-num">3</span><span>Arahkan kamera ke QR ini, cocokkan <strong>Kode Keamanan</strong>, lalu ketuk <strong>Setujui</strong>.</span></li>
+        <li><span class="qr-step-num">1</span><span>Buka aplikasi atau web <strong>Chiroot</strong> di HP/perangkat yang sudah login.</span></li>
+        <li><span class="qr-step-num">2</span><span>Ketuk menu <strong>Settings</strong> di navbar, lalu pilih <strong>Buka Kamera untuk Scan</strong> pada bagian <strong>Login with QR Code</strong>.</span></li>
+        <li><span class="qr-step-num">3</span><span>Arahkan kamera ke kode QR di atas hingga kartu konfirmasi muncul.</span></li>
+        <li><span class="qr-step-num">4</span><span>Pastikan <strong>Kode Keamanan</strong> cocok, lalu ketuk <strong>Setujui &amp; Masuk</strong>.</span></li>
       </ol>
-
-      <p class="qr-security-note">Sesi dienkripsi sekali-pakai via Supabase Realtime &amp; Edge Function. Jangan bagikan tangkapan layar QR ini ke orang lain.</p>
 
       <div class="qr-modal-actions">
         <button type="button" class="auth-btn auth-btn-subtle" id="wl-qr-back">Kembali</button>

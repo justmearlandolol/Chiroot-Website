@@ -141,3 +141,69 @@ begin
     raise exception '21st session was not rate_limited: %', v_res;
   end if;
 end $$;
+
+-- 12. PostgREST client RPCs end-to-end (anon create/claim + authenticated inspect/approve + GoTrue OTT)
+do $$
+declare
+  v_claim_secret text := 'client_rpc_claim_secret_0123456789abcdef';
+  v_claim_hash text := encode(pg_catalog.sha256(convert_to(v_claim_secret, 'UTF8')), 'hex');
+  v_create jsonb;
+  v_inspect jsonb;
+  v_approve jsonb;
+  v_claim jsonb;
+  v_sid uuid;
+  v_scan_code text;
+  v_ott_hash text;
+begin
+  -- anon creates QR session via PostgREST RPC
+  execute 'set local role anon';
+  v_create := public.qr_login_client_create(v_claim_hash, 'Chiroot TV Kamar');
+  if coalesce((v_create->>'ok')::boolean, false) is not true then
+    raise exception 'qr_login_client_create failed: %', v_create;
+  end if;
+  v_sid := (v_create->>'session_id')::uuid;
+  v_scan_code := v_create->>'scan_code';
+
+  -- anon CANNOT call inspect or approve
+  begin
+    perform public.qr_login_client_inspect(v_sid, v_scan_code);
+    raise exception 'anon called qr_login_client_inspect!';
+  exception when insufficient_privilege then null; end;
+
+  begin
+    perform public.qr_login_client_approve(v_sid, v_scan_code);
+    raise exception 'anon called qr_login_client_approve!';
+  exception when insufficient_privilege then null; end;
+
+  -- authenticated User 1 inspects & approves -> mints GoTrue recovery_token in auth.one_time_tokens
+  execute 'reset role';
+  perform set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
+  execute 'set local role authenticated';
+  v_inspect := public.qr_login_client_inspect(v_sid, v_scan_code);
+  if (v_inspect->>'ok')::boolean is not true or (v_inspect->>'account_email') <> 'user1@chiroot.test' then
+    raise exception 'qr_login_client_inspect failed: %', v_inspect;
+  end if;
+
+  v_approve := public.qr_login_client_approve(v_sid, v_scan_code);
+  if (v_approve->>'status') <> 'approved' then
+    raise exception 'qr_login_client_approve failed: %', v_approve;
+  end if;
+
+  -- anon waiting TV claims token_hash once
+  execute 'reset role';
+  perform set_config('request.jwt.claim.sub', '', true);
+  execute 'set local role anon';
+  v_claim := public.qr_login_client_claim(v_sid, v_claim_secret);
+  if (v_claim->>'status') <> 'claimed' or length(coalesce(v_claim->>'token_hash', '')) <> 56 then
+    raise exception 'qr_login_client_claim failed: %', v_claim;
+  end if;
+
+  execute 'reset role';
+  select token_hash into v_ott_hash
+  from auth.one_time_tokens
+  where user_id = '10000000-0000-0000-0000-000000000001'
+    and token_type = 'recovery_token'::auth.one_time_token_type;
+  if v_ott_hash <> (v_claim->>'token_hash') then
+    raise exception 'auth.one_time_tokens mismatch: % vs %', v_ott_hash, v_claim->>'token_hash';
+  end if;
+end $$;

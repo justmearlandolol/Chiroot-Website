@@ -234,7 +234,7 @@ test('ChirootQR.subscribeSession joins Supabase Realtime postgres_changes and fo
    2. welcome.html & js/welcome.js — QR Login Below Google Login
    ========================================================================= */
 
-test('welcome.html places #wl-qr directly below #wl-google and enables wss:// Realtime in CSP', () => {
+test('welcome.html places #wl-qr directly below #wl-google, renders containerless tutorial steps, and removes legacy footer note', () => {
   const html = fs.readFileSync('welcome.html', 'utf8');
   assert.match(html, /connect-src[^"]*wss:\/\/astuagdezahmuuwjoghf\.supabase\.co/);
   assert.match(html, /<script src="js\/qr\.js" defer><\/script>\s*<script src="js\/welcome\.js" defer><\/script>/);
@@ -245,6 +245,17 @@ test('welcome.html places #wl-qr directly below #wl-google and enables wss:// Re
   assert.ok(googleIdx > 0 && qrIdx > googleIdx && signupIdx > qrIdx, '#wl-qr sits directly below #wl-google and above Daftar');
   assert.match(html, /id="wl-qr-modal"/);
   assert.match(html, /id="wl-qr-pair"/);
+  assert.match(html, /class="qr-steps-heading"/);
+
+  // Tutorial steps must NOT have a container/box background or border
+  const stepsCss = html.match(/\.qr-steps\s*\{[^}]*\}/);
+  assert.ok(stepsCss, '.qr-steps CSS exists');
+  assert.doesNotMatch(stepsCss[0], /background\s*:/);
+  assert.doesNotMatch(stepsCss[0], /border\s*:/);
+
+  // Old footer info note below the tutorial is removed
+  assert.doesNotMatch(html, /Sesi dienkripsi sekali[- ]pakai/i);
+  assert.doesNotMatch(html, /qr-security-note/);
 });
 
 function setupWelcomeQr(opts) {
@@ -351,11 +362,13 @@ test('welcome.js QR login flow creates session, renders QR + pair_code, reacts t
 
   const env = setupWelcomeQr({
     search: '?song=song-77',
-    onFetch: async (url, body) => {
-      if (url.endsWith('/functions/v1/qr-login') && body.action === 'create') {
-        savedClaimHash = body.claim_secret_hash;
+    onFetch: async (url, body, init) => {
+      if (url.endsWith('/rest/v1/rpc/qr_login_client_create')) {
+        assert.ok(init && init.headers && init.headers.apikey, 'PostgREST apikey header sent');
+        assert.match(String(init.headers.Authorization || ''), /^Bearer /, 'PostgREST Bearer header sent');
+        savedClaimHash = body.p_claim_secret_hash;
         assert.equal(savedClaimHash.length, 64, 'SHA-256 hex hash sent, never raw claim_secret');
-        assert.equal(body.device_label, 'Chiroot TV');
+        assert.equal(body.p_device_label, 'Chiroot TV');
         return {
           ok: true,
           status: 200,
@@ -368,8 +381,8 @@ test('welcome.js QR login flow creates session, renders QR + pair_code, reacts t
           })
         };
       }
-      if (url.endsWith('/functions/v1/qr-login') && body.action === 'claim') {
-        const actualHash = crypto.createHash('sha256').update(body.claim_secret).digest('hex');
+      if (url.endsWith('/rest/v1/rpc/qr_login_client_claim')) {
+        const actualHash = crypto.createHash('sha256').update(body.p_claim_secret).digest('hex');
         assert.equal(actualHash, savedClaimHash, 'claim proves ownership of the original claim_secret');
         return {
           ok: true,
@@ -525,9 +538,10 @@ function setupAppSettingsScanner(opts) {
     caApiCall: async () => [],
     caFetch: async (url, init) => {
       const body = init && init.body ? JSON.parse(init.body) : null;
-      apiCalls.push({ url: String(url), body });
-      if (opts.onQrFn && String(url).endsWith('/functions/v1/qr-login')) {
-        const resData = await opts.onQrFn(body);
+      const rpcMatch = String(url).match(/\/rest\/v1\/rpc\/(qr_login_client_[a-z_]+)$/);
+      apiCalls.push({ url: String(url), rpc: rpcMatch ? rpcMatch[1] : '', body });
+      if (opts.onQrRpc && rpcMatch) {
+        const resData = await opts.onQrRpc(rpcMatch[1], body);
         return { ok: true, status: 200, json: async () => resData };
       }
       return { ok: true, status: 200, json: async () => ({}) };
@@ -584,18 +598,18 @@ test('Main.html #/settings subpage switches views in-app, scans QR via camera, s
 
   const app = setupAppSettingsScanner({
     decodedQr: qrUrl,
-    onQrFn: async body => {
-      if (body.action === 'inspect') {
-        assert.equal(body.session_id, sessionId);
-        assert.equal(body.scan_code, scanCode);
-        return { ok: true, status: 'scanned', pair_code: 'W4R8', device_label: 'Chiroot TV' };
+    onQrRpc: async (rpc, body) => {
+      if (rpc === 'qr_login_client_inspect') {
+        assert.equal(body.p_session_id, sessionId);
+        assert.equal(body.p_scan_code, scanCode);
+        return { ok: true, status: 'scanned', pair_code: 'W4R8', device_label: 'Chiroot TV', account_email: 'scanner@chiroot.dev' };
       }
-      if (body.action === 'approve') {
-        assert.equal(body.session_id, sessionId);
-        assert.equal(body.scan_code, scanCode);
+      if (rpc === 'qr_login_client_approve') {
+        assert.equal(body.p_session_id, sessionId);
+        assert.equal(body.p_scan_code, scanCode);
         return { ok: true, status: 'approved', device_label: 'Chiroot TV' };
       }
-      throw new Error('Unexpected action: ' + body.action);
+      throw new Error('Unexpected RPC: ' + rpc);
     }
   });
 
@@ -623,15 +637,15 @@ test('Main.html #/settings subpage switches views in-app, scans QR via camera, s
   assert.equal(app.getEl('qr-approve-card').hidden, false, 'security confirmation card shown');
   assert.equal(app.getEl('qr-approve-device').textContent, 'Chiroot TV');
   assert.equal(app.getEl('qr-approve-pair').textContent, 'W4R8');
-  assert.equal(app.getEl('qr-approve-account').textContent, 'Arlando (scanner@chiroot.dev)');
+  assert.equal(app.getEl('qr-approve-account').textContent, 'scanner@chiroot.dev');
 
   // Approve login
   app.getEl('btn-qr-approve').click();
   await drain();
 
   assert.equal(app.apiCalls.length, 2);
-  assert.equal(app.apiCalls[0].body.action, 'inspect');
-  assert.equal(app.apiCalls[1].body.action, 'approve');
+  assert.equal(app.apiCalls[0].rpc, 'qr_login_client_inspect');
+  assert.equal(app.apiCalls[1].rpc, 'qr_login_client_approve');
   assert.equal(app.getEl('qr-approve-card').hidden, true);
   assert.ok(app.toasts.includes('Login QR disetujui ✓'));
   assert.match(app.getEl('qr-scan-status').textContent, /Berhasil! Chiroot TV/);
@@ -645,9 +659,9 @@ test('leaving #/settings subpage stops an active camera stream and deep-link ?qr
     href: 'https://chiroot.app/Main.html?qr=' + sessionId + '.' + scanCode,
     search: '?qr=' + sessionId + '.' + scanCode,
     hash: '',
-    onQrFn: async body => ({
+    onQrRpc: async rpc => ({
       ok: true,
-      status: body.action === 'cancel' ? 'cancelled' : 'scanned',
+      status: rpc === 'qr_login_client_cancel' ? 'cancelled' : 'scanned',
       pair_code: 'Z3X2',
       device_label: 'Windows PC'
     })
@@ -663,7 +677,7 @@ test('leaving #/settings subpage stops an active camera stream and deep-link ?qr
   // Reject button cancels session
   app.getEl('btn-qr-reject').click();
   await drain();
-  assert.equal(app.apiCalls[app.apiCalls.length - 1].body.action, 'cancel');
+  assert.equal(app.apiCalls[app.apiCalls.length - 1].rpc, 'qr_login_client_cancel');
 
   // Start camera, then navigate to #/discover -> camera stops automatically
   app.getEl('btn-qr-scan-open').click();
@@ -674,10 +688,10 @@ test('leaving #/settings subpage stops an active camera stream and deep-link ?qr
 });
 
 /* =========================================================================
-   4. Backend Migration & Edge Function Security Invariants
+   4. Backend Migration & PostgREST RPC Security Invariants
    ========================================================================= */
 
-test('Supabase QR login migration & Edge Function enforce hashed secrets, Realtime publication, RLS isolation, and Magic Link OTP', () => {
+test('Supabase QR login migrations enforce hashed secrets, Realtime publication, RLS isolation, and GoTrue one-time tokens', () => {
   const sql = fs.readFileSync('supabase/migrations/20261201150000_chiroot_qr_login.sql', 'utf8');
   assert.match(sql, /create table if not exists public\.qr_login_sessions/i);
   assert.match(sql, /create table if not exists public\.qr_login_secrets/i);
@@ -686,12 +700,13 @@ test('Supabase QR login migration & Edge Function enforce hashed secrets, Realti
   assert.match(sql, /revoke all on public\.qr_login_secrets from public, anon, authenticated/i);
   assert.match(sql, /alter publication supabase_realtime add table public\.qr_login_sessions/i);
 
-  const edgeFn = fs.readFileSync('supabase/functions/qr-login/index.ts', 'utf8');
-  assert.match(edgeFn, /\/auth\/v1\/admin\/generate_link/);
-  assert.match(edgeFn, /type:\s*"magiclink"/);
-  assert.match(edgeFn, /qr_login_create/);
-  assert.match(edgeFn, /qr_login_inspect/);
-  assert.match(edgeFn, /qr_login_approve/);
-  assert.match(edgeFn, /qr_login_claim/);
-  assert.match(edgeFn, /qr_login_cancel/);
+  const clientRpcSql = fs.readFileSync('supabase/migrations/20261201180000_chiroot_qr_login_client_rpcs.sql', 'utf8');
+  assert.match(clientRpcSql, /create or replace function public\.qr_login_client_create/i);
+  assert.match(clientRpcSql, /create or replace function public\.qr_login_client_inspect/i);
+  assert.match(clientRpcSql, /create or replace function public\.qr_login_client_approve/i);
+  assert.match(clientRpcSql, /create or replace function public\.qr_login_client_claim/i);
+  assert.match(clientRpcSql, /create or replace function public\.qr_login_client_cancel/i);
+  assert.match(clientRpcSql, /revoke all on function public\.qr_login_client_inspect\(uuid, text\) from public, anon/i);
+  assert.match(clientRpcSql, /revoke all on function public\.qr_login_client_approve\(uuid, text\) from public, anon/i);
+  assert.match(clientRpcSql, /insert into auth\.one_time_tokens/i);
 });

@@ -2069,15 +2069,15 @@
       saveSettingsRemote({ display_mode: val });
     });
 
-    function callQrLoginFn(body) {
-      return caFetch(caBase() + '/functions/v1/qr-login', {
+    function callQrLoginRpc(rpcName, params) {
+      return caFetch(caBase() + '/rest/v1/rpc/' + rpcName, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
+        body: JSON.stringify(params || {})
       }).then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (json) {
-          if (!res.ok) {
-            throw new Error((json && (json.error || json.message)) || ('HTTP ' + res.status));
+          if (!res.ok || !json || json.ok === false) {
+            throw new Error((json && (json.error || json.message || json.hint)) || ('HTTP ' + res.status));
           }
           return json;
         });
@@ -2116,10 +2116,9 @@
       stopQrCamera();
       hideApproveCard();
       setQrStatus('Memeriksa kode keamanan perangkat tujuan…', '');
-      return callQrLoginFn({
-        action: 'inspect',
-        session_id: sessionId,
-        scan_code: scanCode
+      return callQrLoginRpc('qr_login_client_inspect', {
+        p_session_id: sessionId,
+        p_scan_code: scanCode
       }).then(function (data) {
         qrState.pending = {
           sessionId: sessionId,
@@ -2129,7 +2128,7 @@
         };
         if (approveDevice) approveDevice.textContent = qrState.pending.deviceLabel;
         if (approvePair) approvePair.textContent = qrState.pending.pairCode;
-        if (approveAccount) approveAccount.textContent = currentAccountText();
+        if (approveAccount) approveAccount.textContent = data.account_email || currentAccountText();
         if (approveCard) approveCard.hidden = false;
         setQrStatus('Cocokkan kode keamanan di layar perangkat tujuan, lalu klik Setujui & Masuk.', '');
         if (btnApprove && typeof btnApprove.focus === 'function') {
@@ -2320,10 +2319,9 @@
         btnApprove.disabled = true;
         if (btnReject) btnReject.disabled = true;
         setQrStatus('Mengotorisasi perangkat tujuan secara aman…', '');
-        callQrLoginFn({
-          action: 'approve',
-          session_id: p.sessionId,
-          scan_code: p.scanCode
+        callQrLoginRpc('qr_login_client_approve', {
+          p_session_id: p.sessionId,
+          p_scan_code: p.scanCode
         }).then(function () {
           hideApproveCard();
           setQrStatus('Berhasil! ' + p.deviceLabel + ' kini sedang masuk ke akunmu.', 'ok');
@@ -2344,10 +2342,10 @@
         hideApproveCard();
         if (!p) return;
         setQrStatus('Permintaan login perangkat dibatalkan.', '');
-        callQrLoginFn({
-          action: 'cancel',
-          session_id: p.sessionId,
-          scan_code: p.scanCode
+        callQrLoginRpc('qr_login_client_cancel', {
+          p_session_id: p.sessionId,
+          p_claim_secret: null,
+          p_scan_code: p.scanCode
         }).catch(function () {});
       });
     }
