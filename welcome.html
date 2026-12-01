@@ -6,7 +6,7 @@
   <title>Masuk — Chiroot</title>
   <meta name="robots" content="noindex">
   <meta name="description" content="Masuk ke Chiroot untuk menyimpan, memutar, dan membagikan lagu dari device mana saja.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://astuagdezahmuuwjoghf.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://astuagdezahmuuwjoghf.supabase.co wss://astuagdezahmuuwjoghf.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
   <meta name="theme-color" content="#000000">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -128,6 +128,201 @@
     .auth-btn-google { background: transparent; color: #fff; border: 1px solid #7a7a7a; }
     .auth-btn-google:hover { border-color: #fff; }
     .auth-btn-google img { width: 19px; height: 19px; display: block; }
+    .auth-btn-qr { background: #141414; color: #fff; border: 1px solid #3a3a3a; margin-top: 10px; }
+    .auth-btn-qr:hover { border-color: #1ed760; background: #181f1a; }
+    .auth-btn-qr svg { width: 19px; height: 19px; display: block; flex: none; color: #1ed760; }
+
+    /* ---------- modal login QR Code (Chiroot TV & semua device) ---------- */
+    .qr-modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.84);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow-y: auto;
+    }
+    .qr-modal-overlay.open { display: flex; }
+    .qr-modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: #121212;
+      border: 1px solid #2b2b2b;
+      border-radius: 18px;
+      padding: 24px 22px 20px;
+      text-align: center;
+      position: relative;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+    }
+    .qr-modal-close {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid #2f2f2f;
+      background: #1a1a1a;
+      color: #cfcfcf;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color .15s ease, color .15s ease;
+    }
+    .qr-modal-close:hover, .qr-modal-close:focus-visible { border-color: #fff; color: #fff; outline: none; }
+    .qr-modal-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(30, 215, 96, 0.12);
+      border: 1px solid rgba(30, 215, 96, 0.28);
+      color: #1ed760;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin-bottom: 10px;
+    }
+    .qr-modal-title {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      margin-bottom: 6px;
+    }
+    .qr-modal-sub {
+      font-size: 13px;
+      color: #a7a7a7;
+      line-height: 1.45;
+      margin-bottom: 16px;
+    }
+    .qr-stage {
+      position: relative;
+      width: 232px;
+      height: 232px;
+      margin: 0 auto 14px;
+      border-radius: 16px;
+      background: #ffffff;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 0 4px rgba(30, 215, 96, 0.16);
+    }
+    .qr-stage.scanned {
+      box-shadow: 0 0 0 4px rgba(30, 215, 96, 0.65);
+    }
+    .qr-stage svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 10px;
+    }
+    .qr-stage-overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: 16px;
+      background: rgba(12, 12, 14, 0.9);
+      color: #fff;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 18px;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+    .qr-stage-overlay.show { display: flex; }
+    .qr-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .qr-pair-pill, .qr-timer-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: #1a1a1a;
+      border: 1px solid #2e2e2e;
+      font-size: 12px;
+      color: #b8b8b8;
+    }
+    .qr-pair-pill strong {
+      color: #1ed760;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+    }
+    .qr-timer-pill strong {
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+    .qr-steps {
+      list-style: none;
+      text-align: left;
+      background: #171717;
+      border: 1px solid #262626;
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12.5px;
+      color: #cfcfcf;
+      margin-bottom: 14px;
+    }
+    .qr-steps li {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      line-height: 1.4;
+    }
+    .qr-step-num {
+      flex: 0 0 19px;
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      background: rgba(30, 215, 96, 0.16);
+      color: #1ed760;
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+    .qr-security-note {
+      font-size: 11.5px;
+      color: #8a8a8a;
+      line-height: 1.4;
+      margin-bottom: 14px;
+    }
+    .qr-modal-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .qr-modal-actions .auth-btn {
+      height: 42px;
+      font-size: 13.5px;
+    }
+    .auth-btn-subtle {
+      background: #1c1c1c;
+      color: #fff;
+      border: 1px solid #383838;
+    }
+    .auth-btn-subtle:hover { border-color: #fff; }
     .auth-divider {
       width: 100%;
       display: flex;
@@ -212,13 +407,70 @@
       <span>Lanjutkan dengan Google</span>
     </button>
 
+    <button type="button" class="auth-btn auth-btn-qr" id="wl-qr">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1"/>
+        <rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/>
+        <path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h.01"/>
+      </svg>
+      <span>Masuk dengan QR Code</span>
+    </button>
+
     <p class="auth-status" id="wl-status" role="status" aria-live="polite"></p>
 
     <p class="auth-signup">Tidak punya akun? <button type="button" id="wl-signup">Daftar</button></p>
   </main>
 
+  <div class="qr-modal-overlay" id="wl-qr-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="wl-qr-title">
+    <div class="qr-modal-card">
+      <button type="button" class="qr-modal-close" id="wl-qr-close" aria-label="Tutup login QR">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="qr-modal-badge">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <span>Chiroot TV &amp; Semua Perangkat</span>
+      </div>
+      <h2 class="qr-modal-title" id="wl-qr-title">Scan QR Code untuk Masuk</h2>
+      <p class="qr-modal-sub" id="wl-qr-sub">Pindai kode di bawah dari perangkat yang sudah login Chiroot agar masuk otomatis tanpa mengetik akun.</p>
+
+      <div class="qr-stage" id="wl-qr-stage">
+        <div id="wl-qr-box" aria-live="polite"></div>
+        <div class="qr-stage-overlay show" id="wl-qr-overlay">
+          <span class="wl-spinner"></span>
+          <span id="wl-qr-overlay-text">Menyiapkan QR Code aman…</span>
+        </div>
+      </div>
+
+      <div class="qr-meta-row">
+        <div class="qr-pair-pill">
+          <span>Kode Keamanan:</span>
+          <strong id="wl-qr-pair">----</strong>
+        </div>
+        <div class="qr-timer-pill">
+          <span>Berlaku:</span>
+          <strong id="wl-qr-timer">--:--</strong>
+        </div>
+      </div>
+
+      <ol class="qr-steps">
+        <li><span class="qr-step-num">1</span><span>Buka <strong>Chiroot</strong> di HP atau perangkat yang sudah login.</span></li>
+        <li><span class="qr-step-num">2</span><span>Pilih menu <strong>Settings</strong> di navbar lalu ketuk <strong>Login with QR Code</strong>.</span></li>
+        <li><span class="qr-step-num">3</span><span>Arahkan kamera ke QR ini, cocokkan <strong>Kode Keamanan</strong>, lalu ketuk <strong>Setujui</strong>.</span></li>
+      </ol>
+
+      <p class="qr-security-note">Sesi dienkripsi sekali-pakai via Supabase Realtime &amp; Edge Function. Jangan bagikan tangkapan layar QR ini ke orang lain.</p>
+
+      <div class="qr-modal-actions">
+        <button type="button" class="auth-btn auth-btn-subtle" id="wl-qr-back">Kembali</button>
+        <button type="button" class="auth-btn auth-btn-primary" id="wl-qr-refresh">Muat Ulang QR</button>
+      </div>
+    </div>
+  </div>
+
   <p class="auth-fine">Chiroot · Semua musik, tanpa batas</p>
 
+  <script src="js/qr.js" defer></script>
   <script src="js/welcome.js" defer></script>
 </body>
 </html>
