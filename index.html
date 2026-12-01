@@ -4144,7 +4144,7 @@
     <script>
       (function () {
         var APK_URL =
-          "https://drive.google.com/file/d/1xAnG_3_vbdTuZdEadXdbB6umwOVd6UuO/view?usp=drive_link";
+          "https://github.com/justmearlandolol/Chiroot-Website/releases/download/Chiroot-Android/chiroot.apk";
         var toastEl = document.getElementById("install-toast");
         var toastTimer = null;
 
@@ -4190,9 +4190,8 @@
         function startDownload() {
           var a = document.createElement("a");
           a.href = APK_URL;
-          a.download = "Chiroot.apk";
+          a.download = "chiroot.apk";
           a.rel = "noopener";
-          a.target = "_blank";
           document.body.appendChild(a);
           a.click();
           setTimeout(function () {
@@ -4247,7 +4246,7 @@
             openModal(
               "Install di Android",
               "Download file APK Chiroot, lalu install di Android kamu:",
-              "<div><b>1.</b> Tap tombol <b>Download .apk</b> - file langsung didownload dari Google Drive.</div>" +
+              "<div><b>1.</b> Tap tombol <b>Download .apk</b> - file langsung didownload dari GitHub.</div>" +
                 "<div><b>2.</b> Buka file APK-nya. Kalau muncul peringatan, aktifkan <b>Install unknown apps</b> di pengaturan browser.</div>" +
                 "<div><b>3.</b> Tap <b>Install</b> dan tunggu sampai selesai.</div>" +
                 NOTE_ANDROID,
