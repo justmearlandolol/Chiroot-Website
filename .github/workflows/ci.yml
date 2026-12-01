@@ -72,3 +72,7 @@ jobs:
         env:
           CONTAINER_ID: ${{ job.services.postgres.id }}
         run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/playlists_rls.sql
+      - name: Test recap marks ignore premature views
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/recap_marks.sql
