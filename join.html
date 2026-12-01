@@ -82,6 +82,40 @@
     .join-avatar-fallback { font-size: 11px; font-weight: 700; color: #fff; }
     .join-more { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-left: -8px; border-radius: 50%; background: #2a2a2a; color: #a7a7a7; font-size: 11px; font-weight: 700; border: 2px solid #121212; }
 
+    /* Identitas akun yang sedang login, muncul setelah login untuk konfirmasi */
+    .jn-user {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #161616;
+      border: 1px solid #2a2a2a;
+      margin-bottom: 4px;
+    }
+    .jn-user-avatar {
+      flex: 0 0 40px;
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      overflow: hidden;
+      background: linear-gradient(145deg, #433725, #1d1d25);
+      display: flex; align-items: center; justify-content: center;
+      color: #1ed760; font-size: 16px; font-weight: 800;
+    }
+    .jn-user-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .jn-user-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; text-align: left; }
+    .jn-user-info strong { font-size: 14px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .jn-user-info small { font-size: 12px; color: #a7a7a7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .jn-user-tag {
+      flex: 0 0 auto;
+      font-size: 11px; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(30,215,96,.12); color: #1ed760;
+      white-space: nowrap;
+    }
+    @media (max-width: 480px) { .jn-user-tag { display: none; } }
+
     .auth-btn {
       width: 100%; height: 46px; border-radius: 24px; border: none; cursor: pointer;
       font-size: 14.5px; font-weight: 800; font-family: inherit;
@@ -121,6 +155,15 @@
     <img class="auth-logo" src="favicon.svg" alt="Logo Chiroot" width="64" height="64">
     <h1 class="auth-title" id="jn-title">Bergabung dengan playlist</h1>
     <p class="auth-subtitle" id="jn-subtitle">Kamu menerima tautan undangan untuk bergabung ke playlist kolaboratif Chiroot.</p>
+
+    <div class="jn-user" id="jn-user" hidden>
+      <span class="jn-user-avatar" id="jn-user-avatar"></span>
+      <span class="jn-user-info">
+        <strong id="jn-user-name">—</strong>
+        <small id="jn-user-email"></small>
+      </span>
+      <span class="jn-user-tag">Akun yang akan bergabung</span>
+    </div>
 
     <div class="join-card" id="jn-card" hidden>
       <div class="join-cover" id="jn-cover">♫</div>
