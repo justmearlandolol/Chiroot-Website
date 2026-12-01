@@ -76,3 +76,7 @@ jobs:
         env:
           CONTAINER_ID: ${{ job.services.postgres.id }}
         run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/recap_marks.sql
+      - name: Test QR login security and RLS
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/qr_login_rls.sql
