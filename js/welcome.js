@@ -1,9 +1,12 @@
-/* Chiroot login page — Google-only sign-in (PKCE, alur identik dengan Main.html).
-   Chiroot tidak memiliki mode guest: satu-satunya cara masuk adalah akun Google.
+/* Chiroot login page — Google sign-in (PKCE) & Cross-Device QR Code Login
+   (Chiroot TV & semua perangkat). Chiroot tidak memiliki mode guest.
    Field email bersifat opsional: bila diisi, diteruskan sebagai login_hint ke
    Google (param diteruskan Supabase /auth/v1/authorize ke provider) sehingga
    pemilih akun Google terisi otomatis. Tombol "Daftar" memakai prompt
-   select_account untuk mendaftar dengan akun Google lain. */
+   select_account untuk mendaftar dengan akun Google lain.
+   Metode QR Code menggunakan sesi sementara terenkripsi (Supabase Database +
+   Realtime + Edge Function qr-login + one-time Magic Link OTP verification)
+   agar perangkat baru mendapat sesi independen tanpa memutus perangkat lama. */
 (function () {
   'use strict';
 
@@ -21,6 +24,8 @@
 
   function $(id) { return document.getElementById(id); }
   function base() { return String(SUPABASE_URL).trim().replace(/\/+$/, ''); }
+  function apiKey() { return String(SUPABASE_PUBLISHABLE_KEY).trim(); }
+  function qrLib() { return (typeof window !== 'undefined' && window.ChirootQR) || globalThis.ChirootQR || null; }
 
   function setStatus(msg, isError, spinner) {
     var el = $('wl-status');
@@ -38,9 +43,22 @@
   function appUrlWithParams() {
     try {
       var params = new URLSearchParams(window.location.search);
+      var out = new URLSearchParams();
       var song = params.get('song');
-      return song ? APP_URL + '?song=' + encodeURIComponent(song) : APP_URL;
+      var qr = params.get('qr');
+      if (song) out.set('song', song);
+      if (qr) out.set('qr', qr);
+      var qs = out.toString();
+      var target = qs ? (APP_URL + '?' + qs) : APP_URL;
+      if (qr) target += '#/settings';
+      return target;
     } catch (e) { return APP_URL; }
+  }
+
+  function expireMs(value, fallbackMs) {
+    var n = Number(value);
+    if (isFinite(n) && n > 0) { if (n < 1e12) n *= 1000; return n; }
+    return fallbackMs;
   }
 
   function readSession() {
@@ -54,10 +72,40 @@
     } catch (e) { return null; }
   }
 
+  function saveSession(data, fallbackEmail) {
+    if (!data || typeof data.access_token !== 'string' || typeof data.refresh_token !== 'string') {
+      throw new Error('Respons sesi login tidak lengkap.');
+    }
+    var u = data.user;
+    if (!u || typeof u.id !== 'string' || !u.id) {
+      throw new Error('Identitas pengguna tidak ditemukan.');
+    }
+    var session = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: expireMs(data.expires_at, Date.now() + (Number(data.expires_in) || 3600) * 1000),
+      user: {
+        id: u.id,
+        email: typeof u.email === 'string' && u.email ? u.email : String(fallbackEmail || '')
+      }
+    };
+    localStorage.setItem(AUTH_KEY, JSON.stringify(session));
+    return session;
+  }
+
   function b64url(bytes) {
     var bin = '';
     for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function sha256HexLocal(str) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str))).then(function (digest) {
+      var arr = new Uint8Array(digest);
+      var hex = '';
+      for (var i = 0; i < arr.length; i++) hex += arr[i].toString(16).padStart(2, '0');
+      return hex;
+    });
   }
 
   function pkcePair() {
@@ -88,7 +136,7 @@
   }
 
   function setBusy(busy) {
-    ['wl-continue', 'wl-google', 'wl-signup'].forEach(function (id) {
+    ['wl-continue', 'wl-google', 'wl-qr', 'wl-signup'].forEach(function (id) {
       var el = $(id);
       if (el) el.disabled = !!busy;
     });
@@ -133,6 +181,307 @@
       });
   }
 
+  /* ==================================================================
+     QR CODE LOGIN (Chiroot TV & Semua Perangkat)
+     ================================================================== */
+  var qrState = {
+    open: false,
+    runId: 0,
+    sessionId: '',
+    claimSecret: '',
+    expiresAtMs: 0,
+    status: 'idle',
+    claiming: false,
+    rtSub: null,
+    pollTimer: null,
+    tickTimer: null
+  };
+
+  function qrOverlay(show, message, spinner) {
+    var ov = $('wl-qr-overlay');
+    if (!ov) return;
+    if (show) ov.classList.add('show');
+    else ov.classList.remove('show');
+    ov.innerHTML = (spinner ? '<span class="wl-spinner"></span>' : '') +
+      '<span>' + escapeHtml(message || '') + '</span>';
+  }
+
+  function qrSetStageScanned(on) {
+    var st = $('wl-qr-stage');
+    if (!st) return;
+    if (on) st.classList.add('scanned');
+    else st.classList.remove('scanned');
+  }
+
+  function fmtRemaining(ms) {
+    var totalSec = Math.max(0, Math.ceil(ms / 1000));
+    var m = Math.floor(totalSec / 60);
+    var s = totalSec % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function qrCallFunction(payload) {
+    return fetch(base() + '/functions/v1/qr-login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': apiKey()
+      },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok || !data || data.ok === false) {
+          var err = new Error((data && (data.error || data.message)) || ('HTTP ' + res.status));
+          err.code = (data && data.code) || '';
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  function qrStopWatchers(cancelRemote) {
+    if (qrState.rtSub) {
+      try { qrState.rtSub.close(); } catch (e) {}
+      qrState.rtSub = null;
+    }
+    if (qrState.pollTimer) {
+      clearInterval(qrState.pollTimer);
+      qrState.pollTimer = null;
+    }
+    if (qrState.tickTimer) {
+      clearInterval(qrState.tickTimer);
+      qrState.tickTimer = null;
+    }
+    if (cancelRemote && qrState.sessionId && qrState.claimSecret &&
+        (qrState.status === 'pending' || qrState.status === 'scanned')) {
+      var sid = qrState.sessionId;
+      var sec = qrState.claimSecret;
+      qrCallFunction({ action: 'cancel', session_id: sid, claim_secret: sec }).catch(function () {});
+    }
+    qrState.sessionId = '';
+    qrState.claimSecret = '';
+    qrState.claiming = false;
+  }
+
+  function qrHandleExpired() {
+    if (!qrState.open || qrState.status === 'claimed') return;
+    qrState.status = 'expired';
+    qrStopWatchers(false);
+    qrSetStageScanned(false);
+    var timerEl = $('wl-qr-timer');
+    if (timerEl) timerEl.textContent = '00:00';
+    qrOverlay(true, 'QR Code kedaluwarsa demi keamanan. Ketuk Muat Ulang QR.', false);
+    var refreshBtn = $('wl-qr-refresh');
+    if (refreshBtn && typeof refreshBtn.focus === 'function') {
+      try { refreshBtn.focus(); } catch (e) {}
+    }
+  }
+
+  function qrHandleCancelled() {
+    if (!qrState.open || qrState.status === 'claimed') return;
+    qrState.status = 'cancelled';
+    qrStopWatchers(false);
+    qrSetStageScanned(false);
+    qrOverlay(true, 'Permintaan login ditolak atau dibatalkan. Ketuk Muat Ulang QR untuk mencoba lagi.', false);
+  }
+
+  function qrVerifyAndFinish(tokenHash, email, runId) {
+    qrOverlay(true, 'Login disetujui! Memverifikasi sesi aman…', true);
+    return fetch(base() + '/auth/v1/verify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': apiKey()
+      },
+      body: JSON.stringify({
+        type: 'magiclink',
+        token_hash: tokenHash
+      })
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || !data || typeof data.access_token !== 'string') {
+            var msg = (data && (data.error_description || data.msg || data.message || data.error)) || ('Verifikasi gagal (HTTP ' + res.status + ')');
+            throw new Error(msg);
+          }
+          return data;
+        });
+      })
+      .then(function (sessionData) {
+        if (runId !== qrState.runId) return;
+        saveSession(sessionData, email);
+        qrState.status = 'claimed';
+        qrStopWatchers(false);
+        qrOverlay(true, 'Berhasil masuk! Membuka Chiroot…', true);
+        setStatus('Login QR berhasil, meneruskan ke Chiroot…', false, true);
+        window.location.replace(appUrlWithParams());
+      });
+  }
+
+  function qrCheckOrClaim(runId) {
+    if (!qrState.open || runId !== qrState.runId || qrState.claiming) return Promise.resolve();
+    if (!qrState.sessionId || !qrState.claimSecret) return Promise.resolve();
+    if (qrState.expiresAtMs && Date.now() >= qrState.expiresAtMs) {
+      qrHandleExpired();
+      return Promise.resolve();
+    }
+    qrState.claiming = true;
+    return qrCallFunction({
+      action: 'claim',
+      session_id: qrState.sessionId,
+      claim_secret: qrState.claimSecret
+    })
+      .then(function (res) {
+        if (!qrState.open || runId !== qrState.runId) return;
+        var st = String(res.status || '');
+        if (st === 'scanned' && qrState.status !== 'scanned') {
+          qrState.status = 'scanned';
+          qrSetStageScanned(true);
+          qrOverlay(true, 'QR terpindai! Cocokkan kode keamanan & ketuk Setujui di perangkatmu…', true);
+          return;
+        }
+        if (st === 'expired') {
+          qrHandleExpired();
+          return;
+        }
+        if (st === 'cancelled') {
+          qrHandleCancelled();
+          return;
+        }
+        if (st === 'claimed' && typeof res.token_hash === 'string' && res.token_hash) {
+          return qrVerifyAndFinish(res.token_hash, res.email || '', runId);
+        }
+      })
+      .catch(function (err) {
+        if (!qrState.open || runId !== qrState.runId) return;
+        if (err && (err.code === 'expired' || err.status === 410)) {
+          qrHandleExpired();
+        }
+      })
+      .then(function () {
+        if (runId === qrState.runId) qrState.claiming = false;
+      });
+  }
+
+  function qrOnRealtimeStatus(status, runId) {
+    if (!qrState.open || runId !== qrState.runId) return;
+    if (status === 'scanned') {
+      qrState.status = 'scanned';
+      qrSetStageScanned(true);
+      qrOverlay(true, 'QR terpindai! Cocokkan kode keamanan & ketuk Setujui di perangkatmu…', true);
+    } else if (status === 'approved') {
+      qrCheckOrClaim(runId);
+    } else if (status === 'cancelled') {
+      qrHandleCancelled();
+    } else if (status === 'expired') {
+      qrHandleExpired();
+    }
+  }
+
+  function startQrSession() {
+    var QR = qrLib();
+    if (!QR || !window.crypto || !crypto.subtle || typeof crypto.getRandomValues !== 'function') {
+      qrOverlay(true, 'Browser ini tidak mendukung komponen QR kriptografi aman.', false);
+      return Promise.resolve();
+    }
+    qrStopWatchers(true);
+    var runId = ++qrState.runId;
+    qrState.status = 'creating';
+    qrSetStageScanned(false);
+
+    var box = $('wl-qr-box');
+    var pairEl = $('wl-qr-pair');
+    var timerEl = $('wl-qr-timer');
+    var refreshBtn = $('wl-qr-refresh');
+    if (box) box.innerHTML = '';
+    if (pairEl) pairEl.textContent = '----';
+    if (timerEl) timerEl.textContent = '--:--';
+    if (refreshBtn) refreshBtn.disabled = true;
+    qrOverlay(true, 'Menyiapkan QR Code aman…', true);
+
+    var secretBytes = new Uint8Array(32);
+    crypto.getRandomValues(secretBytes);
+    var claimSecret = b64url(secretBytes);
+
+    return sha256HexLocal(claimSecret)
+      .then(function (claimSecretHash) {
+        return qrCallFunction({
+          action: 'create',
+          claim_secret_hash: claimSecretHash,
+          device_label: QR.detectDeviceLabel()
+        });
+      })
+      .then(function (res) {
+        if (!qrState.open || runId !== qrState.runId) return;
+        var qrUrl = QR.buildQrUrl(res.session_id, res.scan_code, window.location.href);
+        var svg = QR.encodeSvg(qrUrl, { size: 216, margin: 4 });
+        if (box) box.innerHTML = svg;
+        if (pairEl) pairEl.textContent = String(res.pair_code || '----');
+
+        var expMs = Date.parse(res.expires_at);
+        if (!isFinite(expMs) || expMs <= Date.now()) {
+          expMs = Date.now() + (Number(res.ttl_seconds) || 180) * 1000;
+        }
+        qrState.sessionId = String(res.session_id);
+        qrState.claimSecret = claimSecret;
+        qrState.expiresAtMs = expMs;
+        qrState.status = 'pending';
+        qrOverlay(false, '', false);
+
+        var updateClock = function () {
+          if (!qrState.open || runId !== qrState.runId) return;
+          var rem = qrState.expiresAtMs - Date.now();
+          if (timerEl) timerEl.textContent = fmtRemaining(rem);
+          if (rem <= 0) qrHandleExpired();
+        };
+        updateClock();
+        qrState.tickTimer = setInterval(updateClock, 1000);
+
+        // 1. Supabase Realtime listener (instan saat perangkat mobile scan / setujui)
+        qrState.rtSub = QR.subscribeSession(base(), apiKey(), qrState.sessionId, function (st) {
+          qrOnRealtimeStatus(st, runId);
+        });
+
+        // 2. Fallback polling ringan jika jaringan TV memblokir WebSocket
+        qrState.pollTimer = setInterval(function () {
+          qrCheckOrClaim(runId);
+        }, 3200);
+      })
+      .catch(function (err) {
+        if (!qrState.open || runId !== qrState.runId) return;
+        qrState.status = 'error';
+        qrOverlay(true, 'Gagal membuat QR Code: ' + (err && err.message ? err.message : 'Cek koneksi internet.'), false);
+      })
+      .then(function () {
+        if (refreshBtn && runId === qrState.runId) refreshBtn.disabled = false;
+      });
+  }
+
+  function openQrModal() {
+    var modal = $('wl-qr-modal');
+    if (!modal) return;
+    qrState.open = true;
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    startQrSession();
+  }
+
+  function closeQrModal() {
+    var modal = $('wl-qr-modal');
+    if (!modal || !qrState.open) return;
+    qrState.open = false;
+    qrState.runId += 1;
+    qrStopWatchers(true);
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    var qrBtn = $('wl-qr');
+    if (qrBtn && typeof qrBtn.focus === 'function') {
+      try { qrBtn.focus(); } catch (e) {}
+    }
+  }
+
   function boot() {
     // login dibatalkan / ditolak Google
     try {
@@ -166,6 +515,32 @@
     if (google) google.addEventListener('click', function () { startLogin(); });
     var signup = $('wl-signup');
     if (signup) signup.addEventListener('click', function () { startLogin({ signup: true, pickAccount: true }); });
+
+    var qrBtn = $('wl-qr');
+    if (qrBtn) qrBtn.addEventListener('click', openQrModal);
+    var qrClose = $('wl-qr-close');
+    if (qrClose) qrClose.addEventListener('click', closeQrModal);
+    var qrBack = $('wl-qr-back');
+    if (qrBack) qrBack.addEventListener('click', closeQrModal);
+    var qrRefresh = $('wl-qr-refresh');
+    if (qrRefresh) qrRefresh.addEventListener('click', function () { startQrSession(); });
+    var qrModal = $('wl-qr-modal');
+    if (qrModal) qrModal.addEventListener('click', function (e) {
+      if (e.target === qrModal) closeQrModal();
+    });
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('keydown', function (e) {
+        if (e && e.key === 'Escape' && qrState.open) closeQrModal();
+      });
+    }
+
+    // Auto-buka QR modal jika dipanggil dari Chiroot TV (?mode=qr atau #qr)
+    try {
+      var sp = new URLSearchParams(window.location.search);
+      if (sp.get('mode') === 'qr' || window.location.hash === '#qr') {
+        openQrModal();
+      }
+    } catch (e) {}
   }
 
   if (document.readyState === 'loading') {
@@ -173,4 +548,10 @@
   } else {
     boot();
   }
+
+  window.__chirootWelcomeTest = {
+    openQrModal: openQrModal,
+    closeQrModal: closeQrModal,
+    qrState: qrState
+  };
 })();

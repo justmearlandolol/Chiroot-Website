@@ -12,10 +12,13 @@
   var WELCOME_URL = 'welcome.html';
   var PAGE_SIZE = 24;
 
-  /* Deep-link ?song= dicekap SEKARANG (sebelum handler OAuth legacy
+  /* Deep-link ?song= dan ?qr= dicekap SEKARANG (sebelum handler OAuth legacy
      membersihkan query string saat callback login). */
   var PENDING_SONG = (function () {
     try { return new URLSearchParams(window.location.search).get('song') || ''; } catch (e) { return ''; }
+  })();
+  var PENDING_QR = (function () {
+    try { return new URLSearchParams(window.location.search).get('qr') || ''; } catch (e) { return ''; }
   })();
 
   var ICONS = {
@@ -159,15 +162,24 @@
   }
 
   function renderThemeToggle() {
-    var wrap = $('app-theme-toggle');
-    if (!wrap) return;
     var t = document.documentElement.getAttribute('data-theme') || 'dark';
-    var resolved = t === 'light' ? 'light' : (t === 'dark' ? 'dark' : ((OS_LIGHT_MQ && OS_LIGHT_MQ.matches) ? 'light' : 'dark'));
-    Array.prototype.forEach.call(wrap.querySelectorAll('button[data-theme-value]'), function (b) {
-      var on = b.dataset.themeValue === resolved;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
+    var wrap = $('app-theme-toggle');
+    if (wrap) {
+      var resolved = t === 'light' ? 'light' : (t === 'dark' ? 'dark' : ((OS_LIGHT_MQ && OS_LIGHT_MQ.matches) ? 'light' : 'dark'));
+      Array.prototype.forEach.call(wrap.querySelectorAll('button[data-theme-value]'), function (b) {
+        var on = b.dataset.themeValue === resolved;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    var stSeg = $('st-theme-seg');
+    if (stSeg) {
+      Array.prototype.forEach.call(stSeg.querySelectorAll('button[data-value]'), function (b) {
+        var on = b.dataset.value === t;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
   }
 
   function applyTheme(theme) {
@@ -191,6 +203,14 @@
         ? 'Tap untuk kembali ke mode gramophone'
         : 'Tap untuk ganti ke mode cover art');
     });
+    var stDisp = $('st-display-seg');
+    if (stDisp) {
+      Array.prototype.forEach.call(stDisp.querySelectorAll('button[data-value]'), function (b) {
+        var on = b.dataset.value === m;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
   }
 
   function saveSettingsRemote(patch) {
@@ -291,9 +311,11 @@
   })();
 
   /* ==================================================================
-     3. ROUTER (hash): #/home | #/discover | #/songs
+     3. ROUTER (hash): #/home | #/discover | #/songs | #/settings
      ================================================================== */
-  var ROUTES = ['home', 'discover', 'songs', 'liked', 'playlists', 'playlist'];
+  var ROUTES = ['home', 'discover', 'songs', 'liked', 'playlists', 'playlist', 'settings'];
+  var stopQrCameraHook = null;
+  var refreshSettingsHook = null;
 
   function currentRoute() {
     var h = String(window.location.hash || '').replace(/^#\/?/, '').split('/')[0];
@@ -310,6 +332,7 @@
 
   function renderRoute() {
     var r = currentRoute();
+    if (r !== 'settings' && typeof stopQrCameraHook === 'function') stopQrCameraHook();
     document.querySelectorAll('.app-view').forEach(function (v) {
       v.classList.toggle('active', v.dataset.view === r || (r === 'home' && v.dataset.view === 'home'));
     });
@@ -321,6 +344,7 @@
     if (r === 'liked') refreshLikes();
     if (r === 'playlists') refreshMyPlaylists();
     if (r === 'playlist') refreshPlaylistDetail();
+    if (r === 'settings' && typeof refreshSettingsHook === 'function') refreshSettingsHook();
     closeSongMenus();
     window.scrollTo(0, 0);
   }
@@ -334,19 +358,10 @@
     navigate(b.getAttribute('data-route'));
   });
 
-  var btnSidebarSettings = $('app-nav-settings');
-  if (btnSidebarSettings) {
-    btnSidebarSettings.addEventListener('click', function () {
-      var legacy = $('btn-settings-open');
-      if (legacy) legacy.click();
-    });
-  }
-
   document.addEventListener('click', function (e) {
     if (e.target.closest('[data-open-settings]')) {
       e.preventDefault();
-      var legacyBtn = $('btn-settings-open');
-      if (legacyBtn) legacyBtn.click();
+      navigate('settings');
     }
   });
 
@@ -1983,6 +1998,395 @@
      ================================================================== */
   renderProfileBox();
   refreshLikeStates();
+
+  /* ==================================================================
+     SETTINGS SUBPAGE & QR CODE CAMERA SCANNER (Chiroot TV / All-Device)
+     ================================================================== */
+  (function () {
+    var scanOpenBtn = $('btn-qr-scan-open');
+    var scanOpenLabel = $('btn-qr-scan-label');
+    var switchCamBtn = $('btn-qr-switch-cam');
+    var uploadBtn = $('btn-qr-upload');
+    var fileInput = $('qr-file-input');
+    var scannerPanel = $('qr-scanner-panel');
+    var videoEl = $('qr-video');
+    var canvasEl = $('qr-canvas');
+    var statusEl = $('qr-scan-status');
+    var approveCard = $('qr-approve-card');
+    var approveDevice = $('qr-approve-device');
+    var approvePair = $('qr-approve-pair');
+    var approveAccount = $('qr-approve-account');
+    var btnApprove = $('btn-qr-approve');
+    var btnReject = $('btn-qr-reject');
+
+    var qrState = {
+      stream: null,
+      rafId: 0,
+      lastScanAt: 0,
+      facingMode: 'environment',
+      detector: null,
+      pending: null, // { sessionId, scanCode, pairCode, deviceLabel }
+      busy: false,
+      lastWarnAt: 0
+    };
+
+    try {
+      if (typeof window.BarcodeDetector === 'function') {
+        qrState.detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      }
+    } catch (e) { qrState.detector = null; }
+
+    function setQrStatus(msg, kind) {
+      if (!statusEl) return;
+      statusEl.textContent = msg || '';
+      statusEl.className = 'st-status' + (kind ? ' ' + kind : '');
+    }
+
+    function currentAccountText() {
+      var p = profile();
+      var email = (window.ChirootAuth && ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.email) || '';
+      if (p && p.display_name && email) return p.display_name + ' (' + email + ')';
+      return (p && p.display_name) || email || 'Akun Chiroot aktif';
+    }
+
+    function refreshSettingsView() {
+      var accEl = $('st-account');
+      if (accEl) accEl.textContent = currentAccountText();
+      renderThemeToggle();
+      applyDisplay(currentDisplay());
+    }
+    refreshSettingsHook = refreshSettingsView;
+
+    bindSeg($('st-theme-seg'), function (val) {
+      applyTheme(val);
+      lsSet(LS_THEME, val);
+      saveSettingsRemote({ theme: val });
+    });
+
+    bindSeg($('st-display-seg'), function (val) {
+      applyDisplay(val);
+      lsSet(LS_DISPLAY, val);
+      saveSettingsRemote({ display_mode: val });
+    });
+
+    function callQrLoginFn(body) {
+      return caFetch(caBase() + '/functions/v1/qr-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (json) {
+          if (!res.ok) {
+            throw new Error((json && (json.error || json.message)) || ('HTTP ' + res.status));
+          }
+          return json;
+        });
+      });
+    }
+
+    function hideApproveCard() {
+      qrState.pending = null;
+      if (approveCard) approveCard.hidden = true;
+    }
+
+    function stopQrCamera() {
+      if (qrState.rafId) {
+        cancelAnimationFrame(qrState.rafId);
+        qrState.rafId = 0;
+      }
+      if (qrState.stream) {
+        try {
+          qrState.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+        } catch (e) {}
+        qrState.stream = null;
+      }
+      if (videoEl) {
+        try { videoEl.pause(); } catch (e) {}
+        try { videoEl.srcObject = null; } catch (e) {}
+      }
+      if (scannerPanel) scannerPanel.hidden = true;
+      if (switchCamBtn) switchCamBtn.hidden = true;
+      if (scanOpenLabel) scanOpenLabel.textContent = 'Buka Kamera untuk Scan';
+    }
+    stopQrCameraHook = stopQrCamera;
+
+    function inspectQrSession(sessionId, scanCode) {
+      if (qrState.busy) return Promise.resolve();
+      qrState.busy = true;
+      stopQrCamera();
+      hideApproveCard();
+      setQrStatus('Memeriksa kode keamanan perangkat tujuan…', '');
+      return callQrLoginFn({
+        action: 'inspect',
+        session_id: sessionId,
+        scan_code: scanCode
+      }).then(function (data) {
+        qrState.pending = {
+          sessionId: sessionId,
+          scanCode: scanCode,
+          pairCode: data.pair_code || '----',
+          deviceLabel: data.device_label || 'Perangkat Chiroot'
+        };
+        if (approveDevice) approveDevice.textContent = qrState.pending.deviceLabel;
+        if (approvePair) approvePair.textContent = qrState.pending.pairCode;
+        if (approveAccount) approveAccount.textContent = currentAccountText();
+        if (approveCard) approveCard.hidden = false;
+        setQrStatus('Cocokkan kode keamanan di layar perangkat tujuan, lalu klik Setujui & Masuk.', '');
+        if (btnApprove && typeof btnApprove.focus === 'function') {
+          try { btnApprove.focus(); } catch (e) {}
+        }
+      }).catch(function (err) {
+        setQrStatus((err && err.message) || 'QR Code tidak valid atau sudah kedaluwarsa.', 'error');
+      }).then(function () {
+        qrState.busy = false;
+      });
+    }
+
+    function handleDecodedRaw(rawValue) {
+      if (!rawValue || qrState.busy) return false;
+      var parsed = window.ChirootQR && ChirootQR.parseQrPayload(rawValue);
+      if (!parsed) {
+        var now = Date.now();
+        if (now - qrState.lastWarnAt > 2500) {
+          qrState.lastWarnAt = now;
+          setQrStatus('QR terdeteksi bukan kode login Chiroot. Arahkan ke QR di halaman login perangkat tujuan.', 'error');
+        }
+        return false;
+      }
+      inspectQrSession(parsed.sessionId, parsed.scanCode);
+      return true;
+    }
+
+    function decodeFromCanvas(sourceEl, srcW, srcH, maxDim) {
+      if (!canvasEl || !srcW || !srcH) return Promise.resolve('');
+      var scale = Math.min(1, (maxDim || 640) / Math.max(srcW, srcH));
+      var w = Math.max(1, Math.round(srcW * scale));
+      var h = Math.max(1, Math.round(srcH * scale));
+      canvasEl.width = w;
+      canvasEl.height = h;
+      var ctx = canvasEl.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return Promise.resolve('');
+      ctx.drawImage(sourceEl, 0, 0, w, h);
+
+      var tryJsQr = function () {
+        if (!window.ChirootQR || typeof ChirootQR.decodeImageData !== 'function') return '';
+        try {
+          var imgData = ctx.getImageData(0, 0, w, h);
+          return ChirootQR.decodeImageData(imgData.data, w, h) || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      if (qrState.detector) {
+        return qrState.detector.detect(canvasEl).then(function (codes) {
+          if (Array.isArray(codes) && codes.length && codes[0].rawValue) return codes[0].rawValue;
+          return tryJsQr();
+        }).catch(function () {
+          return tryJsQr();
+        });
+      }
+      return Promise.resolve(tryJsQr());
+    }
+
+    function scanFrameLoop(ts) {
+      if (!qrState.stream || !videoEl) return;
+      qrState.rafId = requestAnimationFrame(scanFrameLoop);
+      if (qrState.busy || ts - qrState.lastScanAt < 120) return;
+      if (videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) return;
+      qrState.lastScanAt = ts;
+      decodeFromCanvas(videoEl, videoEl.videoWidth, videoEl.videoHeight, 640).then(function (raw) {
+        if (raw && qrState.stream) handleDecodedRaw(raw);
+      });
+    }
+
+    function startQrCamera() {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        setQrStatus(
+          window.isSecureContext === false
+            ? 'Kamera membutuhkan koneksi HTTPS atau localhost. Kamu juga bisa memakai tombol Pilih Gambar QR.'
+            : 'Browser ini tidak mendukung akses kamera langsung. Gunakan tombol Pilih Gambar QR.',
+          'error'
+        );
+        return;
+      }
+      stopQrCamera();
+      hideApproveCard();
+      setQrStatus('Membuka kamera… Izinkan akses kamera pada browser.', '');
+
+      var constraints = {
+        audio: false,
+        video: {
+          facingMode: { ideal: qrState.facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      };
+
+      navigator.mediaDevices.getUserMedia(constraints)
+        .catch(function (err) {
+          if (err && (err.name === 'OverconstrainedError' || err.name === 'ConstraintNotSatisfiedError')) {
+            return navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+          }
+          throw err;
+        })
+        .then(function (stream) {
+          if (currentRoute() !== 'settings') {
+            stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+            return;
+          }
+          qrState.stream = stream;
+          if (scannerPanel) scannerPanel.hidden = false;
+          if (switchCamBtn) switchCamBtn.hidden = false;
+          if (scanOpenLabel) scanOpenLabel.textContent = 'Tutup Kamera';
+          videoEl.srcObject = stream;
+          return Promise.resolve(videoEl.play()).catch(function () {});
+        })
+        .then(function () {
+          if (!qrState.stream) return;
+          setQrStatus('Kamera aktif — arahkan ke QR Code di Chiroot TV atau perangkat lain.', '');
+          qrState.lastScanAt = 0;
+          qrState.rafId = requestAnimationFrame(scanFrameLoop);
+        })
+        .catch(function (err) {
+          stopQrCamera();
+          var denied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+          setQrStatus(
+            denied
+              ? 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser, atau gunakan Pilih Gambar QR.'
+              : 'Gagal mengakses kamera: ' + ((err && err.message) || 'Kamera tidak ditemukan.'),
+            'error'
+          );
+        });
+    }
+
+    if (scanOpenBtn) {
+      scanOpenBtn.addEventListener('click', function () {
+        if (qrState.stream) {
+          stopQrCamera();
+          setQrStatus('', '');
+        } else {
+          startQrCamera();
+        }
+      });
+    }
+
+    if (switchCamBtn) {
+      switchCamBtn.addEventListener('click', function () {
+        qrState.facingMode = qrState.facingMode === 'environment' ? 'user' : 'environment';
+        if (qrState.stream) startQrCamera();
+      });
+    }
+
+    if (uploadBtn && fileInput) {
+      uploadBtn.addEventListener('click', function () {
+        fileInput.value = '';
+        fileInput.click();
+      });
+      fileInput.addEventListener('change', function () {
+        var file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        stopQrCamera();
+        hideApproveCard();
+        setQrStatus('Membaca gambar QR Code…', '');
+        var blobUrl = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          decodeFromCanvas(img, img.naturalWidth || img.width, img.naturalHeight || img.height, 1200)
+            .then(function (raw) {
+              URL.revokeObjectURL(blobUrl);
+              if (!raw) {
+                setQrStatus('Tidak ditemukan QR Code pada gambar tersebut. Pastikan QR terlihat jelas dan utuh.', 'error');
+                return;
+              }
+              if (!handleDecodedRaw(raw)) {
+                setQrStatus('Gambar tersebut bukan QR Code login Chiroot.', 'error');
+              }
+            });
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(blobUrl);
+          setQrStatus('Gagal membaca file gambar.', 'error');
+        };
+        img.src = blobUrl;
+      });
+    }
+
+    if (btnApprove) {
+      btnApprove.addEventListener('click', function () {
+        if (!qrState.pending || qrState.busy) return;
+        var p = qrState.pending;
+        qrState.busy = true;
+        btnApprove.disabled = true;
+        if (btnReject) btnReject.disabled = true;
+        setQrStatus('Mengotorisasi perangkat tujuan secara aman…', '');
+        callQrLoginFn({
+          action: 'approve',
+          session_id: p.sessionId,
+          scan_code: p.scanCode
+        }).then(function () {
+          hideApproveCard();
+          setQrStatus('Berhasil! ' + p.deviceLabel + ' kini sedang masuk ke akunmu.', 'ok');
+          showToast('Login QR disetujui ✓');
+        }).catch(function (err) {
+          setQrStatus((err && err.message) || 'Gagal menyetujui sesi QR.', 'error');
+        }).then(function () {
+          qrState.busy = false;
+          btnApprove.disabled = false;
+          if (btnReject) btnReject.disabled = false;
+        });
+      });
+    }
+
+    if (btnReject) {
+      btnReject.addEventListener('click', function () {
+        var p = qrState.pending;
+        hideApproveCard();
+        if (!p) return;
+        setQrStatus('Permintaan login perangkat dibatalkan.', '');
+        callQrLoginFn({
+          action: 'cancel',
+          session_id: p.sessionId,
+          scan_code: p.scanCode
+        }).catch(function () {});
+      });
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && qrState.stream) stopQrCamera();
+    });
+    window.addEventListener('beforeunload', stopQrCamera);
+
+    if (window.ChirootAuth && typeof ChirootAuth.waitReady === 'function') {
+      ChirootAuth.waitReady().then(function () {
+        if (currentRoute() === 'settings') refreshSettingsView();
+      });
+    }
+
+    /* Deep-link ?qr=<session_id>.<scan_code> dari kamera bawaan HP */
+    if (PENDING_QR) {
+      try {
+        var cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('qr');
+        history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + (cleanUrl.hash || '#/settings'));
+      } catch (e) {}
+      var parsedDeep = window.ChirootQR && ChirootQR.parseQrPayload(PENDING_QR);
+      PENDING_QR = '';
+      if (parsedDeep) {
+        var runDeepInspect = function () {
+          if (!authed()) return;
+          navigate('settings');
+          inspectQrSession(parsedDeep.sessionId, parsedDeep.scanCode);
+        };
+        if (window.ChirootAuth && typeof ChirootAuth.waitReady === 'function') {
+          ChirootAuth.waitReady().then(runDeepInspect);
+        } else {
+          runDeepInspect();
+        }
+      }
+    }
+  })();
+
   renderRoute();
 
   /* Mode COVER: mirror cover dari label vinyl (tanpa menyentuh kode legacy).

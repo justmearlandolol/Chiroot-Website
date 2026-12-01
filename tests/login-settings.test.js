@@ -230,126 +230,202 @@ test('Main.html boot: no session or failed login redirects to the login page, po
   assert.equal(replaced.length, 0, 'no redirect for the popup flow');
 });
 
-/* ---------------- settings page ---------------- */
-test('settings.html keeps the original settings contents on a single page', () => {
-  const html = fs.readFileSync('settings.html', 'utf8');
-  assert.match(html, /Backup &amp; Restore ZIP/);
-  assert.match(html, /Simpan semua lagu crate ke satu file ZIP, atau pulihkan lagu dari file ZIP backup\./);
-  assert.match(html, /id="btn-crate-export"/, '⬇ Export ZIP');
-  assert.match(html, /id="btn-crate-import"/, '⬆ Import ZIP');
-  assert.match(html, /id="crate-zip-input"/);
-  assert.match(html, /Hapus seluruh data dan kembalikan ke piringan hitam demo\./);
-  assert.match(html, /id="btn-reset-settings"/, '↺ Reset Entire Crate');
-  assert.match(html, /Developer: <span[^>]*>\[Arlando D\.A\]<\/span>/);
-  assert.match(html, /Website Designer: <span[^>]*>Mancaw \| Figma<\/span>/);
-  assert.match(html, /Illustrator: <span[^>]*>\[Nuclear \| Open Source Audio Player\]<\/span>/);
-  assert.match(html, /Special Thanks: <span[^>]*>\[ChirootDevTeam\]<\/span>/);
-  assert.match(html, /Kelola crate dan data kamu\. Lagu tersinkron di akun Google\./);
-  assert.match(html, /src="js\/settings\.js"/);
-  assert.ok(!/id="settings-modal"/.test(fs.readFileSync('Main.html', 'utf8')), 'modal removed from Main.html');
+/* ---------------- settings subpage & legacy redirect shim ---------------- */
+test('Main.html renders Settings as an in-app subpage (#/settings) with QR login, backup, reset, and credits', () => {
+  const mainHtml = fs.readFileSync('Main.html', 'utf8');
+  assert.match(mainHtml, /id="app-nav-settings"\s+data-route="settings"/, 'sidebar navbar routes to #/settings');
+  assert.match(mainHtml, /<section class="app-view" data-view="settings" id="view-settings"/, 'Settings is an app-view subpage');
+  assert.match(mainHtml, /Login with QR Code/, 'QR login card present in Settings subpage');
+  assert.match(mainHtml, /id="btn-qr-scan-open"/, 'camera scan button present');
+  assert.match(mainHtml, /id="qr-video"/, 'camera video element present');
+  assert.match(mainHtml, /Backup &amp; Restore ZIP/);
+  assert.match(mainHtml, /Simpan semua lagu crate ke satu file ZIP, atau pulihkan lagu dari file ZIP backup\./);
+  assert.match(mainHtml, /id="btn-crate-export"/, '⬇ Export ZIP');
+  assert.match(mainHtml, /id="btn-crate-import"/, '⬆ Import ZIP');
+  assert.match(mainHtml, /id="crate-zip-input"/);
+  assert.match(mainHtml, /Hapus seluruh data dan kembalikan ke piringan hitam demo\./);
+  assert.match(mainHtml, /id="btn-reset-settings"/, '↺ Reset Entire Crate');
+  assert.match(mainHtml, /Developer: <span[^>]*>\[Arlando D\.A\]<\/span>/);
+  assert.match(mainHtml, /Website Designer: <span[^>]*>Mancaw \| Figma<\/span>/);
+  assert.match(mainHtml, /Illustrator: <span[^>]*>\[Nuclear \| Open Source Audio Player\]<\/span>/);
+  assert.match(mainHtml, /Special Thanks: <span[^>]*>\[ChirootDevTeam\]<\/span>/);
+  assert.match(mainHtml, /<script src="js\/qr\.js" defer><\/script>/);
+  assert.ok(!/id="settings-modal"/.test(mainHtml), 'modal removed from Main.html');
+
+  const shimHtml = fs.readFileSync('settings.html', 'utf8');
+  assert.match(shimHtml, /src="js\/settings\.js"/);
 });
 
-function settingsSetup(opts) {
+function settingsShimSetup(opts) {
   opts = opts || {};
-  const els = {};
-  for (const id of ['st-account', 'st-back', 'btn-crate-export', 'btn-crate-import', 'crate-zip-input', 'btn-reset-settings', 'crate-zip-status', 'st-confirm', 'st-confirm-yes', 'st-confirm-no']) els[id] = makeEl({ id });
-  els['st-confirm'].onclick = null;
-  els['st-confirm-yes'].onclick = null;
-  els['st-confirm-no'].onclick = null;
   const store = Object.assign({}, opts.store);
   const replaced = [];
-  const calls = [];
-  const downloads = [];
-  const domReady = [];
-  const rows = opts.crateRows || [];
   const ctx = {
-    window: {},
-    document: {
-      readyState: 'loading',
-      getElementById: id => els[id] || null,
-      createElement: tag => makeEl({ tagName: tag, href: '', download: '', click: () => downloads.push(tag), remove() {} }),
-      body: { appendChild() {} },
-      addEventListener(n, f) { if (n === 'DOMContentLoaded') domReady.push(f); }
+    window: {
+      location: {
+        search: opts.search || '',
+        replace: url => replaced.push(url)
+      }
     },
+    URLSearchParams,
     localStorage: {
       getItem: k => (k in store ? store[k] : null),
       setItem: (k, v) => { store[k] = String(v); },
       removeItem: k => { delete store[k]; }
+    }
+  };
+  ctx.location = ctx.window.location;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync('js/settings.js', 'utf8'), ctx);
+  return { replaced };
+}
+
+function mainCrateBackupSetup(opts) {
+  opts = opts || {};
+  const mainHtml = fs.readFileSync('Main.html', 'utf8');
+  const authSlice = [
+    cut(mainHtml, 'async function caFetch(url, options, retried)', 'async function caFetchProfile()'),
+    cut(mainHtml, 'async function caFetchCrate()', 'function caLoginRedirectUrl()')
+  ].join('\n');
+  const zipSlice = cut(mainHtml, "const CRATE_ZIP_META = 'chiroot-backup.json';", 'function setupSettings(){');
+  const els = {};
+  for (const id of ['btn-crate-export', 'btn-crate-import', 'crate-zip-input', 'btn-reset-settings', 'crate-zip-status']) {
+    els[id] = makeEl({ id });
+  }
+  const calls = [];
+  const downloads = [];
+  const toasts = [];
+  const rows = opts.crateRows || [];
+  const session = opts.session || { access_token: 'a', user: { id: 'user-9', email: 'u@test.dev' }, expires_at: Date.now() + 600000 };
+
+  const resOk = data => ({
+    ok: true, status: 200, clone() { return this; },
+    text: async () => JSON.stringify(data),
+    json: async () => data,
+    blob: async () => new Blob([new TextEncoder().encode('mp3-bytes')])
+  });
+
+  const ctx = {
+    window: null,
+    ChirootAuth: {
+      session,
+      profile: { id: session.user.id, display_name: 'Tester' },
+      isAuthed: () => true
+    },
+    CHIROOT_CRATE_BUCKET: 'chiroot-crate',
+    caBase: () => 'https://astuagdezahmuuwjoghf.supabase.co',
+    caApiKey: () => 'pub-key',
+    caEnsureFreshToken: async () => true,
+    caFetchWithTimeout: (url, o) => ctx.fetch(url, o),
+    caBustUrl: u => u,
+    caMapCrateRow: r => ({
+      id: r.id,
+      title: r.title,
+      artist: r.artist,
+      src: 'https://astuagdezahmuuwjoghf.supabase.co/storage/v1/object/public/chiroot-crate/' + r.audio_path,
+      cover: r.cover_path ? ('https://astuagdezahmuuwjoghf.supabase.co/storage/v1/object/public/chiroot-crate/' + r.cover_path) : null,
+      labelColor: r.label_color || '#d84a3a',
+      vinylColor: r.vinyl_color || '#1e1e24',
+      _audioPath: r.audio_path,
+      _coverPath: r.cover_path,
+      _audioUrl: r.audio_url || null
+    }),
+    caSanitizeProfile: r => r,
+    caCleanText: (s, max) => String(s || '').trim().slice(0, max || 80),
+    caCleanColor: (c, fb) => c || fb,
+    caStorageUpload: async (path, blob, mime) => {
+      await ctx.fetch('https://astuagdezahmuuwjoghf.supabase.co/storage/v1/object/chiroot-crate/' + path, { method: 'POST', headers: { 'Content-Type': mime }, body: blob });
+    },
+    caStorageDelete: async path => {
+      await ctx.fetch('https://astuagdezahmuuwjoghf.supabase.co/storage/v1/object/chiroot-crate/' + path, { method: 'DELETE' });
+    },
+    loadPlaylist: async () => [],
+    renderPlaylist() {},
+    renderTop10() {},
+    showToast: m => toasts.push(m),
+    tracks: [],
+    document: {
+      getElementById: id => els[id] || null,
+      createElement: tag => makeEl({ tagName: tag, href: '', download: '', click: () => downloads.push(tag), remove() {} }),
+      body: { appendChild() {} }
     },
     fetch: async (url, o) => {
       const method = (o && o.method) || 'GET';
       const u = String(url);
       calls.push({ method, url: u, body: o && o.body });
       await Promise.resolve();
-      if (u.includes('/rest/v1/crate_tracks') && method === 'GET') return res.ok(rows);
-      if (u.includes('/rest/v1/songs') && method === 'GET') return res.ok((opts.referenced || []).map(p2 => ({ id: 's1', audio_path: p2, cover_path: p2 })));
-      if (u.includes('/rest/v1/crate_tracks') && method === 'POST') return res.ok([{ id: 'new-1' }]);
-      if (u.includes('/rest/v1/crate_tracks') && method === 'DELETE') return res.ok(null);
-      if (u.includes('/storage/v1/object/')) return res.ok(null);
-      return res.ok(null);
+      if (u.includes('/rest/v1/crate_tracks') && method === 'GET') return resOk(rows);
+      if (u.includes('/rest/v1/songs') && method === 'GET') {
+        return resOk((opts.referenced || []).map(p2 => ({ id: 's1', audio_path: p2, cover_path: p2 })));
+      }
+      if (u.includes('/rest/v1/crate_tracks') && method === 'POST') return resOk([{ id: 'new-1' }]);
+      if (u.includes('/rest/v1/crate_tracks') && method === 'DELETE') return resOk(null);
+      if (u.includes('/storage/v1/object/')) return resOk(null);
+      return resOk(null);
     },
     Blob: globalThis.Blob,
+    Response: globalThis.Response,
     TextEncoder, TextDecoder,
     DecompressionStream: undefined,
     URL: Object.assign(Object.create(null), URL, { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
-    setTimeout, clearTimeout, requestAnimationFrame: f => f(),
+    crypto: globalThis.crypto,
+    setTimeout: () => 0, clearTimeout() {},
     console: { error() {}, warn() {} }
   };
-  const res = {
-    ok: data => ({
-      ok: true, status: 200, clone() { return this; },
-      text: async () => JSON.stringify(data),
-      json: async () => data
-    })
-  };
-  ctx.window.location = { replace: url => replaced.push(url), assign() {} };
+  ctx.window = ctx;
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync('js/settings.js', 'utf8'), ctx);
-  domReady.forEach(f => f());
-  return { ctx, els, store, replaced, calls, downloads, hook: ctx.window.__chirootSettingsTest };
+  vm.runInContext(authSlice + '\n' + zipSlice + '\nsetupCrateBackup();', ctx);
+  return { ctx, els, calls, downloads, toasts };
 }
+
 const drain = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };
 const SESSION = { access_token: 'a', user: { id: 'user-9', email: 'u@test.dev' }, expires_at: Date.now() + 600000 };
 
-test('settings page requires login: no session goes to the login page, a session shows the account', () => {
-  const s0 = settingsSetup({});
-  assert.deepEqual(s0.replaced, ['welcome.html'], 'guests cannot enter settings');
-  assert.equal(s0.els['st-account'].textContent, '');
+test('settings.html shim redirects guests to welcome.html and logged-in users to Main.html#/settings', () => {
+  const s0 = settingsShimSetup({});
+  assert.deepEqual(s0.replaced, ['welcome.html'], 'guests go to login');
 
-  const s1 = settingsSetup({ store: { chiroot_auth_v1: JSON.stringify(SESSION) } });
-  assert.equal(s1.replaced.length, 0);
-  assert.equal(s1.els['st-account'].textContent, 'u@test.dev');
+  const s1 = settingsShimSetup({ store: { chiroot_auth_v1: JSON.stringify(SESSION) } });
+  assert.deepEqual(s1.replaced, ['Main.html#/settings'], 'authenticated users go straight to #/settings subpage');
+
+  const s2 = settingsShimSetup({
+    store: { chiroot_auth_v1: JSON.stringify(SESSION) },
+    search: '?qr=11111111-2222-3333-4444-555555555555.abcdefghijklmnopqrstuvwx'
+  });
+  assert.deepEqual(
+    s2.replaced,
+    ['Main.html?qr=11111111-2222-3333-4444-555555555555.abcdefghijklmnopqrstuvwx#/settings'],
+    '?qr= parameter forwarded into Main.html#/settings'
+  );
 });
 
 test('ZIP store/read round-trip is byte-compatible with the app backup format', async () => {
-  const s = settingsSetup({ store: { chiroot_auth_v1: JSON.stringify(SESSION) } });
+  const s = mainCrateBackupSetup({});
   const files = [
-    { name: 'chiroot-backup.json', data: s.hook.cbSafeId('x').length ? new TextEncoder().encode(JSON.stringify({ app: 'chiroot', type: 'crate-backup', version: 1, tracks: [] })) : null },
+    { name: 'chiroot-backup.json', data: s.ctx.cbSafeId('x').length ? new TextEncoder().encode(JSON.stringify({ app: 'chiroot', type: 'crate-backup', version: 1, tracks: [] })) : null },
     { name: 'audio/a.mp3', data: new TextEncoder().encode('abc') }
   ].filter(f => f.data);
-  const zip = s.hook.cbZipStore(files);
+  const zip = s.ctx.cbZipStore(files);
   assert.ok(ArrayBuffer.isView(zip) && zip.length > 50, 'a real zip archive came back');
-  const readBack = await s.hook.cbZipRead(zip.buffer);
+  const readBack = await s.ctx.cbZipRead(zip.buffer);
   assert.deepEqual(Buffer.from(readBack['audio/a.mp3']).toString(), 'abc');
   assert.equal(JSON.parse(new TextDecoder().decode(readBack['chiroot-backup.json'])).type, 'crate-backup');
 });
 
 test('export downloads a ZIP built from the account crate', async () => {
-  const s = settingsSetup({
-    store: { chiroot_auth_v1: JSON.stringify(SESSION) },
+  const s = mainCrateBackupSetup({
     crateRows: [{ id: 't1', title: 'Song A', artist: 'Art', audio_path: 'user-9/t1.mp3', cover_path: null, label_color: '#d84a3a', vinyl_color: '#1e1e24', position: 0 }]
   });
   s.els['btn-crate-export']._listeners.click[0]();
   await drain();
   const gets = s.calls.filter(c => c.method === 'GET');
   assert.ok(gets.some(c => c.url.includes('/rest/v1/crate_tracks')), 'crate fetched from the account');
-  assert.ok(gets.every(c => !c.url.includes('chiroot_guest')), 'no guest storage involved');
   assert.ok(s.downloads.includes('a'), 'the ZIP download was triggered');
   assert.match(s.els['crate-zip-status'].textContent, /Backup diunduh/);
 });
 
 test('import uploads media to the user folder and inserts crate_tracks rows', async () => {
-  const s = settingsSetup({ store: { chiroot_auth_v1: JSON.stringify(SESSION) }, crateRows: [] });
+  const s = mainCrateBackupSetup({ crateRows: [] });
   const meta = {
     app: 'chiroot', type: 'crate-backup', version: 1, exported_at: '2026-01-01',
     tracks: [{ id: 't1', title: 'From Backup', artist: 'X', labelColor: '#d84a3a', vinylColor: '#1e1e24', position: 0, audio_url: null, audio_file: 'audio/t1.mp3', cover_file: null }]
@@ -358,7 +434,7 @@ test('import uploads media to the user folder and inserts crate_tracks rows', as
     { name: 'chiroot-backup.json', data: new TextEncoder().encode(JSON.stringify(meta)) },
     { name: 'audio/t1.mp3', data: new TextEncoder().encode('fake-mp3-bytes') }
   ];
-  const zipBuf = s.hook.cbZipStore(files).buffer;
+  const zipBuf = s.ctx.cbZipStore(files).buffer;
   const input = s.els['crate-zip-input'];
   input._listeners.change[0] && (input.files = [{ size: 100, arrayBuffer: async () => zipBuf }], input._listeners.change[0]());
   await drain();
@@ -374,16 +450,14 @@ test('import uploads media to the user folder and inserts crate_tracks rows', as
 });
 
 test('reset deletes crate rows and storage objects but keeps files still referenced by songs', async () => {
-  const referenced = settingsSetup({
-    store: { chiroot_auth_v1: JSON.stringify(SESSION) },
+  const referenced = mainCrateBackupSetup({
     crateRows: [
       { id: 'keep', title: 'Published', artist: 'A', audio_path: 'user-9/keep.mp3', cover_path: 'user-9/keep.jpg', position: 0 },
       { id: 'drop', title: 'Local only', artist: 'A', audio_path: 'user-9/drop.mp3', cover_path: null, position: 1 }
     ],
     referenced: ['user-9/keep.mp3', 'user-9/keep.jpg']
   });
-  referenced.els['btn-reset-settings']._listeners.click[0]();
-  referenced.els['st-confirm-yes'].onclick();
+  await referenced.ctx.caCrateReset();
   await drain();
   const deletes = referenced.calls.filter(c => c.method === 'DELETE');
   assert.ok(deletes.some(c => c.url.includes('crate_tracks?id=eq.keep')));
@@ -391,15 +465,4 @@ test('reset deletes crate rows and storage objects but keeps files still referen
   const objDeletes = deletes.filter(c => c.url.includes('/storage/v1/object/chiroot-crate/'));
   assert.ok(objDeletes.some(c => c.url.endsWith('user-9/drop.mp3')), 'unreferenced audio removed');
   assert.ok(!objDeletes.some(c => c.url.includes('keep')), 'referenced files kept');
-});
-
-test('a 401 on the settings page clears the session and returns to the login page', async () => {
-  const s = settingsSetup({ store: { chiroot_auth_v1: JSON.stringify(SESSION) } });
-  // Force a 401 crate fetch via the export flow.
-  s.ctx.window.__chirootSettingsTest && (s.ctx.fetch = async () => ({ ok: false, status: 401, clone() { return this; }, text: async () => '{}', json: async () => ({}) }));
-  s.els['btn-crate-export']._listeners.click[0]();
-  await drain();
-  assert.equal(s.replaced.length, 1, 'kicked back to the login page');
-  assert.match(s.replaced[0], /welcome\.html\?error=/);
-  assert.equal(s.store.chiroot_auth_v1, undefined, 'stale session cleared');
 });
