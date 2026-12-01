@@ -104,21 +104,24 @@
       });
   }
 
-  /* ---- API call (POST RPC dengan bearer) ---- */
-  function apiCall(path, body) {
+  /* ---- API call (POST RPC / GET REST dengan bearer) ---- */
+  function apiCall(path, body, method) {
     var session = readSession();
     if (!session) return Promise.reject(new Error('tidak ada sesi'));
-    return fetch(base() + path, {
-      method: 'POST',
+    var opts = {
+      method: method || 'POST',
       headers: {
         'apikey': SUPABASE_PUBLISHABLE_KEY,
         'Authorization': 'Bearer ' + session.access_token,
         'Content-Type': 'application/json',
         'Prefer': 'return=representation'
       },
-      body: JSON.stringify(body || {}),
       credentials: 'omit'
-    }).then(function (res) {
+    };
+    if (opts.method !== 'GET' && opts.method !== 'HEAD') {
+      opts.body = JSON.stringify(body || {});
+    }
+    return fetch(base() + path, opts).then(function (res) {
       return res.json().catch(function () { return {}; });
     }).then(function (data) {
       if (!res_ok(data)) {
@@ -150,6 +153,40 @@
     if (!path) return null;
     if (/^https?:\/\//i.test(path)) return path;
     return base().replace(/\/+$/, '') + '/storage/v1/object/public/chiroot-crate/' + encodeURIComponent(path);
+  }
+
+  /* Tampilkan identitas akun yang sedang login (pfp + nama + email) agar
+     user bisa konfirmasi akun yang akan bergabung sebelum klik tombol Gabung. */
+  function loadUserIdentity() {
+    var session = readSession();
+    if (!session) return;
+    var user = session.user || {};
+    var email = user.email || '';
+    var name = user.name || (email ? email.split('@')[0] : 'Pengguna Chiroot');
+    var uid = user.id;
+    // Ambil display_name & pfp dari tabel profiles (owner-only RLS).
+    apiCall('/rest/v1/profiles?select=display_name,pfp&id=eq.' + encodeURIComponent(uid), 'GET')
+      .then(function (rows) {
+        var p = rows && rows[0];
+        if (p) {
+          if (p.display_name) name = p.display_name;
+          renderUserIdentity(p.pfp || '', name, email);
+        } else {
+          renderUserIdentity('', name, email);
+        }
+      })
+      .catch(function () { renderUserIdentity('', name, email); });
+  }
+  function renderUserIdentity(pfp, name, email) {
+    var el = $('jn-user');
+    if (!el) return;
+    el.hidden = false;
+    var avatar = $('jn-user-avatar');
+    avatar.innerHTML = pfp
+      ? '<img src="' + escapeHtml(pfp) + '" alt="Foto profil">'
+      : '<span>' + escapeHtml(initials(name)) + '</span>';
+    $('jn-user-name').textContent = name || 'Pengguna Chiroot';
+    $('jn-user-email').textContent = email || '';
   }
 
   function renderInvitation(info) {
@@ -238,8 +275,9 @@
       return;
     }
 
-    // Sesi sudah valid -> langsung muat undangan
+    // Sesi sudah valid -> tampilkan identitas akun, lalu muat undangan
     if (readSession()) {
+      loadUserIdentity();
       loadInvitation();
       return;
     }
