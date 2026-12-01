@@ -46,6 +46,22 @@
   --cr-glass-strong: var(--color-glass-strong, rgba(17, 17, 22, 0.8));
   --cr-glass-line: var(--color-glass-line, rgba(255, 255, 255, 0.07));
   --cr-glass-shadow: var(--color-glass-shadow, rgba(0, 0, 0, 0.38));
+
+  --cr-queue-bg: var(--color-surface);
+  --cr-queue-item-bg: var(--color-surface-elevated);
+  --cr-queue-item-hover: var(--color-border);
+  --cr-queue-line: var(--color-border-strong);
+  --cr-queue-text: var(--color-text);
+  --cr-queue-muted: var(--color-text-muted);
+  --cr-queue-accent: var(--color-accent);
+  --cr-queue-next-bg: var(--color-accent-tint);
+  --cr-queue-badge-bg: var(--color-surface);
+  --cr-queue-badge-next-bg: var(--color-accent);
+  --cr-queue-badge-next-text: var(--color-accent-ink);
+  --cr-queue-danger: var(--color-danger);
+  --cr-queue-danger-bg: var(--color-danger-tint);
+  --cr-queue-thumb-bg: var(--color-vinyl);
+  --cr-queue-shadow: var(--color-shadow-card);
 }
 
 /* ---------- 2. Dasar & supresi dekorasi lama ---------- */
@@ -1985,3 +2001,93 @@ html[data-theme='light'] .cmp-backdrop {
 .playlist-actions-row.song-menu-panel button { display: flex; width: 100%; height: auto; min-height: 38px; padding: 9px 12px; background: transparent; border: 0; color: var(--cr-text); text-align: left; box-shadow: none; }
 @media (max-width: 768px) { .collection-detail-head { align-items: center; gap: 14px; } .collection-detail-actions { margin-top: 10px; } .playlist-grid { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); } }
 .playlist-item:has(.song-menu[open]) { transform: none !important; transition: none !important; z-index: 70; }
+
+.queue-section {
+  background: var(--cr-queue-bg);
+  border: 1px solid var(--cr-queue-line);
+  box-shadow: 0 4px 12px var(--cr-queue-shadow);
+  color: var(--cr-queue-text);
+}
+
+.queue-title,
+html[data-theme='dark'] .queue-title {
+  color: var(--cr-queue-text);
+}
+
+.queue-title svg,
+.queue-order {
+  color: var(--cr-queue-accent);
+}
+
+.queue-count,
+.queue-meta .q-artist,
+.queue-note {
+  color: var(--cr-queue-muted);
+}
+
+.queue-note b {
+  color: var(--cr-queue-text);
+}
+
+.queue-clear {
+  background: var(--cr-queue-danger-bg);
+  border-color: var(--cr-queue-danger);
+  color: var(--cr-queue-danger);
+}
+
+.queue-clear:hover {
+  background: var(--cr-queue-danger-bg);
+  filter: brightness(1.15);
+}
+
+.queue-list::-webkit-scrollbar-thumb {
+  background: var(--cr-queue-line);
+  border-color: var(--cr-queue-bg);
+}
+
+.queue-item,
+html[data-theme='dark'] .queue-item {
+  background: var(--cr-queue-item-bg);
+  border-color: var(--cr-queue-line);
+  color: var(--cr-queue-text);
+}
+
+.queue-item:hover {
+  background: var(--cr-queue-item-hover);
+}
+
+.queue-item.next {
+  background: var(--cr-queue-next-bg);
+  border-color: var(--cr-queue-accent);
+  box-shadow: inset 0 0 0 1px var(--cr-queue-accent);
+}
+
+.queue-meta .q-title {
+  color: var(--cr-queue-text);
+}
+
+.queue-thumb {
+  background: var(--cr-queue-thumb-bg);
+  border-color: var(--cr-queue-line);
+}
+
+.queue-badge {
+  background: var(--cr-queue-badge-bg);
+  border-color: var(--cr-queue-line);
+  color: var(--cr-queue-muted);
+}
+
+.queue-item.next .queue-badge {
+  background: var(--cr-queue-badge-next-bg);
+  border-color: var(--cr-queue-accent);
+  color: var(--cr-queue-badge-next-text);
+}
+
+.queue-remove {
+  color: var(--cr-queue-danger);
+}
+
+.queue-remove:hover {
+  background: var(--cr-queue-danger-bg);
+  color: var(--cr-queue-danger);
+}
