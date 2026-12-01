@@ -220,18 +220,20 @@
     return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
   }
 
-  function qrCallFunction(payload) {
-    return fetch(base() + '/functions/v1/qr-login', {
+  function qrCallRpc(rpcName, params) {
+    var key = apiKey();
+    return fetch(base() + '/rest/v1/rpc/' + rpcName, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'apikey': apiKey()
+        'apikey': key,
+        'Authorization': 'Bearer ' + key
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(params || {})
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok || !data || data.ok === false) {
-          var err = new Error((data && (data.error || data.message)) || ('HTTP ' + res.status));
+          var err = new Error((data && (data.error || data.message || data.hint)) || ('HTTP ' + res.status));
           err.code = (data && data.code) || '';
           err.status = res.status;
           throw err;
@@ -258,7 +260,11 @@
         (qrState.status === 'pending' || qrState.status === 'scanned')) {
       var sid = qrState.sessionId;
       var sec = qrState.claimSecret;
-      qrCallFunction({ action: 'cancel', session_id: sid, claim_secret: sec }).catch(function () {});
+      qrCallRpc('qr_login_client_cancel', {
+        p_session_id: sid,
+        p_claim_secret: sec,
+        p_scan_code: null
+      }).catch(function () {});
     }
     qrState.sessionId = '';
     qrState.claimSecret = '';
@@ -328,10 +334,9 @@
       return Promise.resolve();
     }
     qrState.claiming = true;
-    return qrCallFunction({
-      action: 'claim',
-      session_id: qrState.sessionId,
-      claim_secret: qrState.claimSecret
+    return qrCallRpc('qr_login_client_claim', {
+      p_session_id: qrState.sessionId,
+      p_claim_secret: qrState.claimSecret
     })
       .then(function (res) {
         if (!qrState.open || runId !== qrState.runId) return;
@@ -407,10 +412,9 @@
 
     return sha256HexLocal(claimSecret)
       .then(function (claimSecretHash) {
-        return qrCallFunction({
-          action: 'create',
-          claim_secret_hash: claimSecretHash,
-          device_label: QR.detectDeviceLabel()
+        return qrCallRpc('qr_login_client_create', {
+          p_claim_secret_hash: claimSecretHash,
+          p_device_label: QR.detectDeviceLabel()
         });
       })
       .then(function (res) {

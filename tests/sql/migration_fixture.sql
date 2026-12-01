@@ -2,8 +2,36 @@
 -- This is not a complete Supabase bootstrap and must never run on production.
 create role authenticated nologin;
 create role anon nologin;
+create role service_role nologin;
 create schema auth;
-create table auth.users (id uuid primary key);
+create type auth.one_time_token_type as enum (
+  'confirmation_token',
+  'reauthentication_token',
+  'recovery_token',
+  'email_change_token_new',
+  'email_change_token_current',
+  'phone_change_token'
+);
+create table auth.users (
+  id uuid primary key,
+  email text,
+  banned_until timestamptz,
+  recovery_token text,
+  recovery_sent_at timestamptz,
+  updated_at timestamptz default now()
+);
+create table auth.one_time_tokens (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  token_type auth.one_time_token_type not null,
+  token_hash text not null check (char_length(token_hash) > 0),
+  relates_to text not null,
+  created_at timestamp not null default now(),
+  updated_at timestamp not null default now(),
+  expires_at timestamptz,
+  link_token_hash text,
+  unique (user_id, token_type)
+);
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
@@ -19,9 +47,9 @@ alter table public.songs enable row level security;
 grant select on public.songs to authenticated, anon;
 create policy test_song_read on public.songs for select to authenticated, anon
   using (visibility = 'public' or owner_id = auth.uid());
-insert into auth.users values
-  ('10000000-0000-0000-0000-000000000001'),
-  ('10000000-0000-0000-0000-000000000002');
+insert into auth.users (id, email) values
+  ('10000000-0000-0000-0000-000000000001', 'user1@chiroot.test'),
+  ('10000000-0000-0000-0000-000000000002', 'user2@chiroot.test');
 insert into public.profiles values ('10000000-0000-0000-0000-000000000001', 'User One', null), ('10000000-0000-0000-0000-000000000002', 'User Two', null);
 insert into public.songs values
   ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'public'),
