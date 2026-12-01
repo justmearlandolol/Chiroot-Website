@@ -127,7 +127,7 @@ Download Chiroot.exe
 <div class="release-heading">
 <h2 id="releaseTitle">Rilis terbaru</h2>
 </div>
-<p class="release-intro">Versi dan file unduhan yang tersedia di repositori.</p>
+<p class="release-intro">Versi dan file unduhan Windows yang tersedia di repositori.</p>
 <div id="releaseStatus" class="release-status" role="status" aria-live="polite">Sedang memuat rilis dari GitHub...</div>
 <div id="releaseList" class="release-list"></div>
 <a class="release-all" href="https://github.com/justmearlandolol/Chiroot-Website/releases" target="_blank" rel="noopener">Lihat semua rilis di GitHub <span aria-hidden="true">↗</span></a>
@@ -135,10 +135,14 @@ Download Chiroot.exe
 <span class="small">Source: <a href="https://github.com/justmearlandolol/Chiroot-Website" target="_blank" rel="noopener">justmearlandolol/Chiroot-Website</a></span>
 </div>
 <script>
-const RELEASES_API = 'https://api.github.com/repos/justmearlandolol/Chiroot-Website/releases?per_page=10';
+const RELEASES_API = 'https://api.github.com/repos/justmearlandolol/Chiroot-Website/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/justmearlandolol/Chiroot-Website/releases';
-let currentExeUrl = 'https://github.com/justmearlandolol/Chiroot-Website/releases/download/v1_2_2Windows/Chiroot.exe';
+let currentExeUrl = 'https://github.com/justmearlandolol/Chiroot-Website/releases/download/Chiroot-1-2-4-Windows-Rust/Chiroot.exe';
 let currentExeName = 'Chiroot.exe';
+const NON_WINDOWS_TOKEN_RE = /(android|linux|ubuntu|debian|fedora|opensuse|archlinux|appimage|macos|darwin|osx|(?:^|[^a-z0-9])ios(?:$|[^a-z0-9]))/i;
+const NON_WINDOWS_ASSET_RE = /\.(apk|aab|deb|rpm|appimage|dmg|pkg|ipa|tar\.gz|tar\.xz|sh)$/i;
+const WINDOWS_TOKEN_RE = /(windows|(?:^|[^a-z])(win32|win64|win)(?:$|[^a-z])|chirootpc)/i;
+const WINDOWS_ASSET_RE = /\.(exe|msi)$/i;
 const downloadBtn = document.getElementById('downloadBtn');
 const statusEl = document.getElementById('status');
 const bar = document.getElementById('bar');
@@ -147,6 +151,26 @@ const doneWrap = document.getElementById('doneWrap');
 const releaseList = document.getElementById('releaseList');
 const releaseStatus = document.getElementById('releaseStatus');
 let busy = false;
+function findExeAsset(release) {
+  if (!release || !Array.isArray(release.assets)) return null;
+  return release.assets.find(asset => asset && asset.name && /\.exe$/i.test(asset.name) && asset.browser_download_url) || null;
+}
+function isWindowsRelease(release) {
+  if (!release || release.draft) return false;
+  if (findExeAsset(release)) return true;
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  if (assets.some(asset => asset && asset.name && WINDOWS_ASSET_RE.test(asset.name) && asset.browser_download_url)) {
+    return true;
+  }
+  const label = `${release.name || ''} ${release.tag_name || ''}`;
+  if (NON_WINDOWS_TOKEN_RE.test(label)) return false;
+  if (assets.some(asset => asset && asset.name && (NON_WINDOWS_ASSET_RE.test(asset.name) || NON_WINDOWS_TOKEN_RE.test(asset.name)))) {
+    return false;
+  }
+  if (WINDOWS_TOKEN_RE.test(label)) return true;
+  if (assets.some(asset => asset && asset.name && WINDOWS_TOKEN_RE.test(asset.name))) return true;
+  return false;
+}
 function showDone() {
   bar.style.width = '100%';
   statusEl.textContent = '100%';
@@ -230,7 +254,7 @@ function renderReleases(releases) {
     meta.appendChild(date);
     info.appendChild(meta);
     item.appendChild(info);
-    const exeAsset = Array.isArray(release.assets) ? release.assets.find(asset => asset && asset.name && /\.exe$/i.test(asset.name) && asset.browser_download_url) : null;
+    const exeAsset = findExeAsset(release);
     if (exeAsset) {
       item.appendChild(makeLink(exeAsset.browser_download_url, 'Unduh EXE', 'release-download'));
     } else {
@@ -251,15 +275,15 @@ async function loadReleases() {
     if (!response.ok) throw new Error('GitHub API request failed');
     const data = await response.json();
     if (!Array.isArray(data)) throw new Error('Invalid GitHub API response');
-    const releases = data.filter(release => release && !release.draft);
+    const releases = data.filter(isWindowsRelease);
     releases.sort((a, b) => Date.parse(b.published_at || b.created_at || '') - Date.parse(a.published_at || a.created_at || ''));
     if (releases.length === 0) {
-      releaseStatus.textContent = 'Belum ada rilis yang dipublikasikan.';
+      releaseStatus.textContent = 'Belum ada rilis Windows yang dipublikasikan.';
       return;
     }
-    const releaseWithExe = releases.find(release => Array.isArray(release.assets) && release.assets.some(asset => asset && asset.name && /\.exe$/i.test(asset.name) && asset.browser_download_url));
+    const releaseWithExe = releases.find(release => Boolean(findExeAsset(release)));
     if (releaseWithExe) {
-      const latestExe = releaseWithExe.assets.find(asset => asset && asset.name && /\.exe$/i.test(asset.name) && asset.browser_download_url);
+      const latestExe = findExeAsset(releaseWithExe);
       currentExeUrl = latestExe.browser_download_url;
       currentExeName = latestExe.name;
     }
