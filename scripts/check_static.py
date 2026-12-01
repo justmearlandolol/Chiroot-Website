@@ -1,9 +1,3 @@
-#!/usr/bin/env python3
-"""Dependency-free checks for Chiroot's static entry points.
-
-This deliberately checks only explicit local scripts, stylesheets, icons and
-manifests. It is not a browser, an HTML conformance validator, or an E2E test.
-"""
 import json
 import subprocess
 import sys
