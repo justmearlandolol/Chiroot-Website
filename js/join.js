@@ -125,7 +125,7 @@
       return res.json().catch(function () { return {}; });
     }).then(function (data) {
       if (!res_ok(data)) {
-        var msg = (data && data.message) || 'Gagal memuat undangan.';
+        var msg = (data && (data.error || data.message)) || 'Gagal memuat undangan.';
         throw new Error(msg);
       }
       return data;
@@ -251,6 +251,55 @@
       });
   }
 
+  /* Tukar OAuth code (PKCE) untuk session, seperti alur Main.html. Setelah
+     login Google, Supabase redirect balik ke join.html?...&code=...; tanpa
+     exchange ini session tidak tersimpan -> akun tidak terdeteksi & join gagal. */
+  function exchangeOAuthCode() {
+    var params = new URLSearchParams(window.location.search);
+    var code = params.get('code');
+    if (!code) return Promise.resolve(false);
+    var verifier = '';
+    try { verifier = sessionStorage.getItem(PKCE_KEY) || localStorage.getItem(PKCE_KEY + '_backup') || ''; } catch (e) {
+      try { verifier = sessionStorage.getItem(PKCE_KEY) || ''; } catch (e2) {}
+    }
+    try { sessionStorage.removeItem(PKCE_KEY); } catch (e) {}
+    try { localStorage.removeItem(PKCE_KEY + '_backup'); } catch (e) {}
+    if (!verifier) {
+      setStatus('Sesi login tidak ditemukan. Silakan login ulang.', true, false);
+      cleanUrl();
+      return Promise.resolve(false);
+    }
+    setStatus('Menyelesaikan login…', false, true);
+    return fetch(base() + '/auth/v1/token?grant_type=pkce', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_PUBLISHABLE_KEY },
+      body: JSON.stringify({ auth_code: code, code_verifier: verifier })
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; });
+    }).then(function (data) {
+      if (!data || typeof data.access_token !== 'string' || !data.user || typeof data.user.id !== 'string') {
+        throw new Error((data && (data.error_description || data.error)) || 'Login gagal (HTTP).');
+      }
+      var session = {
+        access_token: data.access_token,
+        refresh_token: typeof data.refresh_token === 'string' ? data.refresh_token : '',
+        expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+        user: { id: data.user.id, email: typeof data.user.email === 'string' ? data.user.email : '' }
+      };
+      try { localStorage.setItem(AUTH_KEY, JSON.stringify(session)); } catch (e) {}
+      return true;
+    }).catch(function (err) {
+      setStatus('Login gagal: ' + (err.message || err), true, false);
+      cleanUrl();
+      return false;
+    });
+  }
+
+  function cleanUrl() {
+    try { history.replaceState(null, '', window.location.pathname + (readToken() ? '?token=' + encodeURIComponent(readToken()) : '')); }
+    catch (e) { /* ignore */ }
+  }
+
   function boot() {
     try {
       var params = new URLSearchParams(window.location.search);
@@ -272,6 +321,17 @@
       setStatus('Buat tautan undangan baru dari halaman playlist, lalu buka tautan tersebut.', true, false);
       $('jn-card').hidden = true;
       $('jn-join').hidden = true;
+      return;
+    }
+
+    // Callback OAuth dengan code -> tukar ke session, lalu lanjutkan.
+    if (params.get('code')) {
+      exchangeOAuthCode().then(function (ok) {
+        if (ok) {
+          loadUserIdentity();
+          loadInvitation();
+        }
+      });
       return;
     }
 
