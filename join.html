@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gabung Playlist — Chiroot</title>
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Gabung playlist kolaboratif Chiroot melalui tautan undangan.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://fonts.gstatic.com https://astuagdezahmuuwjoghf.supabase.co; connect-src 'self' https://astuagdezahmuuwjoghf.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+  <meta name="theme-color" content="#000000">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <style>
+    /* Halaman gabung playlist Chiroot: latar hitam penuh, kartu tengah,
+       dekorasi geometris sama dengan welcome.html agar identitas visualnya konsisten. */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      background: #000;
+      color: #fff;
+      font-family: 'Plus Jakarta Sans', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 20px;
+      position: relative;
+      overflow-x: hidden;
+    }
+    .deco { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+    .deco i { position: absolute; display: block; border: 1px solid rgba(255,255,255,.10); }
+    .deco .c1 { top: -56px; left: -56px; width: 180px; height: 180px; border-radius: 50%; }
+    .deco .c2 { top: -28px; left: -28px; width: 120px; height: 120px; border-radius: 50%; border-color: rgba(30,215,96,.22); }
+    .deco .s1 { top: 64px; left: 88px; width: 34px; height: 34px; transform: rotate(24deg); }
+    .deco .t1 { top: 34px; left: 178px; width: 0; height: 0; border: 13px solid transparent; border-bottom-color: rgba(255,255,255,.12); border-top-width: 0; transform: rotate(14deg); }
+    .deco .s2 { top: 40px; right: 96px; width: 46px; height: 46px; transform: rotate(45deg); border-color: rgba(30,215,96,.20); }
+    .deco .c3 { top: 96px; right: 52px; width: 22px; height: 22px; border-radius: 50%; }
+    .deco .s3 { bottom: 84px; left: 64px; width: 30px; height: 30px; transform: rotate(-18deg); }
+    .deco .c4 { bottom: -64px; left: -64px; width: 170px; height: 170px; border-radius: 50%; border-color: rgba(255,255,255,.08); }
+    .deco .c5 { bottom: -70px; right: -70px; width: 210px; height: 210px; border-radius: 50%; }
+    .deco .c6 { bottom: -34px; right: -34px; width: 132px; height: 132px; border-radius: 50%; border-color: rgba(30,215,96,.20); }
+    .deco .t2 { bottom: 60px; right: 150px; width: 0; height: 0; border: 12px solid transparent; border-bottom-color: rgba(255,255,255,.12); border-top-width: 0; transform: rotate(-10deg); }
+    .deco .s4 { bottom: 118px; right: 92px; width: 24px; height: 24px; transform: rotate(30deg); }
+    @media (max-width: 480px) {
+      .deco .s1, .deco .t1, .deco .s3, .deco .t2, .deco .s4 { display: none; }
+      .deco .c1, .deco .c4, .deco .c5 { opacity: .7; }
+    }
+
+    .auth-card {
+      position: relative; z-index: 1;
+      width: 100%; max-width: 400px;
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+    }
+    .auth-logo { width: 64px; height: 64px; margin-bottom: 22px; display: block; }
+    .auth-title { font-size: 28px; line-height: 1.25; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 10px; max-width: 300px; }
+    .auth-subtitle { font-size: 13.5px; color: #a7a7a7; margin-bottom: 24px; max-width: 320px; }
+
+    .join-card {
+      width: 100%;
+      background: #121212;
+      border: 1px solid #2a2a2a;
+      border-radius: 14px;
+      padding: 22px;
+      display: flex; flex-direction: column; align-items: center; gap: 12px;
+    }
+    .join-cover {
+      width: 100%; aspect-ratio: 1; max-width: 220px; border-radius: 12px; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(145deg, #433725, #1d1d25); color: #1ed760; font-size: 52px;
+    }
+    .join-cover img { width: 100%; height: 100%; object-fit: cover; }
+    .join-name { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+    .join-meta { font-size: 13px; color: #a7a7a7; }
+    .join-members { display: flex; align-items: center; justify-content: center; margin-top: 4px; }
+    .join-member { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; margin-right: -8px; border: 2px solid #121212; background: linear-gradient(145deg, #433725, #1d1d25); }
+    .join-member img { width: 100%; height: 100%; object-fit: cover; }
+    .join-member.is-owner { border-color: #1ed760; }
+    .join-crown { position: absolute; right: -3px; bottom: -3px; width: 15px; height: 15px; color: #1ed760; background: #121212; border-radius: 50%; }
+    .join-avatar-fallback { font-size: 11px; font-weight: 700; color: #fff; }
+    .join-more { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-left: -8px; border-radius: 50%; background: #2a2a2a; color: #a7a7a7; font-size: 11px; font-weight: 700; border: 2px solid #121212; }
+
+    .auth-btn {
+      width: 100%; height: 46px; border-radius: 24px; border: none; cursor: pointer;
+      font-size: 14.5px; font-weight: 800; font-family: inherit;
+      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      transition: transform .05s ease, background .15s ease, border-color .15s ease;
+    }
+    .auth-btn:active { transform: scale(.985); }
+    .auth-btn[disabled] { opacity: .6; cursor: default; }
+    .auth-btn-primary { background: #1ed760; color: #000; }
+    .auth-btn-primary:hover { background: #3be477; }
+    .auth-btn-google { background: transparent; color: #fff; border: 1px solid #7a7a7a; }
+    .auth-btn-google:hover { border-color: #fff; }
+    .auth-btn-google img { width: 19px; height: 19px; display: block; }
+
+    .auth-status { font-size: 13px; color: #b3b3b3; min-height: 1.3em; margin-top: 12px; }
+    .auth-status.error { color: #f15e5e; }
+    .auth-status .jn-spinner {
+      display: inline-block; width: 13px; height: 13px;
+      border: 2px solid rgba(255,255,255,.25); border-top-color: #fff;
+      border-radius: 50%; margin-right: 7px; vertical-align: -2px;
+      animation: jn-spin .8s linear infinite;
+    }
+    @keyframes jn-spin { to { transform: rotate(360deg); } }
+
+    .auth-fine { position: relative; z-index: 1; margin-top: 30px; font-size: 11.5px; color: #6a6a6a; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="deco" aria-hidden="true">
+    <i class="c1"></i><i class="c2"></i><i class="s1"></i><i class="t1"></i>
+    <i class="s2"></i><i class="c3"></i>
+    <i class="s3"></i><i class="c4"></i>
+    <i class="c5"></i><i class="c6"></i><i class="t2"></i><i class="s4"></i>
+  </div>
+
+  <main class="auth-card" role="main">
+    <img class="auth-logo" src="favicon.svg" alt="Logo Chiroot" width="64" height="64">
+    <h1 class="auth-title" id="jn-title">Bergabung dengan playlist</h1>
+    <p class="auth-subtitle" id="jn-subtitle">Kamu menerima tautan undangan untuk bergabung ke playlist kolaboratif Chiroot.</p>
+
+    <div class="join-card" id="jn-card" hidden>
+      <div class="join-cover" id="jn-cover">♫</div>
+      <p class="join-name" id="jn-name"></p>
+      <p class="join-meta" id="jn-meta"></p>
+      <div class="join-members" id="jn-members"></div>
+    </div>
+
+    <div id="jn-actions">
+      <button type="button" class="auth-btn auth-btn-primary" id="jn-join" hidden>Gabung playlist</button>
+      <button type="button" class="auth-btn auth-btn-google" id="jn-google">
+        <img src="assets/img/google-g.svg" alt="" width="19" height="19">
+        <span>Lanjutkan dengan Google</span>
+      </button>
+    </div>
+
+    <p class="auth-status" id="jn-status" role="status" aria-live="polite"></p>
+  </main>
+
+  <p class="auth-fine">Chiroot · Semua musik, tanpa batas</p>
+
+  <script src="js/join.js" defer></script>
+</body>
+</html>

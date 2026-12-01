@@ -1,0 +1,309 @@
+/* Chiroot — halaman gabung playlist kolaboratif melalui tautan undangan.
+   Alur: baca token dari query string. Bila belum ada sesi, lakukan login
+   Google PKCE dengan redirect_to yang mempertahankan token. Bila sudah ada
+   sesi, tampilkan informasi undangan (nama playlist, jumlah anggota, avatar)
+   dan tombol "Gabung playlist" yang memanggil RPC server-side. */
+(function () {
+  'use strict';
+
+  var SUPABASE_URL = (window.CHIROOT_CONFIG && window.CHIROOT_CONFIG.SUPABASE_URL) ||
+    'https://astuagdezahmuuwjoghf.supabase.co';
+  var SUPABASE_PUBLISHABLE_KEY =
+    ((window.CHIROOT_CONFIG && (
+      window.CHIROOT_CONFIG.SUPABASE_PUBLISHABLE_KEY ||
+      window.CHIROOT_CONFIG.SUPABASE_ANON_KEY)) ||
+      'sb_publishable_NXhR-MquEMwYDrCBPAOgAQ_MZ4BXQlT');
+
+  var AUTH_KEY = 'chiroot_auth_v1';
+  var PKCE_KEY = 'chiroot_pkce_v1';
+
+  function $(id) { return document.getElementById(id); }
+  function base() { return String(SUPABASE_URL).trim().replace(/\/+$/, ''); }
+
+  function setStatus(msg, isError, spinner) {
+    var el = $('jn-status');
+    if (!el) return;
+    el.className = 'auth-status' + (isError ? ' error' : '');
+    el.innerHTML = (spinner ? '<span class="jn-spinner"></span>' : '') + escapeHtml(msg);
+  }
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+    });
+  }
+
+  function readToken() {
+    try { return new URLSearchParams(window.location.search).get('token') || ''; }
+    catch (e) { return ''; }
+  }
+
+  /* redirect_to mempertahankan token agar undangan tidak hilang setelah login. */
+  function joinUrlWithParams() {
+    var token = readToken();
+    var url = 'join.html' + (token ? '?token=' + encodeURIComponent(token) : '');
+    return url;
+  }
+
+  function readSession() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
+      if (!raw || typeof raw !== 'object') return null;
+      if (typeof raw.access_token !== 'string' || !raw.access_token) return null;
+      if (!raw.user || typeof raw.user.id !== 'string') return null;
+      if (typeof raw.expires_at !== 'number' || raw.expires_at <= Date.now()) return null;
+      return raw;
+    } catch (e) { return null; }
+  }
+
+  function b64url(bytes) {
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function pkcePair() {
+    var bytes = new Uint8Array(48);
+    crypto.getRandomValues(bytes);
+    var verifier = b64url(bytes);
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)).then(function (digest) {
+      return { verifier: verifier, challenge: b64url(new Uint8Array(digest)) };
+    });
+  }
+
+  function setBusy(busy) {
+    ['jn-join', 'jn-google'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.disabled = !!busy;
+    });
+  }
+
+  function startLogin() {
+    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || SUPABASE_PUBLISHABLE_KEY.indexOf('YOUR_') === 0) {
+      setStatus('Konfigurasi Supabase belum lengkap. Hubungi developer Chiroot.', true, false);
+      return;
+    }
+    if (!window.crypto || !crypto.subtle || typeof crypto.getRandomValues !== 'function') {
+      setStatus('Browser kamu tidak mendukung kriptografi aman. Pakai browser terbaru.', true, false);
+      return;
+    }
+    setBusy(true);
+    setStatus('Menyiapkan login…', false, true);
+    pkcePair()
+      .then(function (pair) {
+        try { sessionStorage.setItem(PKCE_KEY, pair.verifier); } catch (e) {}
+        try { localStorage.setItem(PKCE_KEY + '_backup', pair.verifier); } catch (e) {}
+        var params = new URLSearchParams();
+        params.set('provider', 'google');
+        params.set('code_challenge', pair.challenge);
+        params.set('code_challenge_method', 'S256');
+        params.set('redirect_to', new URL(joinUrlWithParams(), window.location.href).toString());
+        window.location.assign(base() + '/auth/v1/authorize?' + params.toString());
+      })
+      .catch(function () {
+        setBusy(false);
+        setStatus('Gagal menyiapkan login. Coba lagi.', true, false);
+      });
+  }
+
+  /* ---- API call (POST RPC dengan bearer) ---- */
+  function apiCall(path, body) {
+    var session = readSession();
+    if (!session) return Promise.reject(new Error('tidak ada sesi'));
+    return fetch(base() + path, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_PUBLISHABLE_KEY,
+        'Authorization': 'Bearer ' + session.access_token,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation'
+      },
+      body: JSON.stringify(body || {}),
+      credentials: 'omit'
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; });
+    }).then(function (data) {
+      if (!res_ok(data)) {
+        var msg = (data && data.message) || 'Gagal memuat undangan.';
+        throw new Error(msg);
+      }
+      return data;
+    });
+  }
+  function res_ok(data) {
+    return data && typeof data === 'object' && data.ok === true;
+  }
+
+  function initials(name) {
+    var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '?';
+    return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+  }
+  function memberAvatar(m, isOwner) {
+    var inner = m.pfp
+      ? '<img src="' + escapeHtml(m.pfp) + '" alt="">'
+      : '<span class="join-avatar-fallback">' + escapeHtml(initials(m.display_name)) + '</span>';
+    return '<span class="join-member' + (isOwner ? ' is-owner' : '') + '">' + inner +
+      (isOwner ? '<svg class="join-crown" viewBox="0 0 24 24" fill="currentColor" aria-label="Pemilik" role="img"><path d="M2.5 18.5h19l-1.6-9.2-4.3 3.4-3.4-5.6-3.4 5.6-4.3-3.4z" opacity="0.95"/><rect x="2.5" y="18.8" width="19" height="2.4" rx="1" opacity="0.95"/></svg>' : '') +
+      '</span>';
+  }
+
+  function coverUrl(path) {
+    if (!path) return null;
+    if (/^https?:\/\//i.test(path)) return path;
+    return base().replace(/\/+$/, '') + '/storage/v1/object/public/chiroot-crate/' + encodeURIComponent(path);
+  }
+
+  function renderInvitation(info) {
+    var card = $('jn-card');
+    if (!card) return;
+    card.hidden = false;
+    var cover = coverUrl(info.playlist_cover);
+    $('jn-cover').innerHTML = cover
+      ? '<img src="' + escapeHtml(cover) + '" alt="">'
+      : '♫';
+    $('jn-name').textContent = info.playlist_name || 'Playlist Chiroot';
+    var ownerName = info.owner_name || 'Pengguna Chiroot';
+    var count = (info.member_count || 0) + 1; // owner tidak dihitung di member_count
+    $('jn-meta').textContent = ownerName + ' · ' + count + ' anggota';
+
+    var members = info.members || [];
+    var html = members.map(function (m) { return memberAvatar(m, m.role === 'owner'); }).join('');
+    if (members.length) {
+      var shown = members.slice(0, 4);
+      html = shown.map(function (m) { return memberAvatar(m, m.role === 'owner'); }).join('');
+      if (members.length > shown.length) html += '<span class="join-more">+' + (members.length - shown.length) + '</span>';
+    }
+    $('jn-members').innerHTML = html;
+
+    var joinBtn = $('jn-join');
+    if (info.already_member) {
+      joinBtn.hidden = true;
+      setStatus('Kamu sudah menjadi anggota playlist ini. Memasuki playlist…', false, false);
+      redirectToPlaylist(info.playlist_id);
+    } else {
+      joinBtn.hidden = false;
+      joinBtn.textContent = 'Gabung playlist';
+    }
+  }
+
+  function redirectToPlaylist(playlistId) {
+    try {
+      window.location.replace('Main.html#/playlist/' + encodeURIComponent(playlistId));
+    } catch (e) {
+      window.location.replace('Main.html');
+    }
+  }
+
+  function join() {
+    var token = readToken();
+    if (!token) { setStatus('Tautan undangan tidak valid.', true, false); return; }
+    setBusy(true);
+    setStatus('Bergabung…', false, true);
+    apiCall('/rest/v1/rpc/playlist_join_via_invitation', { p_token: token })
+      .then(function (res) {
+        setStatus('Bergabung berhasil! Memasuki playlist…', false, false);
+        redirectToPlaylist(res.playlist_id);
+      })
+      .catch(function (err) {
+        setBusy(false);
+        var msg = (err && err.message) || 'Gagal bergabung.';
+        if (/already_member/i.test(msg)) {
+          setStatus('Kamu sudah menjadi anggota playlist ini.', false, false);
+          return;
+        }
+        setStatus('Gagal bergabung: ' + msg, true, false);
+      });
+  }
+
+  function boot() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      if (params.get('error')) {
+        var desc = params.get('error_description') || '';
+        var msg = /access_denied|cancelled/i.test(params.get('error') + ' ' + desc)
+          ? 'Login dibatalkan. Silakan coba lagi.'
+          : 'Login gagal: ' + (desc || params.get('error'));
+        setStatus(msg, true, false);
+        history.replaceState(null, '', window.location.pathname);
+        return;
+    }
+    } catch (e) {}
+
+    var token = readToken();
+    if (!token) {
+      $('jn-title').textContent = 'Tautan undangan tidak valid';
+      $('jn-subtitle').textContent = 'Tautan undangan tidak ditemukan atau sudah kedaluwarsa.';
+      setStatus('Buat tautan undangan baru dari halaman playlist, lalu buka tautan tersebut.', true, false);
+      $('jn-card').hidden = true;
+      $('jn-join').hidden = true;
+      return;
+    }
+
+    // Sesi sudah valid -> langsung muat undangan
+    if (readSession()) {
+      loadInvitation();
+      return;
+    }
+
+    // Belum login -> arahkan ke login, dengan redirect_to yang menjaga token.
+    $('jn-google').addEventListener('click', function () { startLogin(); });
+    setStatus('Login dengan akun Google untuk bergabung ke playlist.', false, false);
+  }
+
+  function loadInvitation() {
+    var token = readToken();
+    if (!token) return;
+    $('jn-google').hidden = true;
+    setStatus('Memuat undangan…', false, true);
+    apiCall('/rest/v1/rpc/playlist_invitation_info', { p_token: token })
+      .then(function (info) {
+        setStatus('', false, false);
+        if (info.status === 'active') {
+          renderInvitation(info);
+          return;
+        }
+        if (info.status === 'expired') {
+          $('jn-title').textContent = 'Undangan kedaluwarsa';
+          $('jn-subtitle').textContent = 'Tautan undangan ini sudah kedaluwarsa (batas 7 hari).';
+          $('jn-card').hidden = true;
+          $('jn-join').hidden = true;
+          setStatus('Buat tautan undangan baru dari halaman playlist.', true, false);
+          return;
+        }
+        if (info.status === 'revoked') {
+          $('jn-title').textContent = 'Undangan dihentikan';
+          $('jn-subtitle').textContent = 'Pemilik telah menghentikan tautan undangan ini.';
+          $('jn-card').hidden = true;
+          $('jn-join').hidden = true;
+          setStatus('Tautan undangan ini tidak lagi aktif.', true, false);
+          return;
+        }
+        if (info.status === 'used') {
+          $('jn-title').textContent = 'Undangan sudah digunakan';
+          $('jn-subtitle').textContent = 'Tautan undangan ini sudah dipakai dan hanya dapat digunakan sekali.';
+          $('jn-card').hidden = true;
+          $('jn-join').hidden = true;
+          setStatus('Buat tautan undangan baru untuk mengundang orang lain.', true, false);
+          return;
+        }
+        // status tidak diketahui
+        $('jn-card').hidden = true;
+        $('jn-join').hidden = true;
+        setStatus('Undangan tidak dapat digunakan.', true, false);
+      })
+      .catch(function (err) {
+        $('jn-card').hidden = true;
+        $('jn-join').hidden = true;
+        setStatus('Gagal memuat undangan: ' + ((err && err.message) || 'error tidak diketahui'), true, false);
+      });
+  }
+
+  // Tombol gabung
+  var joinBtn = $('jn-join');
+  if (joinBtn) joinBtn.addEventListener('click', join);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

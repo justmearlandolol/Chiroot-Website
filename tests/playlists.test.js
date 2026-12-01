@@ -22,7 +22,7 @@ function setup() {
     window:{location:{hash:'#/playlist/00000000-0000-0000-0000-000000000001'}},
     authed:()=>!!account, uid:()=>account, songCoverUrl:()=>null,
     esc: x => String(x || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),
-    fmtDate:()=> '1 Jan 2026', cleanSearch:x=>x, updateLikeLabels:()=>{},
+    fmtDate:()=> '1 Jan 2026', fmtDur:()=> '', cleanSearch:x=>x, updateLikeLabels:()=>{},
     caApiCall:async()=> rows, publicApi:async()=>rows
   };
   vm.createContext(ctx); vm.runInContext(code, ctx);
