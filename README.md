@@ -33,7 +33,9 @@ Platform berbagi lagu dengan identitas gramofon klasik: **Discover** (katalog pu
 │   ├── report.js               # Laporan statistik (Recap)
 │   ├── paper.js                # Dekorasi halaman exe.html
 │   ├── app.js                  # Modul baru: router/tema/Discover/My Songs/publish
+│   ├── discord-rpc.js          # Discord Rich Presence bridge (→ companion/)
 │   └── welcome.js              # Logika welcome.html
+├── companion/                 # Companion TypeScript lokal untuk Discord Rich Presence
 ├── audio/                      # Audio demo Top 5 (dipakai mode guest)
 │   ├── hymn-for-the-weekend.mp3
 │   ├── harvey.mp3
@@ -72,10 +74,34 @@ Jangan buka via `file://` — CSP dan dynamic `import()` butuh HTTP.
 
 Crate guest lama (IndexedDB per browser) menyimpan referensi audio/cover berupa **nama file lama** sebelum reorganisasi folder. Pemetaannya ada di `LEGACY_ASSET_MAP` + `caResolveLegacyAsset()` di `Main.html`, sehingga lagu lama tetap bisa diputar tanpa migrasi manual.
 
+## Discord Rich Presence
+
+Chiroot bisa menampilkan lagu yang sedang diputar di profil Discord sebagai
+activity **Listening**. Arsitektur: frontend (`js/discord-rpc.js`, terhubung ke
+state player yang ada) mengirim snapshot playback ke companion lokal
+(`companion/`, TypeScript) melalui saluran HTTP loopback yang aman
+(token + Origin allowlist), lalu companion mengelola koneksi Discord RPC
+(handshake dengan Application ID Chiroot, reconnect, dan clear saat berhenti).
+Detail lengkap: [docs/DISCORD_RPC.md](docs/DISCORD_RPC.md).
+
+Menjalankan companion:
+
+```bash
+cd companion
+npm install
+npm run build
+npm start
+```
+
+Companion berjalan sendiri; bila Discord tidak dibuka, ia terus mencoba
+reconnect tanpa memengaruhi Chiroot. Konfigurasi portal Discord dilakukan
+manual — lihat [docs/DISCORD_RPC.md](docs/DISCORD_RPC.md).
+
 ## Catatan
 
 - Jangan mengubah isi `archive/` (snapshot versi lama, sengaja dibekukan).
 - `docs/AUDIT.md` berisi hasil audit lengkap: hosting, perilaku legacy, masalah yang ditemukan, dan rencana redesign menjadi platform berbagi lagu publik.
+- `docs/DISCORD_RPC.md` berisi dokumentasi Discord Rich Presence: arsitektur, field activity, strategi pause, dan troubleshooting.
 
 ## Playlist dan Liked Songs
 

@@ -3421,6 +3421,7 @@ function caStopPlaybackForSwitch() {
     if (Array.isArray(playOrder)) playOrder = [];
     if (Array.isArray(playQueue)) playQueue = [];
   } catch (e) {}
+  chirootRpcClear();
 }
 
 function caRerenderForUser(keepPlayer) {
@@ -3907,6 +3908,16 @@ async function init() {
     updateVolumeUI();
     renderTop10();
 
+    /* Discord Rich Presence: mirror the player to the local companion
+       (companion/). Safe no-op when the companion or Discord is absent. */
+    if (typeof ChirootDiscordRpc !== 'undefined' && window.ChirootDiscordRpc) {
+      try {
+        window.ChirootDiscordRpc.init({ getSnapshot: window.__chirootRpcSnapshot });
+        window.addEventListener('pagehide', chirootRpcClear);
+        window.addEventListener('beforeunload', chirootRpcClear);
+      } catch (e) {}
+    }
+
     var authed = (window.ChirootAuth && typeof ChirootAuth.waitReady === 'function') ? await ChirootAuth.waitReady() : false;
     if (authed) {
       await ChirootAuth.crateLoaded;
@@ -4206,6 +4217,57 @@ function chirootDisplayedTrack() {
   return null;
 }
 
+/* Snapshot of the currently displayed song for the Discord Rich Presence
+   bridge (js/discord-rpc.js → local companion → Discord RPC). Source of
+   truth is the existing player state; no playback logic is duplicated here. */
+window.__chirootRpcSnapshot = function () {
+  try {
+    const t = chirootDisplayedTrack();
+    if (!t || !t.title) return null;
+    const duration = (Number.isFinite(audio.duration) && audio.duration > 0)
+      ? audio.duration
+      : (Number(t.duration_seconds) > 0 ? Number(t.duration_seconds) : null);
+    return {
+      title: t.title,
+      artist: t.artist || '',
+      cover: (typeof t.cover === 'string' && t.cover) ? t.cover : '',
+      duration: duration,
+      currentTime: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
+      isPlaying: !!isPlaying
+    };
+  } catch (e) {
+    return null;
+  }
+};
+
+/* Push the current state to the Discord RPC companion (no-op when the
+   companion or Discord is not running). */
+function chirootRpcNotify() {
+  try {
+    if (typeof ChirootDiscordRpc !== 'undefined' && window.ChirootDiscordRpc) {
+      window.ChirootDiscordRpc.bridge() && window.ChirootDiscordRpc.bridge().pushState();
+    }
+  } catch (e) {}
+}
+
+function chirootRpcClear() {
+  try {
+    if (typeof ChirootDiscordRpc !== 'undefined' && window.ChirootDiscordRpc) {
+      window.ChirootDiscordRpc.bridge() && window.ChirootDiscordRpc.bridge().clear();
+    }
+  } catch (e) {}
+}
+
+/* Seeking fires continuously — let the bridge debounce the RPC update. */
+function chirootRpcSeek() {
+  try {
+    if (typeof ChirootDiscordRpc !== 'undefined' && window.ChirootDiscordRpc) {
+      const b = window.ChirootDiscordRpc.bridge();
+      if (b && typeof b.notifySeek === 'function') b.notifySeek();
+    }
+  } catch (e) {}
+}
+
 async function loadChirootEggUrl() {
   if (_eggBlobUrl) return _eggBlobUrl;
   let raw = (typeof window !== 'undefined' && window.eggAudio) ? window.eggAudio : '';
@@ -4281,6 +4343,8 @@ async function triggerChirootEasterEgg() {
 
   isEggActive = true;
   activeEggTrack = eggTrack;
+  // The Secret Track is intentionally hidden — never mirror it to Discord.
+  chirootRpcClear();
 
   const applyEggToTurntable = () => {
     if (typeof updateTransportDisabled === 'function') updateTransportDisabled(false);
@@ -4578,6 +4642,7 @@ function loadTrack(index, autoPlay = false, withTransition = true) {
     renderPlaylist();
     updatePlayPauseUI();
     saveState();
+    chirootRpcNotify();
   };
 
   const useVinylAnim = withTransition && recordEl && !document.hidden && !isMobilePlayerActive();
@@ -4636,6 +4701,7 @@ function play() {
   if (recordEl) recordEl.classList.add('playing');
   document.body.classList.add('is-playing');
   updatePlayPauseUI();
+  chirootRpcNotify();
   const playPromise = audio.play();
   if (playPromise && typeof playPromise.then === 'function') {
     playPromise.then(() => {
@@ -4669,6 +4735,7 @@ function pause(updateState = true) {
   if (recordEl) recordEl.classList.remove('playing');
   document.body.classList.remove('is-playing');
   if (updateState) updatePlayPauseUI();
+  chirootRpcNotify();
 }
 
 function stop() {
@@ -4677,6 +4744,7 @@ function stop() {
   if (tonearm) tonearm.classList.remove('on-record');
   document.body.classList.remove('is-playing');
   updateProgressUI();
+  chirootRpcNotify();
 }
 
 function nextTrack() {
@@ -4838,6 +4906,7 @@ function bindEvents(){
     const pct = parseFloat(e.target.value);
     if (audio.duration) audio.currentTime = audio.duration * pct/100;
     isSeeking = false;
+    chirootRpcSeek();
   });
 
   safeOn(document.getElementById('progress-track'),'click', (e)=>{
@@ -4845,6 +4914,7 @@ function bindEvents(){
     const rect = e.currentTarget.getBoundingClientRect();
     const pct = (e.clientX - rect.left)/rect.width;
     if (audio.duration) audio.currentTime = pct * audio.duration;
+    chirootRpcSeek();
   });
 
   safeOn(volumeInput,'input', e=>{
@@ -6165,6 +6235,7 @@ function showEmptyState(){
     if(tonearm) tonearm.classList.remove('on-record');
     document.body.classList.remove('is-playing');
     updateTransportDisabled(true);
+    chirootRpcClear();
   }catch(e){}
 }
 function updateTransportDisabled(disabled){
@@ -8274,6 +8345,7 @@ if (btnRefreshLyrics) {
 })();
 </script>
 <script src="js/report.js" defer></script>
+<script src="js/discord-rpc.js" defer></script>
 <script src="js/Search.js" defer></script>
 <script type="module" src="js/normal.js"></script>
 <script src="js/Lang.js" defer></script>
