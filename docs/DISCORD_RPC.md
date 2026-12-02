@@ -105,8 +105,14 @@ launchd on macOS, systemd user unit on Linux). Uninstall with
 - **No activity appears:** make sure the companion is running
   (`curl http://127.0.0.1:51841/api/health`), that Discord desktop is
   running and logged in, and that Rich Presence is enabled in the portal.
+- **"Discord RPC login failed: Could not connect" repeating:** Discord
+  desktop is not running (or not fully started). This is expected — the
+  companion keeps retrying with backoff and connects automatically the
+  moment Discord is opened. No need to restart the companion.
 - **Companion cannot connect:** the log shows `Discord RPC login failed`
   while Discord is closed; this is expected and retries automatically.
+  Internal library errors from the IPC transport are reported once in a
+  clear message and suppressed afterwards, so the log stays readable.
 - **Cover art missing:** the song's cover must be a public HTTPS URL.
   Private/local covers fall back to the Chiroot app asset.
 - **Wrong port:** set `CHIROOT_RPC_PORT` on the companion and open Chiroot

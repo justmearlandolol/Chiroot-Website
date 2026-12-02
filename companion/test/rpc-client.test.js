@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { DiscordRpcClient } = require('../dist/rpc-client');
+const { DiscordRpcClient, isKnownDiscordIpcNoise } = require('../dist/rpc-client');
 
 /** Fake Discord RPC transport recording every call and emitting events. */
 class FakeTransport {
@@ -200,4 +200,14 @@ test('transport errors trigger a reconnect', async () => {
   await second.loginSettled;
   assert.equal(client.isConnected(), false);
   await client.stop();
+});
+
+test('isKnownDiscordIpcNoise filters the library-internal IPC write rejection', () => {
+  const noise = new TypeError("Cannot read properties of null (reading 'write')");
+  assert.equal(isKnownDiscordIpcNoise(noise), true);
+  assert.equal(isKnownDiscordIpcNoise(new TypeError('socket hang up')), true);
+  assert.equal(isKnownDiscordIpcNoise(new TypeError('something else entirely')), false);
+  assert.equal(isKnownDiscordIpcNoise(new Error("Cannot read properties of null (reading 'write')")), false);
+  assert.equal(isKnownDiscordIpcNoise('plain string'), false);
+  assert.equal(isKnownDiscordIpcNoise(null), false);
 });
