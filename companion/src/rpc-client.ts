@@ -226,3 +226,16 @@ function describeError(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);
 }
+
+/**
+ * discord-rpc's IPC transport can leave an internal unhandled rejection
+ * (a TypeError from writing to a null socket) when the Discord client is
+ * not running. The library already reports the real problem through the
+ * login-failure warning, so this internal noise is expected and should be
+ * suppressed instead of spamming the log on every reconnect attempt.
+ */
+export function isKnownDiscordIpcNoise(reason: unknown): boolean {
+  if (!(reason instanceof TypeError)) return false;
+  const message = reason.message || '';
+  return /reading 'write'|Cannot read properties of null|socket|ipc/i.test(message);
+}

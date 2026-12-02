@@ -15,7 +15,7 @@
 import * as discordRpc from 'discord-rpc';
 
 import { loadConfig } from './config';
-import { DiscordRpcClient } from './rpc-client';
+import { DiscordRpcClient, isKnownDiscordIpcNoise } from './rpc-client';
 import { createSharedToken, startRpcServer } from './server';
 import type { Logger, RpcTransport } from './types';
 
@@ -76,8 +76,19 @@ async function main(): Promise<void> {
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 
-  // Never crash the companion on an unexpected async failure.
+  // Never crash the companion on an unexpected async failure. The discord-rpc
+  // library can emit an internal unhandled rejection while Discord is not
+  // running; it is expected (the login-failure warning already covers it), so
+  // report it once instead of spamming the log on every retry.
+  let ipcNoiseReported = false;
   process.on('unhandledRejection', (reason) => {
+    if (isKnownDiscordIpcNoise(reason)) {
+      if (!ipcNoiseReported) {
+        ipcNoiseReported = true;
+        logger.warn('Discord belum terhubung — companion terus mencoba menyambung ulang (internal IPC error diabaikan).');
+      }
+      return;
+    }
     logger.error(`unhandled rejection: ${String(reason)}`);
   });
   process.on('uncaughtException', (err) => {
