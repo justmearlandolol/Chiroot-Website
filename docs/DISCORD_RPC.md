@@ -82,6 +82,24 @@ npm start
 Then open Chiroot and play a song. If Discord is not running, the companion
 logs retry attempts and Chiroot behaves exactly as before.
 
+### Permanent / automatic startup
+
+The companion is a long-lived daemon: once started it never exits on its own,
+keeps reconnecting to Discord, and only stops when you stop it explicitly.
+The only manual step is starting it — to remove that step, install autostart:
+
+```bash
+# macOS / Linux
+bash scripts/install-autostart.sh
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
+```
+
+This registers the companion to start at login/boot (Scheduled Task on Windows,
+launchd on macOS, systemd user unit on Linux). Uninstall with
+`--uninstall` / `uninstall-autostart.ps1`. Detail:
+[companion/README.md](../companion/README.md#autostart-jalan-otomatis-tiap-bootlogin).
+
 ## Troubleshooting
 
 - **No activity appears:** make sure the companion is running
