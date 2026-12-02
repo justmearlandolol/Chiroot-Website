@@ -27,6 +27,35 @@ The companion prints the control-channel address and starts retrying the
 Discord connection. Open Chiroot (`Main.html`) in your browser and play a
 song — your Discord profile shows a **Listening to Chiroot** activity.
 
+> **Hidup permanen:** companion ini dirancang untuk tetap berjalan selamanya
+> setelah dinyalakan — ia tidak pernah mati sendiri, terus melakukan reconnect
+> ke Discord, dan hanya berhenti bila dihentikan secara eksplisit. Satu-satunya
+> langkah manual adalah memulainya. Agar mulai otomatis tiap boot/login, pasang
+> autostart di bawah ini.
+
+## Autostart (jalan otomatis tiap boot/login)
+
+```bash
+# macOS / Linux
+bash scripts/install-autostart.sh          # pasang
+bash scripts/install-autostart.sh --uninstall  # lepas
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
+powershell -ExecutionPolicy Bypass -File scripts\uninstall-autostart.ps1
+```
+
+- **Windows** — membuat Scheduled Task `ChirootDiscordRpc` (login + startup,
+  restart otomatis, tanpa batas waktu eksekusi).
+- **macOS** — launchd agent `com.chiroot.discord-rpc` di
+  `~/Library/LaunchAgents` (`KeepAlive`).
+- **Linux** — systemd unit user `chiroot-discord-rpc.service`
+  (`Restart=always`, `enabled`).
+
+Setelah terpasang, companion mulai sendiri saat perangkat menyala — tidak perlu
+di-run manual lagi. Log companion di macOS ditulis ke `companion/chiroot-rpc.log`;
+di Windows lihat lewat **Task Scheduler** atau terminal yang dijalankan manual.
+
 ## Configuration (environment variables)
 
 | Variable | Default | Purpose |
