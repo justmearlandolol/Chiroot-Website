@@ -1799,31 +1799,54 @@
     if (file.size > 20 * 1024 * 1024) { $('pl-cover-error').textContent = 'Ukuran maksimal 20 MB.'; return; }
     /* Cover disimpan di folder owner di bucket chiroot-crate (bucket hanya
        mengizinkan pengguna menulis ke foldernya sendiri), lalu path-nya
-       direkam di playlist melalui RPC owner-only. */
+       direkam di playlist melalui RPC owner-only.
+       Path memakai token revisi unik (sama seperti edit lagu di Main.html)
+       supaya mengganti cover tidak menimpa objek lama di path yang sama:
+       penggantian menulis objek baru, baru kemudian objek lama dihapus.
+       Urutannya selalu DB dulu, storage belakangan — baris database yang
+       menunjuk objek terhapus (cover rusak permanen) jauh lebih buruk
+       daripada satu objek yatim yang masih bisa dibersihkan. */
     var ext = /png/i.test(file.type) ? 'png' : 'jpg';
-    var path = detailPlaylist.owner_id + '/playlist-cover/' + detailPlaylist.id + '.' + ext;
+    var rev = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var path = detailPlaylist.owner_id + '/playlist-cover/' + detailPlaylist.id + '_' + rev + '.' + ext;
+    var previousPath = detailPlaylist.cover_path || '';
+    var dbUpdated = false;
     $('pl-cover-error').textContent = 'Menyimpan cover…';
     caStorageUpload(path, file, file.type, true).then(function () {
       return caApiCall('/rest/v1/rpc/playlist_set_cover', 'POST', { p_playlist_id: detailPlaylist.id, p_cover_path: path });
     }).then(function () {
+      dbUpdated = true;
       detailPlaylist.cover_path = path;
       showToast('Cover playlist diperbarui ✓');
       coverDialog.close();
       refreshPlaylistDetail();
+      /* Database sudah menunjuk objek baru; objek lama aman dihapus.
+         Gagal hapus hanya menyisakan objek yatim, bukan cover rusak. */
+      if (previousPath && previousPath !== path) {
+        caStorageDelete(previousPath).catch(function () { });
+      }
     }).catch(function (err) {
-      caStorageDelete(path).catch(function () { });
+      /* Hanya hapus objek yang baru saja kita unggah, dan hanya bila
+         database BELUM menunjuknya. Kalau RPC sudah sukses lalu render
+         gagal, objek ini adalah cover aktif — menghapusnya akan membuat
+         cover rusak permanen, persis bug yang ingin dicegah di sini.
+         previousPath tidak pernah disentuh: bila RPC gagal, baris
+         database masih menunjuk ke sana. */
+      if (!dbUpdated) { caStorageDelete(path).catch(function () { }); }
       $('pl-cover-error').textContent = 'Gagal menyimpan cover: ' + (err.message || err);
     });
   }
   function removePlaylistCover() {
     if (!detailPlaylist) return;
     var path = detailPlaylist.cover_path;
-    if (path) { caStorageDelete(path).catch(function () { }); }
     caApiCall('/rest/v1/rpc/playlist_set_cover', 'POST', { p_playlist_id: detailPlaylist.id, p_cover_path: '' }).then(function () {
       detailPlaylist.cover_path = null;
       showToast('Cover dihapus');
       coverDialog.close();
       refreshPlaylistDetail();
+      /* Baris database sudah tidak menunjuk objek ini, jadi aman dihapus.
+         Bila RPC gagal, objek tetap ada dan cover tetap tampil. */
+      if (path) { caStorageDelete(path).catch(function () { }); }
     }).catch(function (err) { $('pl-cover-error').textContent = 'Gagal menghapus cover: ' + (err.message || err); });
   }
 

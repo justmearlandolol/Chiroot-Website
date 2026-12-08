@@ -2004,16 +2004,48 @@ async function caMigrateGuestCrateToAccount() {
   }
 }
 
+/* caFetchCrate dipanggil dari beberapa titik saat boot (loadPlaylist, render
+   top10, backup/restore, reset). Tanpa dedupe, satu boot bisa memicu 3+
+   request GET crate_tracks yang identik. Yang dibagi adalah promise in-flight
+   plus jendela "baru" yang sangat pendek: ini alat dedupe boot, bukan cache
+   data. Jendela 2 detik sengaja dibuat pendek supaya kalau ada satu titik
+   invalidasi yang terlewat, data basi tidak bisa bertahan lebih dari satu
+   tick boot. Setiap mutasi crate wajib memanggil caFetchCrate.invalidate(). */
 async function caFetchCrate() {
+  const now = Date.now();
+  const CA_CRATE_FRESH_MS = 2000;
+  const state = caFetchCrate._state || (caFetchCrate._state = { at: 0, token: null, inFlight: null });
+  if (state.inFlight && (now - state.at) < CA_CRATE_FRESH_MS) return state.inFlight;
   const uid = ChirootAuth.session.user.id;
-  const rows = await caApiCall('/rest/v1/crate_tracks?select=*&user_id=eq.' + encodeURIComponent(uid) + '&order=position.asc', 'GET');
-  if (!Array.isArray(rows)) return [];
-  return rows.map(caMapCrateRow).filter(Boolean).map(function (t) {
-    if (t.src && t._audioPath) t.src = caBustUrl(t.src);
-    if (t.cover && t._coverPath) t.cover = caBustUrl(t.cover);
-    return t;
+  const run = (async function () {
+    const rows = await caApiCall('/rest/v1/crate_tracks?select=*&user_id=eq.' + encodeURIComponent(uid) + '&order=position.asc', 'GET');
+    if (!Array.isArray(rows)) return [];
+    return rows.map(caMapCrateRow).filter(Boolean).map(function (t) {
+      if (t.src && t._audioPath) t.src = caBustUrl(t.src);
+      if (t.cover && t._coverPath) t.cover = caBustUrl(t.cover);
+      return t;
+    });
+  })();
+  /* Token identitas per request. Bila sebuah fetch dibatalkan oleh
+     invalidate() (atau oleh fetch yang lebih baru) lalu selesai BELAKANGAN,
+     ia tidak boleh menimpa state milik request yang lebih baru. */
+  const mine = {};
+  caFetchCrate._state = { at: now, token: mine, inFlight: null };
+  const pending = run.then(function (v) { return v; }, function (e) {
+    /* Jangan simpan kegagalan: percobaan berikutnya harus mencoba lagi.
+       Hanya bersihkan bila kita masih request yang berlaku. */
+    if (caFetchCrate._state && caFetchCrate._state.token === mine) {
+      caFetchCrate._state = { at: 0, token: null, inFlight: null };
+    }
+    throw e;
   });
+  caFetchCrate._state.inFlight = pending;
+  return pending;
 }
+
+caFetchCrate.invalidate = function () {
+  caFetchCrate._state = { at: 0, token: null, inFlight: null };
+};
 
 async function caNextPosition() {
   const uid = ChirootAuth.session.user.id;
@@ -2048,6 +2080,7 @@ async function caCrateAdd(fields, audioBlob, coverBlob, audioUrl) {
     });
     const row = (Array.isArray(rows) && rows.length) ? rows[0] : null;
     const mapped = row ? caMapCrateRow(row) : null;
+    if (typeof caFetchCrate === 'function' && typeof caFetchCrate.invalidate === 'function') caFetchCrate.invalidate();
     return mapped || {
       id: id,
       title: fields.title,
@@ -2113,6 +2146,7 @@ async function caCrateUpdate(track, fields, audioBlob, coverBlob) {
       audio_url: audioUrl,
       cover_path: coverPath
     });
+    if (typeof caFetchCrate === 'function' && typeof caFetchCrate.invalidate === 'function') caFetchCrate.invalidate();
   } catch (patchErr) {
     if (uploadedAudioPath && uploadedAudioPath !== oldAudioPath) { try { await caStorageDelete(uploadedAudioPath); } catch (e) {} }
     if (uploadedCoverPath && uploadedCoverPath !== oldCoverPath) { try { await caStorageDelete(uploadedCoverPath); } catch (e) {} }
@@ -2179,6 +2213,7 @@ async function caSongsReferencedObjectPaths(paths) {
 
 async function caCrateDelete(track) {
   await caApiCall('/rest/v1/crate_tracks?id=eq.' + encodeURIComponent(track.id), 'DELETE');
+  if (typeof caFetchCrate === 'function' && typeof caFetchCrate.invalidate === 'function') caFetchCrate.invalidate();
   const refs = [track._audioPath, track._coverPath].filter(Boolean);
   let stillUsed = true;
   try { stillUsed = (await caSongsReferencedObjectPaths(refs)).length > 0; } catch (e) { stillUsed = true; }
@@ -2200,6 +2235,7 @@ async function caCrateReset() {
     if (t._audioPath) { try { await caStorageDelete(t._audioPath); } catch (e) {} }
     if (t._coverPath) { try { await caStorageDelete(t._coverPath); } catch (e) {} }
   }
+  if (typeof caFetchCrate === 'function' && typeof caFetchCrate.invalidate === 'function') caFetchCrate.invalidate();
 }
 
 function caLoginRedirectUrl() {
@@ -6487,6 +6523,10 @@ async function cbImportCrateZip(file){
         try { audioBytes = new Uint8Array(await (await cbFetchBlob(audioUrl)).arrayBuffer()); } catch (e) {}
       }
       if (!audioBytes) { skipped++; continue; }
+      /* Handles untuk pembersihan yatim, harus terlihat oleh catch di bawah. */
+      let audioPath = null;
+      let coverPathForCleanup = null;
+      let rowInserted = false;
       try {
         let id = cbSafeId(m.id);
         if (usedIds.has(id)) id = 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -6503,13 +6543,28 @@ async function cbImportCrateZip(file){
           ok++;
           continue;
         }
-        const audioPath = uid + '/' + id + '.mp3';
-        await caStorageUpload(audioPath, new Blob([audioBytes], { type: 'audio/mpeg' }), 'audio/mpeg', true);
+        /* Path restore memakai token revisi unik, sama seperti edit lagu
+           (caCrateUpdate), supaya media hasil restore tidak pernah menimpa
+           objek lama di path yang sama. Ini juga menghilangkan seluruh
+           pertanyaan "apakah path ini mutable?" untuk media hasil restore:
+           setiap restore menghasilkan URL baru.
+           Catatan jujur soal upsert:false: ini BUKAN jaminan tabrakan nama
+           akan gagal. caStorageUpload() punya perilaku retry sendiri — pada
+           400/403/409 atau pesan "already exists" ia tetap mencoba PUT
+           dengan upsert. Yang membuat path ini aman adalah token revisi
+           (Date.now() base36 + 4 karakter acak, praktis tidak bentrok),
+           bukan nilai upsert-nya. upsert:false dipakai supaya permintaan
+           pertama tidak meminta mode timpa, bukan sebagai pengaman. */
+        const safeRestoreId = caSafePathToken(id);
+        const restoreRev = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        audioPath = uid + '/' + safeRestoreId + '_' + restoreRev + '.mp3';
+        await caStorageUpload(audioPath, new Blob([audioBytes], { type: 'audio/mpeg' }), 'audio/mpeg', false);
         let coverPath = null;
         if (coverBytes) {
-          coverPath = uid + '/' + id + '_cover.jpg';
+          coverPath = uid + '/' + safeRestoreId + '_' + restoreRev + '_cover.jpg';
+          coverPathForCleanup = coverPath;
           try {
-            await caStorageUpload(coverPath, new Blob([coverBytes], { type: 'image/jpeg' }), 'image/jpeg', true);
+            await caStorageUpload(coverPath, new Blob([coverBytes], { type: 'image/jpeg' }), 'image/jpeg', false);
           } catch (e) { coverPath = null; }
         }
         await caApiCall('/rest/v1/crate_tracks', 'POST', {
@@ -6522,12 +6577,25 @@ async function cbImportCrateZip(file){
           audio_path: audioPath,
           audio_url: null,
           cover_path: coverPath,
-          position: pos++
-        });
+          position: pos
+        }).then(function (r) { rowInserted = true; return r; });
+        pos++; /* hanya maju bila baris benar-benar tersimpan */
         ok++;
-      } catch (e) { skipped++; }
+      } catch (e) {
+        skipped++;
+        /* Baris gagal dibuat: objek yang sudah terunggah pada iterasi ini
+           akan menjadi yatim. Sengaja hanya menghapus media yang BARU saja
+           diunggah (path berrevisi), bukan path lama mana pun. */
+        if (!rowInserted) {
+          if (audioPath) { try { await caStorageDelete(audioPath); } catch (e2) {} }
+          if (coverPathForCleanup) { try { await caStorageDelete(coverPathForCleanup); } catch (e2) {} }
+        }
+      }
     }
     if (ok) {
+      /* Restore menulis baris crate_tracks secara langsung, jadi cache boot
+         caFetchCrate harus dibuang sebelum loadPlaylist() membacanya lagi. */
+      if (typeof caFetchCrate === 'function' && typeof caFetchCrate.invalidate === 'function') caFetchCrate.invalidate();
       tracks = await loadPlaylist();
       renderPlaylist();
       renderTop10();
