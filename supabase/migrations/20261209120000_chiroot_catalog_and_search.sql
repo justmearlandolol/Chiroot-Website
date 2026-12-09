@@ -89,6 +89,13 @@ grant execute on function public.chiroot_is_admin() to authenticated;
 --   * edit: only the four metadata columns can change. The row id, owner and
 --     playlist references therefore stay stable, which keeps every existing
 --     playlist entry pointing at the same song.
+
+-- 1e. `songs.album`
+--     The catalog form, Discover, Search and the upsert RPC all read and write
+--     an album field, but the production table never had the column. Additive
+--     and nullable, so every existing row and query keeps working.
+alter table public.songs add column if not exists album text;
+
 create or replace function public.chiroot_catalog_upsert(
   p_id uuid,
   p_title text,

@@ -551,11 +551,26 @@
     }
   });
 
+  /* Resolve an element and, when it is missing, report it instead of throwing.
+     app.js is a single IIFE, so one renamed id used to abort evaluation and
+     leave every view after it without handlers (a dead UI behind a closed
+     login gate). Anything optional goes through `on()`. */
+  function need(id) {
+    var el = document.getElementById(id);
+    if (!el) logDeveloperError('missing element #' + id);
+    return el;
+  }
+  function on(id, type, handler) {
+    var el = need(id);
+    if (el) el.addEventListener(type, handler);
+    return el;
+  }
+
   /* ==================================================================
      4. DATA LAYER: songs
      ================================================================== */
   var SONGS = '/rest/v1/songs';
-  var SONG_SELECT = 'id,owner_id,owner_name,title,artist,duration_seconds,audio_path,cover_path,source_crate_track_id,source_bucket,visibility,published_at,created_at';
+  var SONG_SELECT = 'id,owner_id,owner_name,title,artist,album,duration_seconds,audio_path,cover_path,source_crate_track_id,source_bucket,visibility,published_at,created_at';
 
   function publicApi(path) {
     if (authed()) return caApiCall(path, 'GET');
@@ -1542,16 +1557,6 @@
     if (found) recordRecent('playlist', { playlist_id: pid, label: found.name, subtitle: found.creator_name || '', cover_url: found.cover_path ? playlistCoverUrl(found) : null });
   });
 
-  /* Backwards compatibility with the legacy Discover controls. The old
-     Discover search box and playlist browser were removed with the redesign;
-     their handlers only run when those elements still exist. */
-  if ($('disc-search')) {
-    $('disc-search').addEventListener('input', function (e) {
-      window.clearTimeout(searchState.timer);
-      searchState.timer = window.setTimeout(function () { runSearch(e.target.value); navigate('search'); }, 350);
-    });
-  }
-
   function unpublishSong(song) {
     showToast('Menjadikan privat…');
     caApiCall(SONGS + '?id=eq.' + encodeURIComponent(song.id) + '&owner_id=eq.' + encodeURIComponent(uid()), 'PATCH', { visibility: 'private', published_at: null })
@@ -1619,21 +1624,6 @@
       .catch(function (err) { showToast('Gagal: ' + (err && err.message ? err.message : err)); });
   }
 
-  var searchTimer = null;
-  $('disc-search').addEventListener('input', function (e) {
-    window.clearTimeout(searchTimer);
-    searchTimer = window.setTimeout(function () {
-      discState.search = cleanSearch(e.target.value);
-      refreshDiscover(true);
-    }, 350);
-  });
-  $('disc-sort').addEventListener('change', function (e) {
-    discState.sort = e.target.value || 'newest';
-    refreshDiscover(true);
-  });
-
-  /* ==================================================================
-     5b. LAGU DINAMIS DI ANTRIAN (tetap ada setelah reload)
 
   /* ==================================================================
      5b. LAGU DINAMIS DI ANTRIAN (tetap ada setelah reload)
@@ -2253,7 +2243,8 @@
         if (request !== likesRequest || !authed() || uid() !== owner) return;
         state.style.display = 'block';
         state.innerHTML = '<strong>Gagal memuat Liked Songs</strong>' + esc(err.message || 'Coba lagi.') + '<br><button class="song-btn" id="liked-retry">Coba lagi</button>';
-        $('liked-retry').addEventListener('click', refreshLikes);
+        var retryBtn = $('liked-retry');
+        if (retryBtn) retryBtn.addEventListener('click', refreshLikes);
       });
   }
   function renderLikes() {
@@ -3251,7 +3242,9 @@
   /* Tab controls of the retired Discover playlist browser. The redesigned
      Discover view has no such tabs, so these are wired only when present. */
   var publicSearchTimer;
-  if ($('discover-songs-tab') && $('discover-playlists-tab')) {
+  var legacyTabs = $('discover-songs-tab') && $('discover-playlists-tab')
+    && $('discover-song-content') && $('discover-playlist-content');
+  if (legacyTabs) {
     $('discover-songs-tab').addEventListener('click', function () { $('discover-song-content').hidden = false; $('discover-playlist-content').hidden = true; $('discover-songs-tab').classList.add('primary'); $('discover-playlists-tab').classList.remove('primary'); this.setAttribute('aria-pressed', 'true'); $('discover-playlists-tab').setAttribute('aria-pressed', 'false'); });
     $('discover-playlists-tab').addEventListener('click', function () { $('discover-song-content').hidden = true; $('discover-playlist-content').hidden = false; $('discover-playlists-tab').classList.add('primary'); $('discover-songs-tab').classList.remove('primary'); this.setAttribute('aria-pressed', 'true'); $('discover-songs-tab').setAttribute('aria-pressed', 'false'); refreshPublicPlaylists(); });
   }
