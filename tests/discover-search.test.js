@@ -388,3 +388,24 @@ test('artist tiles use each artist\'s own artwork and never invent a name', () =
   assert.match(html, /disc-card-round/, 'portraits stay circular');
   assert.match(html, /2 lagu/, 'the subtitle counts real songs');
 });
+
+test('carousel card labels stack instead of running together', () => {
+  const css = fs.readFileSync('css/app.css', 'utf8');
+  const rule = name => {
+    const i = css.indexOf(name + ' {');
+    assert.ok(i > -1, 'missing ' + name);
+    return css.slice(i, css.indexOf('}', i));
+  };
+  const title = rule('.disc-card-title');
+  const sub = rule('.disc-card-sub');
+  /* Both live inside a <button> as <span>s, so inline layout would concatenate
+     them into one string ("Liked Songs0 lagu disukai"). They must be blocks. */
+  assert.match(title, /display: block/, 'the title takes its own line');
+  assert.match(sub, /display: block/, 'so does the subtitle');
+  const titleGap = Number((title.match(/margin:\s*(\d+)px/) || [])[1] || 0);
+  const subGap = Number((sub.match(/margin:\s*(\d+)px/) || [])[1] || 0);
+  assert.ok(titleGap >= 10, 'the title is not glued to the artwork');
+  assert.ok(subGap >= 4, 'the subtitle is not glued to the title');
+  assert.match(title, /line-height/, 'the title has breathing room');
+  assert.match(sub, /line-height/, 'so does the subtitle');
+});

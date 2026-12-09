@@ -667,13 +667,19 @@
     state.session = session || null;
     state.cfg = cfg || null;
     if (!state.cfg || !state.session) {
-      setGate('Sesi Admin Studio tidak ditemukan. Login lewat halaman Admin Studio, lalu kembali ke sini.');
+      /* Signed in, but this session has not proven 2FA yet: say that plainly
+         instead of claiming there is no session at all. */
+      var needs2fa = !!window.__chirootRequest2fa && !(window.__chirootAdminToken && window.__chirootAdminToken());
+      setGate(needs2fa
+        ? 'Sesi ini belum diverifikasi 2FA. Admin Studio butuh kode dari aplikasi authenticator kamu.'
+        : 'Sesi Admin Studio tidak ditemukan. Login lewat halaman Admin Studio, lalu kembali ke sini.',
+        { retry: needs2fa });
       return Promise.resolve(false);
     }
     return sessionIsAdmin().then(function (ok) {
       state.isAdmin = ok;
       if (!ok) {
-        setGate('Akun ini bukan admin terverifikasi (2FA). Login lewat Admin Studio dengan akun yang terdaftar di chiroot_admins.');
+        setGate('Akun ini bukan admin terverifikasi (2FA). Login lewat Admin Studio dengan akun yang terdaftar di chiroot_admins.', { retry: true });
         return false;
       }
       var gate = $('studio-gate');
@@ -685,15 +691,37 @@
     });
   }
 
-  function setGate(message) {
+  function setGate(message, options) {
+    var opts = options || {};
     var gate = $('studio-gate');
     var body = $('studio-body');
     if (body) body.hidden = true;
     if (!gate) return;
     gate.hidden = false;
+    /* A 2FA refusal is recoverable in place: offer the verification prompt
+       instead of sending the administrator off to sign in again. */
+    var action = opts.retry
+      ? '<button type="button" class="song-btn primary" data-studio-2fa>Verifikasi 2FA →</button>'
+      : '<a class="song-btn primary" href="panel-gramo-7xk4q.html">Buka Admin Studio →</a>';
     gate.innerHTML = '<div class="studio-gate-card"><div class="studio-gate-icon">🔒</div>' +
-      '<h2>Admin Studio diperlukan</h2><p>' + esc(message) + '</p>' +
-      '<a class="song-btn primary" href="panel-gramo-7xk4q.html">Buka Admin Studio →</a></div>';
+      '<h2>Admin Studio diperlukan</h2><p>' + esc(message) + '</p>' + action + '</div>';
+    var retry = gate.querySelector('[data-studio-2fa]');
+    if (retry) {
+      retry.addEventListener('click', function () {
+        if (typeof window.__chirootRequest2fa !== 'function') return;
+        retry.disabled = true;
+        retry.textContent = 'Memeriksa…';
+        window.__chirootRequest2fa().then(function (ok) {
+          retry.disabled = false;
+          retry.textContent = 'Verifikasi 2FA →';
+          if (!ok) return;
+          if (typeof window.__chirootReloadStudio === 'function') window.__chirootReloadStudio();
+        }).catch(function () {
+          retry.disabled = false;
+          retry.textContent = 'Verifikasi 2FA →';
+        });
+      });
+    }
   }
 
   function hide() {
@@ -702,6 +730,18 @@
   }
 
   bind();
+
+  /* Re-run the gate after a successful 2FA step-up, with the elevated token. */
+  window.__chirootReloadStudio = function () {
+    if (!state.cfg) return Promise.resolve(false);
+    /* Pick the elevated token up before re-checking the role, otherwise the
+       retry would present the same AAL1 token that was just refused. */
+    var session = state.session;
+    if (typeof window.__chirootAdminSession === 'function') {
+      try { session = window.__chirootAdminSession() || session; } catch (e) {}
+    }
+    return show(document.getElementById('view-studio'), session, state.cfg);
+  };
 
   window.ChirootStudio = {
     show: show,
