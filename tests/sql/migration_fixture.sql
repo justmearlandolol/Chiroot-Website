@@ -53,7 +53,11 @@ language sql stable security definer set search_path = public as $$
     where email = lower(coalesce(auth.jwt() ->> 'email', ''))
   ) and lower(coalesce(auth.jwt() ->> 'aal', '')) = 'aal2'
 $$;
-grant execute on function public.is_chiroot_admin() to authenticated;
+grant all privileges on table public.chiroot_admins to anon, authenticated, service_role;
+alter table public.chiroot_admins enable row level security;
+create policy chiroot_admin_self_read on public.chiroot_admins for select to authenticated
+  using (email = lower(coalesce(auth.jwt() ->> 'email', '')) or public.is_chiroot_admin());
+grant execute on function public.is_chiroot_admin() to anon, authenticated, service_role;
 create table public.profiles (
   id uuid primary key references auth.users(id),
   display_name text,
@@ -76,9 +80,30 @@ create table public.songs (
   visibility text not null check (visibility in ('public', 'private'))
 );
 alter table public.songs enable row level security;
-grant select on public.songs to authenticated, anon;
+grant all privileges on public.songs to anon, authenticated, service_role;
 create policy test_song_read on public.songs for select to authenticated, anon
   using (visibility = 'public' or owner_id = auth.uid());
+create policy test_song_insert_own on public.songs for insert
+  with check (owner_id = auth.uid());
+create policy test_song_update_own on public.songs for update
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+create policy test_song_delete_own_or_admin on public.songs for delete
+  using (owner_id = auth.uid() or public.is_chiroot_admin());
+
+-- user_settings is provisioned outside this repository's historical migration
+-- chain; model its live schema and broad API grants so the targeted ACL fix is
+-- exercised on both fresh-install and existing-schema CI fixtures.
+create table public.user_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  theme text not null default 'dark',
+  display_mode text not null default 'gramophone',
+  prefs jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.user_settings enable row level security;
+grant all privileges on table public.user_settings to anon, authenticated, service_role;
+create policy test_user_settings_all_own on public.user_settings for all
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
 insert into auth.users (id, email) values
   ('10000000-0000-0000-0000-000000000001', 'user1@chiroot.test'),
   ('10000000-0000-0000-0000-000000000002', 'user2@chiroot.test'),

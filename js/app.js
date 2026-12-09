@@ -1864,61 +1864,87 @@
     $('pl-cover-remove').style.display = detailPlaylist.cover_path ? '' : 'none';
     if (!coverDialog.open) coverDialog.showModal();
   }
+  function newPlaylistCoverRevision() {
+    var cryptoApi = window.crypto;
+    if (!cryptoApi || typeof cryptoApi.getRandomValues !== 'function') {
+      throw new Error('Browser tidak mendukung pembuatan cover yang aman.');
+    }
+    var bytes = new Uint8Array(16);
+    cryptoApi.getRandomValues(bytes);
+    var token = '';
+    for (var i = 0; i < bytes.length; i++) token += bytes[i].toString(16).padStart(2, '0');
+    return token;
+  }
+  function isPlaylistCoverPath(path, playlist) {
+    if (typeof path !== 'string' || path.length > 256 || !playlist || !playlist.owner_id || !playlist.id) return false;
+    var prefix = String(playlist.owner_id) + '/playlist-cover/' + String(playlist.id);
+    if (path.slice(0, prefix.length) !== prefix) return false;
+    return /^(_[a-z0-9]+)?\.(jpg|png)$/.test(path.slice(prefix.length));
+  }
   function handleCoverFile(file) {
-    if (!file || !detailPlaylist) return;
+    if (!file || !detailPlaylist || !detailPlaylist.id || !detailPlaylist.owner_id) return;
     var okType = /^image\/(jpe?g|png)$/i.test(file.type);
     if (!okType) { $('pl-cover-error').textContent = 'Format harus JPG, JPEG, atau PNG.'; return; }
     if (file.size > 20 * 1024 * 1024) { $('pl-cover-error').textContent = 'Ukuran maksimal 20 MB.'; return; }
-    /* Cover disimpan di folder owner di bucket chiroot-crate (bucket hanya
-       mengizinkan pengguna menulis ke foldernya sendiri), lalu path-nya
-       direkam di playlist melalui RPC owner-only.
-       Path memakai token revisi unik (sama seperti edit lagu di Main.html)
-       supaya mengganti cover tidak menimpa objek lama di path yang sama:
-       penggantian menulis objek baru, baru kemudian objek lama dihapus.
-       Urutannya selalu DB dulu, storage belakangan — baris database yang
-       menunjuk objek terhapus (cover rusak permanen) jauh lebih buruk
-       daripada satu objek yatim yang masih bisa dibersihkan. */
+    /* Cover disimpan ke key owner/playlist yang tervalidasi di server.
+       UUID acak 128-bit + upsert=false mencegah upload menimpa objek lama.
+       Setelah disimpan, hanya RPC ok:true dengan cover_path persis yang
+       dianggap commit. Bila hasil RPC gagal/ambigu, jangan hapus objek apa pun:
+       server mungkin sudah commit sebelum respons jaringan hilang. */
     var ext = /png/i.test(file.type) ? 'png' : 'jpg';
-    var rev = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var rev;
+    try { rev = newPlaylistCoverRevision(); }
+    catch (err) { $('pl-cover-error').textContent = err.message || 'Cover tidak dapat dibuat.'; return; }
     var path = detailPlaylist.owner_id + '/playlist-cover/' + detailPlaylist.id + '_' + rev + '.' + ext;
     var previousPath = detailPlaylist.cover_path || '';
-    var dbUpdated = false;
+    var uploadedByThisAttempt = false;
     $('pl-cover-error').textContent = 'Menyimpan cover…';
-    caStorageUpload(path, file, file.type, true).then(function () {
+    caStorageUpload(path, file, file.type, false, true).then(function () {
+      uploadedByThisAttempt = true;
       return caApiCall('/rest/v1/rpc/playlist_set_cover', 'POST', { p_playlist_id: detailPlaylist.id, p_cover_path: path });
-    }).then(function () {
-      dbUpdated = true;
+    }).then(function (result) {
+      // This RPC explicitly returns ok:false before updating the row. Only in
+      // that confirmed case is it safe to clean up an upload this attempt
+      // completed. A transport error or malformed response may follow a commit.
+      if (result && result.ok === false) {
+        if (uploadedByThisAttempt) caStorageDelete(path).catch(function () { });
+        throw new Error(result.error || 'cover_update_rejected');
+      }
+      // A mismatched/missing returned key is not a safe commit confirmation.
+      if (!result || result.ok !== true) throw new Error('cover_update_result_ambiguous');
+      if (result.cover_path !== path) throw new Error('cover_update_result_mismatch');
       detailPlaylist.cover_path = path;
       showToast('Cover playlist diperbarui ✓');
       coverDialog.close();
       refreshPlaylistDetail();
-      /* Database sudah menunjuk objek baru; objek lama aman dihapus.
-         Gagal hapus hanya menyisakan objek yatim, bukan cover rusak. */
-      if (previousPath && previousPath !== path) {
+      /* Only remove a previous key that is exactly scoped to this playlist.
+         An older malformed/cross-playlist value may still be referenced elsewhere. */
+      if (previousPath && previousPath !== path && isPlaylistCoverPath(previousPath, detailPlaylist)) {
         caStorageDelete(previousPath).catch(function () { });
       }
     }).catch(function (err) {
-      /* Hanya hapus objek yang baru saja kita unggah, dan hanya bila
-         database BELUM menunjuknya. Kalau RPC sudah sukses lalu render
-         gagal, objek ini adalah cover aktif — menghapusnya akan membuat
-         cover rusak permanen, persis bug yang ingin dicegah di sini.
-         previousPath tidak pernah disentuh: bila RPC gagal, baris
-         database masih menunjuk ke sana. */
-      if (!dbUpdated) { caStorageDelete(path).catch(function () { }); }
+      /* Never delete on an unconfirmed RPC outcome. A timeout can occur after
+         the DB commit; leaving an orphan is safer than breaking a referenced cover. */
       $('pl-cover-error').textContent = 'Gagal menyimpan cover: ' + (err.message || err);
     });
   }
   function removePlaylistCover() {
     if (!detailPlaylist) return;
     var path = detailPlaylist.cover_path;
-    caApiCall('/rest/v1/rpc/playlist_set_cover', 'POST', { p_playlist_id: detailPlaylist.id, p_cover_path: '' }).then(function () {
+    caApiCall('/rest/v1/rpc/playlist_set_cover', 'POST', { p_playlist_id: detailPlaylist.id, p_cover_path: '' }).then(function (result) {
+      if (!result || result.ok !== true) {
+        throw new Error((result && result.error) || 'cover_remove_rejected');
+      }
+      if (!Object.prototype.hasOwnProperty.call(result, 'cover_path') || result.cover_path !== null) {
+        throw new Error('cover_remove_result_mismatch');
+      }
       detailPlaylist.cover_path = null;
       showToast('Cover dihapus');
       coverDialog.close();
       refreshPlaylistDetail();
-      /* Baris database sudah tidak menunjuk objek ini, jadi aman dihapus.
-         Bila RPC gagal, objek tetap ada dan cover tetap tampil. */
-      if (path) { caStorageDelete(path).catch(function () { }); }
+      /* DB confirmed that it no longer points to this key. Preserve malformed or
+         cross-playlist paths because they may still be referenced elsewhere. */
+      if (path && isPlaylistCoverPath(path, detailPlaylist)) { caStorageDelete(path).catch(function () { }); }
     }).catch(function (err) { $('pl-cover-error').textContent = 'Gagal menghapus cover: ' + (err.message || err); });
   }
 

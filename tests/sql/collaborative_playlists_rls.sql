@@ -74,8 +74,9 @@ begin
     raise exception 'token is not cryptographically long';
   end if;
 
-  -- Owner can set a cover (valid storage path).
-  v_res := public.playlist_set_cover(v_play, auth.uid() || '/playlist-cover/' || v_play || '.png');
+  -- Owner can set a cover only to a generated object key scoped to their
+  -- playlist. Traversal, another user's path, and arbitrary URLs are rejected.
+  v_res := public.playlist_set_cover(v_play, auth.uid() || '/playlist-cover/' || v_play || '_test1.png');
   if not coalesce((v_res->'ok')::text, 'false') = 'true' then
     raise exception 'owner cover upload failed: %', coalesce(v_res->>'error', '?');
   end if;
@@ -83,6 +84,39 @@ begin
   if v_cover_path is null then
     raise exception 'cover_path not stored';
   end if;
+  v_res := public.playlist_set_cover(v_play, auth.uid() || '/playlist-cover/' || v_play || '.png');
+  if not coalesce((v_res->'ok')::text, 'false') = 'true' then
+    raise exception 'owner cannot retain a legacy plain-UUID cover key: %', v_res;
+  end if;
+  v_res := public.playlist_set_cover(v_play, '../../other-user/private.png');
+  if v_res->>'error' <> 'invalid_path' then
+    raise exception 'cover RPC accepted a traversal path: %', v_res;
+  end if;
+  v_res := public.playlist_set_cover(v_play,
+    auth.uid() || '/playlist-cover/' || v_play || '_../secret.png');
+  if v_res->>'error' <> 'invalid_path' then
+    raise exception 'cover RPC accepted traversal after a valid owner/playlist prefix: %', v_res;
+  end if;
+  v_res := public.playlist_set_cover(v_play,
+    '10000000-0000-0000-0000-000000000002/playlist-cover/' || v_play || '_other.png');
+  if v_res->>'error' <> 'invalid_path' then
+    raise exception 'cover RPC accepted an object path owned by another user: %', v_res;
+  end if;
+  v_res := public.playlist_set_cover(v_play,
+    auth.uid() || '/playlist-cover/10000000-0000-0000-0000-000000000099_other.png');
+  if v_res->>'error' <> 'invalid_path' then
+    raise exception 'cover RPC accepted a path scoped to another playlist: %', v_res;
+  end if;
+  v_res := public.playlist_set_cover(v_play, 'https://tracker.example/pixel.png');
+  if v_res->>'error' <> 'invalid_path' then
+    raise exception 'cover RPC accepted an external URL: %', v_res;
+  end if;
+  begin
+    update public.playlists set cover_path = 'https://tracker.example/pixel.png' where id = v_play;
+    raise exception 'authenticated owner bypassed cover path validation with a direct table update';
+  exception when insufficient_privilege then
+    null;
+  end;
 
   raise notice 'owner setup ok';
 end $$;
@@ -103,6 +137,12 @@ declare
 begin
   select play, tok into v_play, v_tok from e2e_collab;
 
+  -- The invoker-security role helper may accept an arbitrary ID, but table RLS
+  -- must hide roles for members of this private playlist from non-members.
+  if public.playlist_member_role(v_play, '10000000-0000-0000-0000-000000000001') is not null then
+    raise exception 'non-member probed an owner role through the RLS-protected helper';
+  end if;
+
   v_detail := public.playlist_detail_info(v_play);
   if coalesce((v_detail->'ok')::text, 'false') = 'true' or v_detail->>'error' <> 'forbidden' then
     raise exception 'private playlist detail leaked to a non-member';
@@ -116,6 +156,16 @@ begin
   v_info := public.playlist_invitation_info(v_tok);
   if not coalesce((v_info->'ok')::text, 'false') = 'true' or v_info->>'status' <> 'active' then
     raise exception 'invitation_info not active for valid token';
+  end if;
+  if coalesce((v_info->>'member_count')::int, -1) <> 0
+     or jsonb_array_length(v_info->'members') <> 1 then
+    raise exception 'member_count must exclude the sole owner while members includes them: %', v_info;
+  end if;
+  if not exists (
+    select 1 from jsonb_array_elements(v_info->'members') as item(value)
+     where value->>'role' = 'owner'
+  ) then
+    raise exception 'owner-only invitation preview omitted the owner from members: %', v_info;
   end if;
   if v_info::text ilike '%"email"%' then raise exception 'invitation RPC exposed profile email'; end if;
   if not (v_info ? 'members') or not (v_info ? 'owner_name') then
@@ -170,7 +220,7 @@ begin
   end if;
 
   -- Non-member cannot set the cover (RPC rejects with not_owner).
-  v_res := public.playlist_set_cover(v_play, auth.uid() || '/playlist-cover/' || v_play || '.png');
+  v_res := public.playlist_set_cover(v_play, auth.uid() || '/playlist-cover/' || v_play || '_test1.png');
   if coalesce((v_res->'ok')::text, 'false') = 'true' then
     raise exception 'non-member set the cover';
   end if;
@@ -261,7 +311,7 @@ begin
     raise exception 'member could not remove a collaborative playlist item';
   end if;
 
-  v_res := public.playlist_set_cover(v_play, auth.uid() || '/playlist-cover/' || v_play || '.png');
+  v_res := public.playlist_set_cover(v_play, auth.uid() || '/playlist-cover/' || v_play || '_test1.png');
   if coalesce((v_res->'ok')::text, 'false') = 'true' then
     raise exception 'member set the cover (owner-only)';
   end if;
@@ -287,6 +337,21 @@ begin
     raise exception 'could not create invitation for revoke test';
   end if;
   v_tok := v_res->>'token';
+  v_info := public.playlist_invitation_info(v_tok);
+  if not coalesce((v_info->'ok')::text, 'false') = 'true'
+     or coalesce((v_info->>'member_count')::int, -1) <> 1
+     or jsonb_array_length(v_info->'members') <> 2 then
+    raise exception 'member_count must count the joined member but exclude the owner: %', v_info;
+  end if;
+  if not exists (
+    select 1 from jsonb_array_elements(v_info->'members') as item(value)
+     where value->>'role' = 'owner'
+  ) or not exists (
+    select 1 from jsonb_array_elements(v_info->'members') as item(value)
+     where value->>'role' = 'member'
+  ) then
+    raise exception 'owner-plus-member invitation preview must include both roles: %', v_info;
+  end if;
   v_res := public.playlist_revoke_invitation(v_play);
   if not coalesce((v_res->'ok')::text, 'false') = 'true' then
     raise exception 'revoke failed';

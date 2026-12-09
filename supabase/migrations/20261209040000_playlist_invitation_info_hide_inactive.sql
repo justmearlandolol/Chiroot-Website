@@ -57,8 +57,11 @@ begin
   select coalesce(nullif(btrim(pr.display_name), ''), 'Pengguna Chiroot'), nullif(pr.pfp, '')
     into v_owner_name, v_owner_image
     from public.profiles pr where pr.id = (select owner_id from public.playlists where id = v_row.playlist_id);
+  -- The join page adds the owner separately, so this count is members only.
   select count(*) into v_count
-    from public.playlist_members m where m.playlist_id = v_row.playlist_id;
+    from public.playlist_members m
+   where m.playlist_id = v_row.playlist_id
+     and m.role <> 'owner';
   select public.playlist_member_role(v_row.playlist_id, v_uid) into v_role;
   select coalesce(jsonb_agg(jsonb_build_object(
       'display_name', coalesce(nullif(btrim(pr.display_name), ''), 'Pengguna Chiroot'),

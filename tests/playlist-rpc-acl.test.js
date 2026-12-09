@@ -53,3 +53,17 @@ test('playlist RPC ACL migration removes Supabase default grants and restores le
   assert.match(grantsTest, /aclexplode/i);
   assert.match(workflow, /tests\/sql\/playlist_rpc_grants\.sql/);
 });
+
+test('playlist cover validation cannot be bypassed with direct writes or path traversal', () => {
+  const migration = read('supabase/migrations/20261209060000_playlist_cover_path_safety.sql');
+  const grants = read('tests/sql/playlist_rpc_grants.sql');
+  const rls = read('tests/sql/collaborative_playlists_rls.sql');
+  assert.match(migration, /revoke update\s*\(cover_path\)[\s\S]*?from public, anon, authenticated/i);
+  assert.match(migration, /v_uid::text\s*\|\|\s*'\/playlist-cover\/'\s*\|\|\s*p_playlist_id::text/i);
+  assert.match(migration, /substring\(p_cover_path from char_length\(v_prefix\) \+ 1\)\s*!~\s*'\^\(_\[a-z0-9\]\+\)\?\[\.\]\(jpg\|png\)\$'/i);
+  assert.match(grants, /has_column_privilege\('authenticated', 'public\.playlists', 'cover_path', 'UPDATE'\)/i);
+  assert.match(rls, /playlist_set_cover\(v_play, '\.\.\/\.\.\/other-user\/private\.png'\)/i);
+  assert.match(rls, /traversal after a valid owner\/playlist prefix/i);
+  assert.match(rls, /object path owned by another user/i);
+  assert.match(rls, /authenticated owner bypassed cover path validation/i);
+});

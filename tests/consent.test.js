@@ -81,7 +81,8 @@ const optionalData = {
   'chiroot_played_tracks_v1:user-a': '[{"title":"Private listening history"}]',
   chiroot_pn_seen_v1: '{"note-1":true}',
   chiroot_audio_output_v1: '{"deviceId":"device-secret","label":"Headset"}',
-  chiroot_after_dark_v1_dismissed: 'true'
+  chiroot_after_dark_v1_dismissed: 'true',
+  chiroot_after_dark_v1_reduced_motion: 'true'
 };
 
 test('a missing or rejected preference choice removes optional device data but preserves essential account state', () => {

@@ -289,6 +289,38 @@ test('Main.html boot: no session or failed login redirects to the login page, po
   assert.equal(replaced.length, 0, 'no redirect for the popup flow');
 });
 
+test('Main OAuth callback rejects a missing transaction even if an orphaned verifier remains', async () => {
+  const source = fs.readFileSync('Main.html', 'utf8');
+  const code = cut(source, 'async function caHandleAuthCallback() {', 'async function caSignOutSession(session) {');
+  const cleared = [];
+  const historyCalls = [];
+  const sessionReads = [];
+  let fetchCalls = 0;
+  const ctx = {
+    window: { location: { search: '?code=oauth-code&chiroot_oauth_tx=orphaned-tx', pathname: '/Main.html', hash: '' } },
+    URLSearchParams,
+    history: { replaceState: (_state, _title, url) => historyCalls.push(url) },
+    sessionStorage: { getItem: key => { sessionReads.push(key); return 'orphaned-verifier'; }, removeItem() {} },
+    ChirootAuthStorage: {
+      OAUTH_TRANSACTION_QUERY: 'chiroot_oauth_tx',
+      readOAuthTransaction: () => null,
+      readOAuthVerifier: () => 'orphaned-verifier',
+      clearOAuthTransaction: id => cleared.push(id)
+    },
+    caFetchWithTimeout: async () => { fetchCalls++; return { ok: true, json: async () => ({}) }; },
+    caBase: () => 'https://supabase.test',
+    caApiKey: () => 'public-key',
+    caErrorFrom: (_data, fallback) => fallback
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  await assert.rejects(ctx.caHandleAuthCallback(), /Sesi login tidak ditemukan/);
+  assert.equal(fetchCalls, 0, 'callback is rejected before any code exchange');
+  assert.deepEqual(sessionReads, [], 'a transaction-bound callback cannot borrow the legacy tab verifier');
+  assert.deepEqual(cleared, ['orphaned-tx']);
+  assert.deepEqual(historyCalls, ['/Main.html']);
+});
+
 test('remember-choice opt-out still lets an explicitly selected account continue this session', async () => {
   const source = fs.readFileSync('Main.html', 'utf8');
   const code = cut(source, 'async function caBoot() {', "document.addEventListener('DOMContentLoaded', function () {\n  const obInput");

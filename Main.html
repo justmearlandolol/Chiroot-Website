@@ -1630,7 +1630,7 @@ function caSafePathToken(val) {
   return String(val || 't').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 't';
 }
 
-async function caStorageUpload(path, blob, contentType, upsert) {
+async function caStorageUpload(path, blob, contentType, upsert, strictNoOverwrite) {
   const url = caBase() + '/storage/v1/object/' + CHIROOT_CRATE_BUCKET + '/' + path;
   const wantUpsert = upsert === true;
   let res = await caFetch(url, {
@@ -1638,6 +1638,13 @@ async function caStorageUpload(path, blob, contentType, upsert) {
     headers: { 'Content-Type': contentType, 'x-upsert': wantUpsert ? 'true' : 'false' },
     body: blob
   });
+  if (!res.ok && strictNoOverwrite && !wantUpsert) {
+    // A conflict means this supposedly fresh path already exists. Do not retry
+    // with PUT/upsert and do not delete it: the object may still be referenced
+    // by a playlist row. Strict callers can safely retry with a fresh key.
+    const conflict = await res.clone().json().catch(() => ({}));
+    throw new Error(caErrorFrom(conflict, 'Storage object already exists or cannot be written (HTTP ' + res.status + ').'));
+  }
   if (!res.ok) {
     const firstErr = await res.clone().json().catch(() => ({}));
     const errMsg = caErrorFrom(firstErr, '');
@@ -2408,10 +2415,15 @@ async function caHandleAuthCallback() {
     if (transactionId) ChirootAuthStorage.clearOAuthTransaction(transactionId);
     throw new Error(caErrorFrom({ error: err, error_description: params.get('error_description') }, 'Login dibatalkan atau gagal.'));
   }
+  if (transactionId && !transaction) {
+    cleanUrl();
+    ChirootAuthStorage.clearOAuthTransaction(transactionId);
+    throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
+  }
   let verifier = transactionId ? ChirootAuthStorage.readOAuthVerifier(transactionId) : '';
   // Finish an OAuth flow opened before the per-transaction PKCE upgrade when
   // it still exists in this tab. Never fall back to a shared localStorage key.
-  if (!verifier) {
+  if (!transactionId && !verifier) {
     try { verifier = sessionStorage.getItem(CHIROOT_PKCE_KEY) || ''; } catch (e) {}
   }
   cleanUrl();

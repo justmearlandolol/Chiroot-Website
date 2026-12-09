@@ -25,6 +25,22 @@ test('profile migration removes the authenticated-wide read path and least-privi
   assert.match(workflow, /tests\/sql\/collaborative_playlists_rls\.sql/);
 });
 
+test('admin allow-list hides anonymous rows and removes direct write and unnecessary grants', () => {
+  const migration = read('supabase/migrations/20261209061000_chiroot_admins_client_acl.sql');
+  const fixture = read('tests/sql/migration_fixture.sql');
+  const rlsTest = read('tests/sql/profiles_rls.sql');
+  assert.match(migration, /revoke all on table public\.chiroot_admins\s+from public, anon, authenticated, service_role/i);
+  assert.match(migration, /grant select on table public\.chiroot_admins\s+to authenticated/i);
+  assert.match(migration, /alter function public\.is_chiroot_admin\(\)\s+set search_path = pg_catalog, public, auth/i);
+  assert.match(migration, /revoke all on function public\.is_chiroot_admin\(\)\s+from public, anon, authenticated, service_role/i);
+  assert.match(migration, /grant execute on function public\.is_chiroot_admin\(\)\s+to anon, authenticated/i);
+  assert.match(fixture, /grant all privileges on table public\.chiroot_admins to anon, authenticated, service_role/i);
+  assert.match(fixture, /grant execute on function public\.is_chiroot_admin\(\) to anon, authenticated, service_role/i);
+  assert.match(rlsTest, /anon retains direct chiroot_admins SELECT privilege/i);
+  assert.match(rlsTest, /service_role retains unnecessary direct allow-list access/i);
+  assert.match(rlsTest, /PUBLIC retains EXECUTE on is_chiroot_admin\(\)/i);
+});
+
 test('inactive invitation tokens reveal status without playlist or profile labels', () => {
   const migration = read('supabase/migrations/20261209040000_playlist_invitation_info_hide_inactive.sql');
   const guard = migration.indexOf("if v_status <> 'active' then");

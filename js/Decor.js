@@ -153,23 +153,48 @@
 
     var closedKey = CONFIG.storagePrefix + "_dismissed";
     var motionKey = CONFIG.storagePrefix + "_reduced_motion";
-    var reducedMotion = false;
-    try {
-      reducedMotion = localStorage.getItem(motionKey) === "true";
-      if (localStorage.getItem(closedKey) === "true") {
-        card.hidden = true;
-        badge.setAttribute("aria-expanded", "false");
+    var motionButton = card.querySelector(".chiroot-haunt-motion");
+    function allowsPreferenceStorage() {
+      try {
+        return !!(window.ChirootConsent &&
+          typeof window.ChirootConsent.allows === "function" &&
+          window.ChirootConsent.allows("preferences") === true);
+      } catch (error) {
+        return false;
       }
-    } catch (error) {
-      reducedMotion = false;
     }
-    if (reducedMotion) document.documentElement.classList.add("chiroot-haunt-reduced-motion");
+    function updateMotionButton() {
+      var enabled = document.documentElement.classList.contains("chiroot-haunt-reduced-motion");
+      motionButton.setAttribute("aria-checked", String(enabled));
+      motionButton.textContent = "Reduced motion: " + (enabled ? "on" : "off");
+    }
+    function applyPreferenceState() {
+      var dismissed = false;
+      var reducedMotion = false;
+      if (allowsPreferenceStorage()) {
+        try {
+          dismissed = localStorage.getItem(closedKey) === "true";
+          reducedMotion = localStorage.getItem(motionKey) === "true";
+        } catch (error) {
+          dismissed = false;
+          reducedMotion = false;
+        }
+      }
+      card.hidden = dismissed;
+      badge.setAttribute("aria-expanded", String(!dismissed));
+      document.documentElement.classList.toggle("chiroot-haunt-reduced-motion", reducedMotion);
+      updateMotionButton();
+    }
+    document.addEventListener("chiroot:consent-updated", applyPreferenceState);
+    applyPreferenceState();
 
     badge.addEventListener("click", function () {
       card.hidden = !card.hidden;
       badge.setAttribute("aria-expanded", String(!card.hidden));
       if (!card.hidden) {
-        try { localStorage.removeItem(closedKey); } catch (error) {}
+        if (allowsPreferenceStorage()) {
+          try { localStorage.removeItem(closedKey); } catch (error) {}
+        }
         card.querySelector(".chiroot-haunt-close").focus();
       }
     });
@@ -177,7 +202,9 @@
     card.querySelector(".chiroot-haunt-close").addEventListener("click", function () {
       card.hidden = true;
       badge.setAttribute("aria-expanded", "false");
-      try { localStorage.setItem(closedKey, "true"); } catch (error) {}
+      if (allowsPreferenceStorage()) {
+        try { localStorage.setItem(closedKey, "true"); } catch (error) {}
+      }
       badge.focus();
     });
 
@@ -187,17 +214,12 @@
       feedback.textContent = message;
     });
 
-    var motionButton = card.querySelector(".chiroot-haunt-motion");
-    function updateMotionButton() {
-      var enabled = document.documentElement.classList.contains("chiroot-haunt-reduced-motion");
-      motionButton.setAttribute("aria-checked", String(enabled));
-      motionButton.textContent = "Reduced motion: " + (enabled ? "on" : "off");
-    }
-    updateMotionButton();
     motionButton.addEventListener("click", function () {
       var enabled = !document.documentElement.classList.contains("chiroot-haunt-reduced-motion");
       document.documentElement.classList.toggle("chiroot-haunt-reduced-motion", enabled);
-      try { localStorage.setItem(motionKey, String(enabled)); } catch (error) {}
+      if (allowsPreferenceStorage()) {
+        try { localStorage.setItem(motionKey, String(enabled)); } catch (error) {}
+      }
       updateMotionButton();
     });
 

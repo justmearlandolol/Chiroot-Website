@@ -69,5 +69,12 @@ begin
   ) then
     raise exception 'PUBLIC has EXECUTE on a playlist routine';
   end if;
+
+  -- The cover RPC validates and writes this field as its SECURITY DEFINER
+  -- owner. A direct column grant would let clients bypass that validation.
+  if has_column_privilege('anon', 'public.playlists', 'cover_path', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.playlists', 'cover_path', 'UPDATE') then
+    raise exception 'A client role can bypass playlist_set_cover via direct cover_path UPDATE';
+  end if;
 end
 $$;
