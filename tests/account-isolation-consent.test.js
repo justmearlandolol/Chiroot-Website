@@ -108,7 +108,8 @@ test('draft legal pages remain explicitly non-indexed until owner/legal review i
   for (const page of ['privacy-policy.html', 'terms-of-service.html']) {
     const html = read(page);
     assert.match(html, /name="robots" content="noindex,follow"/);
-    assert.match(html, /Perlu (?:dilengkapi|ditinjau) sebelum publikasi/);
+    assert.doesNotMatch(html, /class=["'][^"']*\blegal-draft\b/, page + ' does not show the removed draft notice');
+    assert.doesNotMatch(html, /Perlu (?:dilengkapi|ditinjau) sebelum publikasi/, page + ' does not show the removed notice text');
     assert.match(html, /ChirootDevTeam/, page + ' shows the verified manager name');
     assert.match(html, /mailto:arlandozigzag@gmail\.com/, page + ' shows the official contact email');
     assert.doesNotMatch(html, /\[Nama pihak pengelola yang terverifikasi\]/, page + ' manager placeholder is filled');

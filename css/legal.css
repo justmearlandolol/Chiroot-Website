@@ -20,8 +20,6 @@ body.legal-page { margin: 0; min-height: 100vh; background: #000000; color: #fff
 .legal-kicker { margin: 0 0 8px; color: #4ade80; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
 .legal-content h1 { margin: 0; color: #ffffff; font-size: clamp(34px, 5vw, 51px); letter-spacing: -.05em; line-height: 1.07; }
 .legal-updated { margin: 13px 0 0; color: #a3a3a3; font-size: 13px; }
-.legal-draft { margin: 24px 0 28px; padding: 16px 17px; border: 1px solid #713f12; border-left: 4px solid #facc15; border-radius: 9px; background: #1c1917; color: #fef3c7; font-size: 13px; line-height: 1.6; }
-.legal-draft strong { display: block; margin-bottom: 4px; color: #fde68a; }
 .legal-intro { margin: 25px 0 31px; color: #e5e5e5; font-size: 16px; line-height: 1.72; }
 .legal-section { scroll-margin-top: 24px; padding: 24px 0; border-top: 1px solid #262626; }
 .legal-section h2 { margin: 0 0 12px; color: #ffffff; font-size: clamp(20px, 2.5vw, 25px); letter-spacing: -.025em; line-height: 1.25; }
