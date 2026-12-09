@@ -119,11 +119,12 @@ Tes lokal yang baru dijalankan: Node **185/185**, static checker **OK**
 `npm ci`, build, serta test lulus **36/36** (audit npm: **0 vulnerabilities**).
 Tes SQL `collaborative_playlists_rls.sql` memeriksa hitungan owner/member dan
 role di array `members`, tetapi belum dieksekusi di PostgreSQL: sandbox ini
-tidak menyediakan Docker/`psql`. Workflow PostgreSQL 17 terakhir yang diketahui
-lulus hanya untuk commit `fd2d7b0`, bukan kandidat kerja saat ini; CI harus
-berjalan pada SHA final. Secret OAuth Google belum dirotasi, ACL/default ACL
-dan caller eksternal masih perlu ditinjau. Inventaris storage/consent kini ada
-di `docs/ACCOUNT_STORAGE_CONSENT_AUDIT.md`; keputusan pemilik tentang Recap,
+tidak menyediakan Docker/`psql`. GitHub Actions run `48290900861` lulus pada SHA
+`1bf3dd04476cccd9ae1f07ca71bcbf2ec8d997af`, termasuk PostgreSQL 17 fresh-install
+dan existing-schema upgrade. Setiap SHA yang lebih baru tetap harus memiliki
+run sukses tersendiri. Secret OAuth Google belum dirotasi, ACL/default ACL dan
+caller eksternal masih perlu ditinjau. Inventaris storage/consent kini ada di
+`docs/ACCOUNT_STORAGE_CONSENT_AUDIT.md`; keputusan pemilik tentang Recap,
 retensi Guest/Admin Studio, dan legal pages masih belum ada. Halaman legal tetap
 placeholder dan `noindex`/draft. Merge gate tetap **BLOCKED**.
 
