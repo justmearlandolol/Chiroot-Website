@@ -109,6 +109,13 @@ test('draft legal pages remain explicitly non-indexed until owner/legal review i
     const html = read(page);
     assert.match(html, /name="robots" content="noindex,follow"/);
     assert.match(html, /Perlu (?:dilengkapi|ditinjau) sebelum publikasi/);
-    assert.match(html, /\[Nama pihak pengelola yang terverifikasi\]/);
+    assert.match(html, /ChirootDevTeam/, page + ' shows the verified manager name');
+    assert.match(html, /mailto:arlandozigzag@gmail\.com/, page + ' shows the official contact email');
+    assert.doesNotMatch(html, /\[Nama pihak pengelola yang terverifikasi\]/, page + ' manager placeholder is filled');
+    assert.doesNotMatch(html, /\[alamat email atau kanal dukungan resmi\]/, page + ' contact placeholder is filled');
   }
+  const terms = read('terms-of-service.html');
+  assert.match(terms, /Seluruh konten dan layanan di platform ini dikelola oleh/);
+  assert.match(terms, /dilindungi oleh undang-undang hak cipta yang berlaku/);
+  assert.doesNotMatch(terms, /\[isi setelah dikonfirmasi pengelola dan ditinjau secara hukum\]/, 'legal terms placeholder is filled');
 });
