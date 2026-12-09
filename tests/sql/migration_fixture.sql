@@ -4,6 +4,10 @@ create role authenticated nologin;
 create role anon nologin;
 create role service_role nologin;
 create schema auth;
+-- Supabase installs pgcrypto into the `extensions` schema; model that so the
+-- collaborative-invitation RPC is exercised at runtime in the disposable CI DB.
+create schema extensions;
+create extension if not exists pgcrypto with schema extensions;
 create type auth.one_time_token_type as enum (
   'confirmation_token',
   'reauthentication_token',
@@ -35,9 +39,37 @@ create table auth.one_time_tokens (
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
+create function auth.jwt() returns jsonb language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
+$$;
 grant usage on schema auth, public to authenticated, anon;
-grant execute on function auth.uid() to authenticated, anon;
-create table public.profiles (id uuid primary key references auth.users(id), display_name text, pfp text);
+grant execute on function auth.uid(), auth.jwt() to authenticated, anon;
+create table public.chiroot_admins (email text primary key, role text not null default 'Developer');
+insert into public.chiroot_admins (email, role) values ('admin@chiroot.test', 'Developer');
+create function public.is_chiroot_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.chiroot_admins
+    where email = lower(coalesce(auth.jwt() ->> 'email', ''))
+  ) and lower(coalesce(auth.jwt() ->> 'aal', '')) = 'aal2'
+$$;
+grant execute on function public.is_chiroot_admin() to authenticated;
+create table public.profiles (
+  id uuid primary key references auth.users(id),
+  display_name text,
+  email text,
+  pfp text,
+  created_at timestamptz not null default now()
+);
+-- Reproduce the pre-existing broad profile grants and policies that the
+-- profiles_select_own_only migration is intended to remove or narrow.
+grant all privileges on table public.profiles to anon, authenticated;
+alter table public.profiles enable row level security;
+create policy profiles_select_authenticated on public.profiles for select to authenticated using (true);
+create policy "profiles select own" on public.profiles for select to authenticated using (id = auth.uid());
+create policy "profiles insert own" on public.profiles for insert to authenticated with check (id = auth.uid());
+create policy "profiles update own" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+create policy chiroot_admin_read_profiles on public.profiles for select to authenticated using (public.is_chiroot_admin());
 create table public.songs (
   id uuid primary key,
   owner_id uuid not null references auth.users(id),
@@ -49,11 +81,18 @@ create policy test_song_read on public.songs for select to authenticated, anon
   using (visibility = 'public' or owner_id = auth.uid());
 insert into auth.users (id, email) values
   ('10000000-0000-0000-0000-000000000001', 'user1@chiroot.test'),
-  ('10000000-0000-0000-0000-000000000002', 'user2@chiroot.test');
-insert into public.profiles values ('10000000-0000-0000-0000-000000000001', 'User One', null), ('10000000-0000-0000-0000-000000000002', 'User Two', null);
+  ('10000000-0000-0000-0000-000000000002', 'user2@chiroot.test'),
+  ('10000000-0000-0000-0000-000000000003', 'user3@chiroot.test'),
+  ('10000000-0000-0000-0000-000000000004', 'user4@chiroot.test'),
+  ('10000000-0000-0000-0000-000000000005', 'admin@chiroot.test');
+insert into public.profiles (id, display_name, email, pfp) values
+  ('10000000-0000-0000-0000-000000000001', 'User One', 'user1@chiroot.test', null),
+  ('10000000-0000-0000-0000-000000000002', 'User Two', 'user2@chiroot.test', null),
+  ('10000000-0000-0000-0000-000000000005', 'Test Admin', 'admin@chiroot.test', null);
 insert into public.songs values
   ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'public'),
-  ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'private');
+  ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'private'),
+  ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', 'public');
 
 -- Pre-existing recap tables (created outside migrations in production).
 create table public.recap_usage_daily (
@@ -90,3 +129,9 @@ create policy recap_usage_daily_select on public.recap_usage_daily for select us
 create policy recap_track_stats_select on public.recap_track_stats for select using (auth.uid() = user_id);
 create policy recap_shown_select on public.recap_shown for select using (auth.uid() = user_id);
 create policy recap_shown_insert on public.recap_shown for insert with check (auth.uid() = user_id);
+
+-- Model the live Supabase public-schema defaults confirmed for functions
+-- created by this migration role: direct EXECUTE grants go to the API roles.
+-- The built-in PUBLIC default is left intact so migrations must revoke both
+-- kinds of access. Playlist ACL tests verify the direct grants are removed.
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;

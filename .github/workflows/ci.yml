@@ -85,6 +85,10 @@ jobs:
             echo "Checking $migration"
             docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < "$migration"
           done
+      - name: Test profiles RLS, admin AAL2 access and least-privilege grants
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/profiles_rls.sql
       - name: Test likes constraints and RLS
         env:
           CONTAINER_ID: ${{ job.services.postgres.id }}
@@ -93,6 +97,14 @@ jobs:
         env:
           CONTAINER_ID: ${{ job.services.postgres.id }}
         run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/playlists_rls.sql
+      - name: Test collaborative-playlist RPCs under restricted profile RLS
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/collaborative_playlists_rls.sql
+      - name: Test playlist RPC EXECUTE grants against Supabase defaults
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/playlist_rpc_grants.sql
       - name: Test recap marks ignore premature views
         env:
           CONTAINER_ID: ${{ job.services.postgres.id }}

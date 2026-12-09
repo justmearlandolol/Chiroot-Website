@@ -39,7 +39,7 @@ function makeEl(extra) {
 function loadCode() {
   const source = fs.readFileSync('Main.html', 'utf8');
   return [
-    cut(source, 'const CA_FETCH_TIMEOUT_MS = 15000;', 'let caRefreshPromise = null;'),
+    cut(source, 'const CA_FETCH_TIMEOUT_MS = 15000;', 'const caRefreshPromises = Object.create(null);'),
     cut(source, 'function caGateError(message) {', 'async function caBootProfileStep(fresh, runId) {'),
     cut(source, 'async function caBootProfileStep(fresh, runId) {', 'async function caBoot() {')
   ].join('\n');
@@ -104,7 +104,13 @@ function setup(opts) {
     fetch: opts.fetch,
     AbortController: opts.noAbortController ? undefined : globalThis.AbortController,
     Blob: globalThis.Blob,
-    ChirootAuth: { _settled: !!opts.settled, session: opts.session || null },
+    ChirootAuth: { _settled: !!opts.settled, session: opts.session || null, profile: null },
+    caAuthContextVersion: 0,
+    caActiveUserId: () => (opts.session && opts.session.user && opts.session.user.id) || 'user-1',
+    caAccountRows: () => [],
+    caIsInvalidSessionError: message => /invalid[_ -]?grant|token use in session invalid/i.test(String(message || '')),
+    caShowAccountPicker: () => { ctx.__picker = true; },
+    caShowLoginFallback: message => { replaceCalls.push(message ? 'welcome.html?error=login_gagal&error_description=' + encodeURIComponent(String(message).slice(0, 180)) : 'welcome.html'); },
     caEnterGuestMode: async (note) => { ctx.__guestNote = note; },
     caClearSession: () => { ctx.__cleared = true; },
     caGateShow: () => { ctx.__gateShown = true; },

@@ -17,6 +17,10 @@
   <link rel="stylesheet" href="css/theme.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/account-switcher.css">
+  <link rel="stylesheet" href="css/consent.css">
+  <script src="js/auth-storage.js"></script>
+  <script src="js/consent.js" defer></script>
 </head>
 <body>
 
@@ -929,19 +933,49 @@
     </div>
   </div>
 
-  <div class="modal-overlay" id="acct-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="acct-title">
-    <div class="modal-card acct-card sketch-border">
-      <button type="button" class="modal-close sketchy" id="acct-close" aria-label="Tutup">✕</button>
-      <h3 class="modal-title" id="acct-title">Ganti Akun</h3>
-      <p class="modal-sub"></p>
-      <div class="acct-list" id="acct-list"></div>
-      <p class="acct-hint" id="acct-hint" aria-live="polite"></p>
-      <div class="modal-actions">
-        <button type="button" class="btn-secondary sketch-border-soft" id="acct-add">＋ Login akun Google lain</button>
-      </div>
-      <p class="form-note">Akun lama tidak di-logout dari server, jadi bisa dipakai balik kapan pun. Tekan ✕ pada sebuah baris untuk melepasnya dari device ini.</p>
+  <section class="account-screen" id="acct-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="acct-title" aria-describedby="acct-subtitle">
+    <div class="account-screen-inner">
+      <header class="account-screen-header">
+        <a class="account-screen-brand" href="index.html" aria-label="Chiroot">
+          <img src="favicon.svg" alt="" width="34" height="34">
+          <span>Chiroot</span>
+        </a>
+        <div class="account-screen-header-actions">
+          <button type="button" class="account-help" id="acct-help" aria-label="Tentang akun tersimpan" title="Tentang akun tersimpan">?</button>
+          <button type="button" class="account-close" id="acct-close" aria-label="Tutup pemilih akun" hidden>×</button>
+        </div>
+      </header>
+      <main class="account-screen-main">
+        <p class="account-eyebrow">SWITCH ACCOUNT</p>
+        <h1 id="acct-title">Who’s listening?</h1>
+        <p class="account-subtitle" id="acct-subtitle">Choose an account to continue with Chiroot.</p>
+        <div class="account-grid" id="acct-list" role="group" aria-label="Remembered accounts"></div>
+        <p class="account-hint" id="acct-hint" aria-live="polite"></p>
+        <label class="account-remember" for="acct-remember-choice">
+          <input type="checkbox" id="acct-remember-choice" checked>
+          <span class="account-checkmark" aria-hidden="true">✓</span>
+          <span>Remember my choice on this device</span>
+          <span class="account-info" title="Matikan untuk menampilkan pemilih akun setiap kali Chiroot dibuka." aria-label="Jika dimatikan, pemilih akun akan ditampilkan pada kunjungan berikutnya.">i</span>
+        </label>
+        <button type="button" class="account-continue" id="acct-continue" disabled>
+          <span id="acct-continue-label">Continue</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="account-manage" id="acct-manage">Manage Accounts</button>
+        <div class="account-session-actions">
+          <button type="button" id="acct-current-out">Sign out of current account</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" id="acct-all-out">Sign out of all accounts</button>
+        </div>
+      </main>
+      <footer class="account-screen-footer" aria-label="Legal and privacy links">
+        <a href="privacy-policy.html">Privacy Policy</a>
+        <a href="terms-of-service.html">Terms of Service</a>
+        <button type="button" data-cookie-settings>Cookie Settings</button>
+        <span>© 2026 Chiroot</span>
+      </footer>
     </div>
-  </div>
+  </section>
 
   <audio id="audio" preload="metadata"></audio>
 
@@ -1002,6 +1036,7 @@
   var PN_TABLE = 'chiroot_patch_notes';
   var modal = document.getElementById('patchnotes-modal');
   var allPatches = [];
+  var pnSeenMemory = {};
   var currentIdx = 0;
   var showingHistory = false;
 
@@ -1191,21 +1226,32 @@
     modal.setAttribute('aria-hidden','true');
   }
 
+  function pnPreferencesAllowed(){
+    try { return !!(window.ChirootConsent && ChirootConsent.allows('preferences')); } catch(e){ return false; }
+  }
   function getSeen(){
-    try { return JSON.parse(localStorage.getItem(PN_KEY) || '{}'); } catch(e){ return {}; }
+    if (!pnPreferencesAllowed()) return pnSeenMemory;
+    try {
+      var saved = JSON.parse(localStorage.getItem(PN_KEY) || '{}');
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) pnSeenMemory = saved;
+    } catch(e){}
+    return pnSeenMemory;
   }
   function isFirstVisit(){
+    if (!pnPreferencesAllowed()) return Object.keys(pnSeenMemory).length === 0;
     try { return localStorage.getItem(PN_KEY) === null; } catch(e){ return false; }
   }
   function seedSeen(){
     var seen = {};
     allPatches.forEach(function(p){ if(p.id) seen[p.id] = true; });
-    try { localStorage.setItem(PN_KEY, JSON.stringify(seen)); } catch(e){}
+    pnSeenMemory = seen;
+    if (pnPreferencesAllowed()) { try { localStorage.setItem(PN_KEY, JSON.stringify(seen)); } catch(e){} }
   }
   function markSeen(){
     var seen = getSeen();
     allPatches.forEach(function(p){ if(p.id) seen[p.id] = true; });
-    try { localStorage.setItem(PN_KEY, JSON.stringify(seen)); } catch(e){}
+    pnSeenMemory = seen;
+    if (pnPreferencesAllowed()) { try { localStorage.setItem(PN_KEY, JSON.stringify(seen)); } catch(e){} }
     var dot = document.getElementById('pn-new-dot');
     if(dot) dot.style.display = 'none';
   }
@@ -1217,6 +1263,15 @@
     if(dot) dot.style.display = hasNew ? '' : 'none';
     return hasNew;
   }
+
+  document.addEventListener('chiroot:consent-updated', function (event) {
+    var categories = event && event.detail && event.detail.categories || {};
+    if (categories.preferences !== true) {
+      pnSeenMemory = {};
+      try { localStorage.removeItem(PN_KEY); } catch(e){}
+    }
+    checkUnseen();
+  });
 
   var pnInFlight = false;
   var pnLoadedAt = 0;
@@ -1388,39 +1443,36 @@ function caExpireMs(value, fallbackMs) {
   return fallbackMs;
 }
 
-function caValidateSessionShape(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const user = raw.user;
-  if (!user || typeof user !== 'object') return null;
-  if (typeof user.id !== 'string' || !user.id) return null;
-  if (typeof raw.access_token !== 'string' || !raw.access_token) return null;
-  if (typeof raw.refresh_token !== 'string' || !raw.refresh_token) return null;
-  const expiresAt = caExpireMs(raw.expires_at, 0);
-  if (expiresAt <= 0) return null;
-  return {
-    access_token: raw.access_token,
-    refresh_token: raw.refresh_token,
-    expires_at: expiresAt,
-    user: { id: user.id, email: typeof user.email === 'string' ? user.email : '' }
-  };
+function caValidateSessionShape(raw, expectedUserId) {
+  return (window.ChirootAuthStorage && typeof ChirootAuthStorage.normalizeSession === 'function')
+    ? ChirootAuthStorage.normalizeSession(raw, expectedUserId || '')
+    : null;
 }
 
-function caLoadSession() {
+function caLegacyAuthOwnerId() {
   try {
     const raw = JSON.parse(localStorage.getItem(CHIROOT_AUTH_KEY) || 'null');
-    const session = caValidateSessionShape(raw);
-    if (session && session.expires_at - Date.now() > 5000) return session;
-  } catch (e) {}
-  return null;
+    return raw && raw.user && typeof raw.user.id === 'string' ? raw.user.id : '';
+  } catch (e) { return ''; }
 }
 
-function caSaveSession(session) {
-  const valid = caValidateSessionShape(session);
-  if (valid) { try { localStorage.setItem(CHIROOT_AUTH_KEY, JSON.stringify(valid)); } catch (e) {} }
+function caLoadSession(userId) {
+  try {
+    if (!window.ChirootAuthStorage) return null;
+    return userId ? ChirootAuthStorage.readSession(userId) : ChirootAuthStorage.readSession();
+  } catch (e) { return null; }
 }
 
-function caClearSession() {
-  try { localStorage.removeItem(CHIROOT_AUTH_KEY); } catch (e) {}
+function caSaveSession(session, options) {
+  const valid = caValidateSessionShape(session, options && options.userId);
+  if (!valid || !window.ChirootAuthStorage) return false;
+  return ChirootAuthStorage.writeSession(valid, options || { activate: true });
+}
+
+function caClearSession(userId) {
+  const id = String(userId || caActiveUserId() || (ChirootAuthStorage && ChirootAuthStorage.activeUserId()) || '');
+  if (id && window.ChirootAuthStorage) ChirootAuthStorage.removeSession(id);
+  else if (window.ChirootAuthStorage) ChirootAuthStorage.setActiveUserId('');
 }
 
 const CA_FETCH_TIMEOUT_MS = 15000;
@@ -1442,14 +1494,33 @@ function caFetchWithTimeout(url, options, timeoutMs) {
   return p;
 }
 
-let caRefreshPromise = null;
-async function caEnsureFreshToken(force) {
-  const current = ChirootAuth.session;
-  if (!current) throw new Error('Belum masuk.');
-  if (!force && current.expires_at - Date.now() > 60000) return current;
-  if (caRefreshPromise) return caRefreshPromise;
-  caRefreshPromise = (async () => {
-    try {
+const caRefreshPromises = Object.create(null);
+let caAuthContextVersion = 0;
+
+function caCaptureAuthContext() {
+  const userId = ChirootAuth.session && ChirootAuth.session.user ? String(ChirootAuth.session.user.id || '') : '';
+  return { userId: userId, version: caAuthContextVersion };
+}
+
+function caAuthContextIsCurrent(context) {
+  return !!(context && context.userId && ChirootAuth.session && ChirootAuth.session.user &&
+    String(ChirootAuth.session.user.id) === context.userId && context.version === caAuthContextVersion);
+}
+
+async function caRefreshAccountSession(userId, seedSession, force) {
+  const id = String(userId || '');
+  const seed = caValidateSessionShape(seedSession, id);
+  if (!id || !seed) throw new Error('Sesi akun tidak valid. Silakan login kembali.');
+  if (!force && seed.expires_at - Date.now() > 60000) return seed;
+  if (caRefreshPromises[id]) return caRefreshPromises[id];
+  const run = (async function () {
+    const refresh = async function () {
+      const stored = caLoadSession(id);
+      const current = stored || seed;
+      // Another tab may have rotated this account's refresh token while this
+      // tab was waiting for the per-account lock. Reuse the newer session.
+      if (current.refresh_token !== seed.refresh_token && current.expires_at - Date.now() > 60000) return current;
+      if (!force && current.expires_at - Date.now() > 60000) return current;
       const res = await caFetchWithTimeout(caBase() + '/auth/v1/token?grant_type=refresh_token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': caApiKey() },
@@ -1457,45 +1528,71 @@ async function caEnsureFreshToken(force) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data || typeof data.access_token !== 'string') {
-        throw new Error(caErrorFrom(data, 'Sesi habis. Silakan login lagi.'));
+        throw new Error(caErrorFrom(data, 'Sesi habis. Silakan login kembali untuk akun ini.'));
       }
-      ChirootAuth.session = {
+      const returnedUserId = data.user && typeof data.user.id === 'string' ? data.user.id : id;
+      if (returnedUserId !== id) throw new Error('Supabase mengembalikan akun yang berbeda saat memperbarui sesi.');
+      const updated = caValidateSessionShape({
         access_token: data.access_token,
         refresh_token: (typeof data.refresh_token === 'string' && data.refresh_token) ? data.refresh_token : current.refresh_token,
         expires_at: caExpireMs(data.expires_at, Date.now() + (Number(data.expires_in) || 3600) * 1000),
-        user: (data.user && typeof data.user.id === 'string' && data.user.id === current.user.id)
-          ? { id: data.user.id, email: typeof data.user.email === 'string' ? data.user.email : current.user.email }
-          : current.user
-      };
-      caSaveSession(ChirootAuth.session);
-      return ChirootAuth.session;
-    } finally {
-      caRefreshPromise = null;
+        user: { id: id, email: (data.user && typeof data.user.email === 'string') ? data.user.email : current.user.email }
+      }, id);
+      if (!updated) throw new Error('Respons sesi Supabase tidak valid.');
+      caSaveSession(updated, { userId: id, activate: false });
+      return updated;
+    };
+    if (window.ChirootAuthStorage && typeof ChirootAuthStorage.withAccountRefreshLock === 'function') {
+      return ChirootAuthStorage.withAccountRefreshLock(id, refresh);
     }
+    return refresh();
   })();
-  return caRefreshPromise;
+  caRefreshPromises[id] = run;
+  try { return await run; }
+  finally { if (caRefreshPromises[id] === run) delete caRefreshPromises[id]; }
 }
 
-async function caFetch(url, options, retried) {
+async function caEnsureFreshToken(force) {
+  const current = caValidateSessionShape(ChirootAuth.session);
+  if (!current) throw new Error('Belum masuk.');
+  const id = current.user.id;
+  const updated = await caRefreshAccountSession(id, current, !!force);
+  if (!ChirootAuth.session || !ChirootAuth.session.user || String(ChirootAuth.session.user.id) !== id) {
+    throw new Error('Akun aktif berubah saat sesi diperbarui. Ulangi tindakanmu.');
+  }
+  ChirootAuth.session = updated;
+  caSaveSession(updated, { userId: id, activate: false });
+  return updated;
+}
+
+async function caFetch(url, options, retried, context) {
   options = options || {};
-  await caEnsureFreshToken(false);
+  context = context || caCaptureAuthContext();
+  if (!context.userId) throw new Error('Belum masuk.');
+  const refreshed = await caEnsureFreshToken(false);
+  if (!caAuthContextIsCurrent(context)) throw new Error('Akun aktif berubah. Permintaan dibatalkan.');
   const headers = Object.assign({}, options.headers || {});
   headers['apikey'] = caApiKey();
-  headers['Authorization'] = 'Bearer ' + ChirootAuth.session.access_token;
+  headers['Authorization'] = 'Bearer ' + refreshed.access_token;
   let res;
   try {
     res = await caFetchWithTimeout(url, Object.assign({}, options, { headers: headers }));
   } catch (netErr) {
     throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internetmu.');
   }
+  if (!caAuthContextIsCurrent(context)) throw new Error('Akun aktif berubah. Respons permintaan dibuang.');
   if (res.status === 401 && !retried) {
-    await caEnsureFreshToken(true);
-    return caFetch(url, options, true);
+    const updated = await caRefreshAccountSession(context.userId, refreshed, true);
+    if (!caAuthContextIsCurrent(context)) throw new Error('Akun aktif berubah. Permintaan dibatalkan.');
+    ChirootAuth.session = updated;
+    caSaveSession(updated, { userId: context.userId, activate: false });
+    return caFetch(url, options, true, context);
   }
   return res;
 }
 
 async function caApiCall(path, method, body) {
+  const context = caCaptureAuthContext();
   const headers = {};
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -1505,8 +1602,9 @@ async function caApiCall(path, method, body) {
     method: method,
     headers: headers,
     body: body === undefined ? undefined : JSON.stringify(body)
-  });
+  }, false, context);
   const text = await res.text();
+  if (!caAuthContextIsCurrent(context)) throw new Error('Akun aktif berubah. Respons permintaan dibuang.');
   let data = null;
   if (text) { try { data = JSON.parse(text); } catch (e) { data = null; } }
   if (!res.ok) {
@@ -1627,7 +1725,7 @@ function caSanitizeProfile(row, expectedUid) {
 
 async function caFetchProfile() {
   const uid = ChirootAuth.session.user.id;
-  const rows = await caApiCall('/rest/v1/profiles?select=*&id=eq.' + encodeURIComponent(uid) + '&limit=1', 'GET');
+  const rows = await caApiCall('/rest/v1/profiles?select=id,display_name,email,pfp,banner_color,description,created_at&id=eq.' + encodeURIComponent(uid) + '&limit=1', 'GET');
   if (!Array.isArray(rows) || !rows.length) return null;
   return caSanitizeProfile(rows[0], uid);
 }
@@ -2251,6 +2349,7 @@ function caLoginRedirectUrl() {
 }
 
 function caLoginRedirect(opts) {
+  opts = opts || {};
   if (!isSupabaseConfigured()) {
     caGateError('Terjadi Kesalahan. Hubungi developer Chiroot.');
     return;
@@ -2264,20 +2363,32 @@ function caLoginRedirect(opts) {
     caGateError('Browser kamu tidak mendukung kriptografi aman. Pakai browser terbaru.');
     return;
   }
+  const expectedUserId = String(opts.accountId || opts.expectedUserId || '');
+  const mode = opts.mode || (expectedUserId ? 'reauth' : (caActiveUserId() ? 'add' : 'login'));
+  if (mode === 'add' && caAccountsFull()) {
+    caAccountsFullWarn(true);
+    return;
+  }
   caSetLoginButtonsBusy(true);
   caPkcePair().then(function (pair) {
-    try { sessionStorage.setItem(CHIROOT_PKCE_KEY, pair.verifier); } catch (e) {}
-    try { localStorage.setItem(CHIROOT_PKCE_KEY + '_backup', pair.verifier); } catch (e) {}
+    const transactionId = ChirootAuthStorage.createOAuthTransaction(pair.verifier, {
+      mode: mode,
+      expected_user_id: expectedUserId,
+      return_user_id: caActiveUserId()
+    });
+    const redirect = new URL(caLoginRedirectUrl());
+    redirect.searchParams.set(ChirootAuthStorage.OAUTH_TRANSACTION_QUERY, transactionId);
     const params = new URLSearchParams();
     params.set('provider', 'google');
     params.set('code_challenge', pair.challenge);
     params.set('code_challenge_method', 'S256');
-    params.set('redirect_to', caLoginRedirectUrl());
-    if (opts && opts.pickAccount) params.set('prompt', 'select_account');
+    params.set('redirect_to', redirect.toString());
+    if (opts.pickAccount || mode === 'add' || mode === 'reauth') params.set('prompt', 'select_account');
+    if (opts.loginHint) params.set('login_hint', String(opts.loginHint));
     window.location.assign(caBase() + '/auth/v1/authorize?' + params.toString());
-  }).catch(function () {
+  }).catch(function (err) {
     caSetLoginButtonsBusy(false);
-    caGateError('Gagal menyiapkan login. Coba lagi.');
+    caGateError(err && err.message ? err.message : 'Gagal menyiapkan login. Coba lagi.');
   });
 }
 
@@ -2286,21 +2397,28 @@ async function caHandleAuthCallback() {
   const code = params.get('code');
   const err = params.get('error');
   if (!code && !err) return false;
+  const transactionId = params.get(ChirootAuthStorage.OAUTH_TRANSACTION_QUERY) || '';
+  const transaction = transactionId ? ChirootAuthStorage.readOAuthTransaction(transactionId) : null;
+  window.__CHIROOT_AUTH_TRANSACTION__ = transaction || null;
   const cleanUrl = function () {
     try { history.replaceState(null, '', window.location.pathname + window.location.hash); } catch (e) {}
   };
   if (err) {
     cleanUrl();
+    if (transactionId) ChirootAuthStorage.clearOAuthTransaction(transactionId);
     throw new Error(caErrorFrom({ error: err, error_description: params.get('error_description') }, 'Login dibatalkan atau gagal.'));
   }
-  let verifier = '';
-  try { verifier = sessionStorage.getItem(CHIROOT_PKCE_KEY) || localStorage.getItem(CHIROOT_PKCE_KEY + '_backup') || ''; } catch (e) {
-    try { verifier = sessionStorage.getItem(CHIROOT_PKCE_KEY) || ''; } catch (e2) {}
+  let verifier = transactionId ? ChirootAuthStorage.readOAuthVerifier(transactionId) : '';
+  // Finish an OAuth flow opened before the per-transaction PKCE upgrade when
+  // it still exists in this tab. Never fall back to a shared localStorage key.
+  if (!verifier) {
+    try { verifier = sessionStorage.getItem(CHIROOT_PKCE_KEY) || ''; } catch (e) {}
   }
   cleanUrl();
-  try { sessionStorage.removeItem(CHIROOT_PKCE_KEY); } catch (e) {}
-  try { localStorage.removeItem(CHIROOT_PKCE_KEY + '_backup'); } catch (e) {}
-  if (!verifier) throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
+  if (!verifier) {
+    if (transactionId) ChirootAuthStorage.clearOAuthTransaction(transactionId);
+    throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
+  }
   const res = await caFetchWithTimeout(caBase() + '/auth/v1/token?grant_type=pkce', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'apikey': caApiKey() },
@@ -2308,32 +2426,62 @@ async function caHandleAuthCallback() {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data || typeof data.access_token !== 'string' || !data.user || typeof data.user.id !== 'string') {
+    if (transactionId) ChirootAuthStorage.clearOAuthTransaction(transactionId);
     throw new Error(caErrorFrom(data, 'Login gagal (HTTP ' + res.status + ').'));
   }
-  const session = {
+  const userId = String(data.user.id);
+  if (transaction && transaction.expected_user_id && transaction.expected_user_id !== userId) {
+    ChirootAuthStorage.clearOAuthTransaction(transactionId);
+    throw new Error('Google mengembalikan akun yang berbeda. Pilih akun Google yang sesuai lalu coba lagi.');
+  }
+  const alreadyRemembered = !!caAccountRow(userId);
+  if (transaction && transaction.mode === 'add' && !alreadyRemembered && caAccountsFull()) {
+    ChirootAuthStorage.clearOAuthTransaction(transactionId);
+    throw new Error(CHIROOT_ACCOUNTS_FULL_MSG);
+  }
+  const session = caValidateSessionShape({
     access_token: data.access_token,
     refresh_token: typeof data.refresh_token === 'string' ? data.refresh_token : '',
     expires_at: caExpireMs(data.expires_at, Date.now() + (Number(data.expires_in) || 3600) * 1000),
-    user: { id: data.user.id, email: typeof data.user.email === 'string' ? data.user.email : '' }
-  };
-  ChirootAuth.session = caValidateSessionShape(session);
-  caSaveSession(session);
+    user: { id: userId, email: typeof data.user.email === 'string' ? data.user.email : '' }
+  }, userId);
+  if (!session || !caSaveSession(session, { userId: userId, activate: true })) {
+    if (transactionId) ChirootAuthStorage.clearOAuthTransaction(transactionId);
+    throw new Error('Sesi login tidak dapat disimpan dengan aman di perangkat ini.');
+  }
+  ChirootAuth.session = session;
+  ChirootAuth.profile = null;
+  caAuthContextVersion++;
+  if (transactionId) ChirootAuthStorage.clearOAuthTransaction(transactionId);
+  try { sessionStorage.removeItem(CHIROOT_PKCE_KEY); } catch (e) {}
+  try { localStorage.removeItem(CHIROOT_PKCE_KEY + '_backup'); } catch (e) {}
   return true;
 }
 
-async function caSignOut() {
-  const session = ChirootAuth.session;
-  ChirootAuth.session = null;
-  ChirootAuth.profile = null;
-  caClearSession();
-  if (session) {
-    try {
-      await fetch(caBase() + '/auth/v1/logout', {
-        method: 'POST',
-        headers: { 'apikey': caApiKey(), 'Authorization': 'Bearer ' + session.access_token }
-      });
-    } catch (e) {}
+async function caSignOutSession(session) {
+  const valid = caValidateSessionShape(session);
+  if (!valid) return false;
+  try {
+    const res = await fetch(caBase() + '/auth/v1/logout?scope=local', {
+      method: 'POST',
+      headers: { 'apikey': caApiKey(), 'Authorization': 'Bearer ' + valid.access_token },
+      credentials: 'omit'
+    });
+    return res.ok;
+  } catch (e) { return false; }
+}
+
+async function caSignOut(userId) {
+  const id = String(userId || caActiveUserId());
+  const session = (ChirootAuth.session && ChirootAuth.session.user && String(ChirootAuth.session.user.id) === id)
+    ? ChirootAuth.session : caLoadSession(id);
+  caAuthContextVersion++;
+  if (ChirootAuth.session && ChirootAuth.session.user && String(ChirootAuth.session.user.id) === id) {
+    ChirootAuth.session = null;
+    ChirootAuth.profile = null;
   }
+  caClearSession(id);
+  await caSignOutSession(session);
 }
 
 function caSettled(value) {
@@ -2343,6 +2491,14 @@ function caSettled(value) {
   const waiters = ChirootAuth._waiters.slice();
   ChirootAuth._waiters = [];
   waiters.forEach(function (fn) { try { fn(ChirootAuth._settledValue); } catch (e) {} });
+  try {
+    document.dispatchEvent(new CustomEvent('chiroot:auth-settled', {
+      detail: {
+        authenticated: ChirootAuth._settledValue,
+        user_id: ChirootAuth.session && ChirootAuth.session.user ? String(ChirootAuth.session.user.id) : ''
+      }
+    }));
+  } catch (e) {}
 }
 
 function caFireHook(name, arg) {
@@ -2976,35 +3132,22 @@ async function caChangeProfilePictureFromFile(file) {
 
 function caAskSignOut() {
   if (!ChirootAuth.session) return;
-  const ok = window.confirm('Yakin mau keluar dari ' + caGreetName() + '?\nLagu & profil tetap aman di akun Google kamu.');
+  const ok = window.confirm('Yakin mau keluar dari ' + caGreetName() + '?\nAkun ini akan dikeluarkan dari perangkat ini. Data cloud tidak dihapus.');
   if (!ok) return;
   caDoSignOut();
 }
 
 function caDoSignOut() {
-  const caOutUid = caActiveUserId();
-  caSignOut().then(async function () {
-    if (caOutUid) caAccountsForget(caOutUid);
+  const userId = caActiveUserId();
+  if (!userId) return;
+  try { saveState(true); } catch (e) {}
+  caSignOut(userId).then(function () {
+    try { caStopPlaybackForSwitch(); } catch (e) {}
     tracks = [];
     currentIndex = 0;
-    isPlaying = false;
-    isLoop = false;
-    isShuffle = false;
     playOrder = [];
     playQueue = [];
-    try { audio.pause(); audio.loop = false; } catch (e) {}
-    try {
-      loopBtn.classList.remove('active');
-      shuffleBtn.classList.remove('active');
-    } catch (e) {}
-    try { audio.removeAttribute('src'); audio.load(); } catch (e) {}
-    document.body.classList.remove('is-playing');
-    showEmptyState();
-    caRenderTopbar();
-    caRenderGreeting();
-    document.dispatchEvent(new CustomEvent('chiroot:live-logout'));
-    // Tanpa mode guest: setelah keluar kembali ke halaman login.
-    window.location.replace('welcome.html');
+    caForcePickerNextBoot();
   }).catch(function (err) {
     showToast('Gagal keluar: ' + (err && err.message ? err.message : err));
   });
@@ -3014,45 +3157,20 @@ let caLiveLoginBusy = false;
 
 async function caAdoptLiveSession() {
   if (caLiveLoginBusy || window.__CHIROOT_OAUTH_POPUP_RECEIVER__) return;
-  const incoming = caLoadSession();
-  if (!incoming || !incoming.user) return;
-  const curUid = ChirootAuth.session && ChirootAuth.session.user ? ChirootAuth.session.user.id : '';
-  if (curUid === incoming.user.id && ChirootAuth.profile) {
-    ChirootAuth.session = incoming;
+  const selectedId = window.ChirootAuthStorage ? ChirootAuthStorage.activeUserId() : '';
+  const currentId = ChirootAuth.session && ChirootAuth.session.user ? String(ChirootAuth.session.user.id) : '';
+  if (selectedId && selectedId === currentId) {
+    const incoming = caLoadSession(selectedId);
+    if (incoming) ChirootAuth.session = incoming;
     return;
   }
-  caLiveLoginBusy = true;
-  try {
-    ChirootAuth.session = incoming;
-    caAdminChecked = false;
-    await caLoadAdminRole(true);
-    let profile = null;
-    try { profile = await caFetchProfile(); } catch (e) { profile = null; }
-    if (profile) {
-      ChirootAuth.profile = profile;
-      caAccountRemember();
-      caRenderTopbar();
-      caRenderGreeting();
-      const musicPlaying = typeof audio !== 'undefined' && audio && !audio.paused;
-      if (!musicPlaying) {
-        caFireHook('onProfileReady');
-      } else {
-        caFireHook('onProfileUpdated', profile);
-        try {
-          await loadPlaylist();
-          renderPlaylist();
-          renderTop10();
-        } catch (e) {}
-      }
-      caSettled(true);
-      return;
-    }
-    caRenderTopbar();
-    caRenderGreeting();
-    caOpenOnboarding();
-  } finally {
-    caLiveLoginBusy = false;
-  }
+  // Includes active-key removal (sign-out) as well as choosing another account.
+  // Save only under the still-loaded account, stop its audio, then reload every
+  // account-owned cache and view before another identity can render.
+  try { saveState(true); } catch (e) {}
+  try { caStopPlaybackForSwitch(); } catch (e) {}
+  caAuthContextVersion++;
+  if (window.location && typeof window.location.reload === 'function') window.location.reload();
 }
 
 document.addEventListener('chiroot:live-login', function () {
@@ -3060,18 +3178,20 @@ document.addEventListener('chiroot:live-login', function () {
 });
 
 window.addEventListener('storage', function (ev) {
-  if (ev && (ev.key === 'chiroot_auth_v1' || ev.key === 'chiroot_oauth_done')) {
+  if (ev && ev.key === (ChirootAuthStorage && ChirootAuthStorage.ACTIVE_ACCOUNT_KEY)) {
+    caAdoptLiveSession();
+  } else if (ev && ev.key === 'chiroot_oauth_done' && ev.newValue) {
+    try { localStorage.removeItem('chiroot_oauth_done'); } catch (e) {}
     caAdoptLiveSession();
   }
 });
 
 function caFinishPopupOAuth(ok, errMsg) {
   try { localStorage.removeItem('chiroot_oauth_popup_ts'); } catch (e) {}
+  // This is only a cross-window wake-up signal; do not persist account IDs or
+  // provider error details in a shared device-level localStorage key.
   const payload = {
     type: 'chiroot-oauth-complete',
-    ok: ok,
-    session: ok ? ChirootAuth.session : null,
-    error: errMsg || '',
     ts: Date.now()
   };
   try { localStorage.setItem('chiroot_oauth_done', JSON.stringify(payload)); } catch (e) {}
@@ -3107,10 +3227,21 @@ async function caBootProfileStep(fresh, runId) {
       await caEnsureFreshToken(true);
     } catch (err) {
       if (runId !== caBootRunId) return; // fallback sudah mengambil alih
+      if (!caIsInvalidSessionError(err && err.message)) {
+        caGateStuck('Tidak dapat memperbarui sesi (' + (err && err.message ? err.message : 'koneksi gagal') + '). Periksa koneksi lalu coba lagi.');
+        return;
+      }
+      const expiredUserId = caActiveUserId();
+      caAuthContextVersion++;
       ChirootAuth.session = null;
-      caClearSession();
-      // Sesi tidak valid lagi: tanpa mode guest, kembali ke halaman login.
-      window.location.replace('welcome.html?error=' + encodeURIComponent('sesi_berakhir') + '&error_description=' + encodeURIComponent(('Sesi login sudah tidak valid (' + (err && err.message ? err.message : err) + '). Silakan login lagi.').slice(0, 180)));
+      ChirootAuth.profile = null;
+      caClearSession(expiredUserId);
+      const expiredMessage = 'Sesi akun sudah tidak valid. Pilih akun untuk login kembali.';
+      if (caAccountRows().length) {
+        caShowAccountPicker(expiredMessage);
+      } else {
+        caShowLoginFallback(err && err.message ? err.message : expiredMessage);
+      }
       return;
     }
   }
@@ -3155,9 +3286,17 @@ async function caBoot() {
       caFinishPopupOAuth(false, err && err.message ? err.message : 'Gagal menukar kode OAuth.');
       return;
     }
-    ChirootAuth.session = null;
-    // Tanpa mode guest: login gagal -> kembali ke halaman login dengan pesan.
-    window.location.replace('welcome.html?error=login_gagal&error_description=' + encodeURIComponent((err && err.message ? err.message : 'Gagal menukar kode OAuth.').slice(0, 180)));
+    if (window.__CHIROOT_AUTH_TRANSACTION__) {
+      const tx = window.__CHIROOT_AUTH_TRANSACTION__;
+      if (tx.return_user_id && ChirootAuthStorage.readSession(tx.return_user_id)) {
+        ChirootAuthStorage.setActiveUserId(tx.return_user_id);
+        window.location.replace('Main.html');
+        return;
+      }
+      caShowAccountPicker(err && err.message ? err.message : 'Login tidak selesai. Pilih akun atau coba lagi.');
+      return;
+    }
+    caShowLoginFallback(err && err.message ? err.message : 'Gagal menukar kode OAuth.');
     return;
   }
   if (window.__CHIROOT_OAUTH_POPUP_RECEIVER__) {
@@ -3165,21 +3304,54 @@ async function caBoot() {
     caFinishPopupOAuth(!!ChirootAuth.session, ChirootAuth.session ? '' : 'Sesi tidak ditemukan.');
     return;
   }
+  const bootPreference = caConsumePendingAccountBoot();
+  const rememberChoice = caRememberChoice();
   if (!fromCallback) {
-    ChirootAuth.session = caLoadSession();
+    const oldActive = ChirootAuthStorage.activeUserId();
+    const rememberedId = rememberChoice ? caStorageGet(CHIROOT_LAST_ACCOUNT_KEY) : '';
+    // Handle old installs where the only session still lives under the legacy
+    // shared key, then consistently migrate it to the per-user key on boot.
+    const requestedId = bootPreference.userId || oldActive || rememberedId || caLegacyAuthIdAtLoad;
+    const stored = requestedId ? caLoadSession(requestedId) : null;
+    if (stored) {
+      ChirootAuthStorage.setActiveUserId(requestedId);
+      ChirootAuth.session = stored;
+      caMigrateLegacyAccountData(requestedId);
+    } else {
+      ChirootAuth.session = null;
+      if (requestedId) ChirootAuthStorage.setActiveUserId('');
+    }
+    let rows = caAccountRows();
+    // A deliberate one-time selection from the boot picker is trusted for this
+    // page load even when the visitor opted out of remembering it. Without this
+    // exception, Continue would reload straight back into the same mandatory
+    // picker and the opt-out preference would make the app unusable.
+    const mustPick = bootPreference.forcePicker || (!bootPreference.userId && (!rememberChoice || !stored));
+    if (mustPick && !rows.length && stored) {
+      // A valid legacy/current session may predate the local account registry.
+      // Create a metadata-only row so the explicit picker can still resume it.
+      caAccountRemember();
+      rows = caAccountRows();
+    }
+    if (mustPick && rows.length) {
+      caShowAccountPicker();
+      return;
+    }
+    if (mustPick && !rows.length) {
+      if (oldActive || stored) ChirootAuthStorage.setActiveUserId('');
+      caShowLoginFallback(stored ? 'Pilih akun Google untuk melanjutkan.' : '');
+      return;
+    }
+  } else if (ChirootAuth.session && ChirootAuth.session.user) {
+    ChirootAuthStorage.setActiveUserId(ChirootAuth.session.user.id);
+    caMigrateLegacyAccountData(ChirootAuth.session.user.id);
   }
   if (!ChirootAuth.session) {
-    // Chiroot tidak mengizinkan guest: wajib login lewat halaman welcome.
-    let loginUrl = 'welcome.html';
-    try {
-      const sp = new URLSearchParams(window.location.search || '');
-      const fwd = new URLSearchParams();
-      if (sp.get('song')) fwd.set('song', sp.get('song'));
-      if (sp.get('qr')) fwd.set('qr', sp.get('qr'));
-      const qs = fwd.toString();
-      if (qs) loginUrl += '?' + qs;
-    } catch (e) {}
-    window.location.replace(loginUrl);
+    if (caAccountRows().length) {
+      caShowAccountPicker();
+      return;
+    }
+    caShowLoginFallback('');
     return;
   }
   await caBootProfileStep(fromCallback, runId);
@@ -3299,360 +3471,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-  <script>
-const CHIROOT_ACCOUNTS_KEY = 'chiroot_accounts_v1';
-const CHIROOT_ACCOUNTS_MAX = 5;
-const CHIROOT_ACCOUNTS_FULL_MSG = 'Account penuh, silahkan hapus salah satu akun';
-let caSwitchBusy = false;
-let caAccountsFullNoticed = false;
-
-function caAccountsLimit(rows) {
-  return Array.isArray(rows) ? rows.slice(0, CHIROOT_ACCOUNTS_MAX) : [];
-}
-
-function caAccountsFull() {
-  return caAccountsRead().length >= CHIROOT_ACCOUNTS_MAX;
-}
-
-function caAccountsFullWarn(force) {
-  const add = document.getElementById('acct-add');
-  if (add) {
-    add.classList.add('full');
-    add.title = CHIROOT_ACCOUNTS_FULL_MSG;
-  }
-  const hint = document.getElementById('acct-hint');
-  if (hint && !caSwitchBusy) hint.textContent = CHIROOT_ACCOUNTS_FULL_MSG;
-  if (force || !caAccountsFullNoticed) {
-    caAccountsFullNoticed = true;
-    showToast(CHIROOT_ACCOUNTS_FULL_MSG);
-  }
-}
-
-function caAccountsRead() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(CHIROOT_ACCOUNTS_KEY) || '[]');
-    if (!Array.isArray(raw)) return [];
-    return caAccountsLimit(raw.filter(function (r) {
-      return r && typeof r.user_id === 'string' && r.user_id && r.session
-        && typeof r.session.access_token === 'string' && r.session.access_token;
-    }));
-  } catch (e) { return []; }
-}
-
-function caAccountsWrite(list) {
-  const rows = caAccountsLimit(list);
-  if (Array.isArray(list) && list.length > rows.length) caAccountsFullWarn();
-  try {
-    localStorage.setItem(CHIROOT_ACCOUNTS_KEY, JSON.stringify(rows));
-  } catch (e) {
-    try {
-      localStorage.setItem(CHIROOT_ACCOUNTS_KEY, JSON.stringify(rows.map(function (r) {
-        return Object.assign({}, r, { pfp: '' });
-      })));
-    } catch (e2) {}
-  }
-}
-
-function caAccountsForget(userId) {
-  caAccountsWrite(caAccountsRead().filter(function (r) { return String(r.user_id) !== String(userId); }));
-}
-
-function caAccountRow(userId) {
-  const rows = caAccountsRead();
-  for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i].user_id) === String(userId)) return rows[i];
-  }
-  return null;
-}
-
-function caAccountRemember() {
-  const s = ChirootAuth.session;
-  if (!s || !s.user || !s.user.id) return;
-  const p = ChirootAuth.profile || null;
-  const row = {
-    user_id: String(s.user.id),
-    email: String((p && p.email) || s.user.email || ''),
-    display_name: (p && p.display_name) || '',
-    pfp: (p && p.pfp && String(p.pfp).length < 120000) ? p.pfp : '',
-    banner_color: (p && p.banner_color) || '#d84a3a',
-    saved_at: Date.now(),
-    session: {
-      access_token: s.access_token,
-      refresh_token: s.refresh_token || '',
-      expires_at: s.expires_at,
-      user: { id: String(s.user.id), email: String(s.user.email || '') }
-    }
-  };
-  const all = caAccountsRead();
-  const rows = [];
-  let known = false;
-  for (let i = 0; i < all.length; i++) {
-    if (String(all[i].user_id) === row.user_id) known = true;
-    else rows.push(all[i]);
-  }
-  if (!known && rows.length >= CHIROOT_ACCOUNTS_MAX) {
-    caAccountsFullWarn();
-    return;
-  }
-  rows.unshift(row);
-  caAccountsWrite(rows);
-}
-
-function caActiveUserId() {
-  return (ChirootAuth.session && ChirootAuth.session.user) ? String(ChirootAuth.session.user.id) : '';
-}
-
-function caAccountRows() {
-  const active = caActiveUserId();
-  return caAccountsRead().sort(function (a, b) {
-    if (String(a.user_id) === active) return -1;
-    if (String(b.user_id) === active) return 1;
-    return (Number(b.saved_at) || 0) - (Number(a.saved_at) || 0);
-  });
-}
-
-function caAccountInitials(row) {
-  const src = String((row && (row.display_name || row.email)) || '?');
-  const init = src.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
-  return init || '?';
-}
-
-function caAccountLabel(row) {
-  const name = String((row && row.display_name) || '').trim();
-  if (name) return name.split(/\s+/)[0];
-  const mail = String((row && row.email) || '').trim();
-  if (mail) return mail.split('@')[0];
-  return 'akun';
-}
-
-function caSetSwitcherBusy(busy) {
-  caSwitchBusy = !!busy;
-  if (!busy) caAccountsFullNoticed = false;
-  const box = document.getElementById('acct-list');
-  if (box) box.classList.toggle('busy', !!busy);
-  document.querySelectorAll('#acct-modal button').forEach(function (b) { b.disabled = !!busy; });
-  const hint = document.getElementById('acct-hint');
-  if (hint) hint.textContent = busy ? 'Menyiapkan akun…' : '';
-}
-
-function caStopPlaybackForSwitch() {
-  try {
-    audio.pause();
-    audio.loop = false;
-    audio.removeAttribute('src');
-    audio.load();
-    audio._resumeTime = 0;
-  } catch (e) {}
-  try { document.body.classList.remove('is-playing'); } catch (e) {}
-  try {
-    loopBtn.classList.remove('active');
-    shuffleBtn.classList.remove('active');
-  } catch (e) {}
-  try {
-    if (typeof isEggActive === 'boolean') isEggActive = false;
-    if (typeof activeEggTrack !== 'undefined') activeEggTrack = null;
-    if (typeof isPlaying === 'boolean') isPlaying = false;
-    if (typeof isLoop === 'boolean') isLoop = false;
-    if (typeof isShuffle === 'boolean') isShuffle = false;
-    if (Array.isArray(playOrder)) playOrder = [];
-    if (Array.isArray(playQueue)) playQueue = [];
-  } catch (e) {}
-  chirootRpcClear();
-}
-
-function caRerenderForUser(keepPlayer) {
-  caFireHook('onProfileUpdated', ChirootAuth.profile);
-  renderPlaylist();
-  renderTop10();
-  if (keepPlayer) return;
-  if (tracks && tracks.length) loadTrack(currentIndex, false, true);
-  else showEmptyState();
-  caRenderTopbar();
-  caRenderGreeting();
-}
-
-function caRenderAccountList() {
-  const box = document.getElementById('acct-list');
-  if (!box) return;
-  const rows = caAccountRows();
-  const active = caActiveUserId();
-  const full = rows.length >= CHIROOT_ACCOUNTS_MAX;
-  const add = document.getElementById('acct-add');
-  if (add) {
-    add.classList.toggle('full', full);
-    add.title = full ? CHIROOT_ACCOUNTS_FULL_MSG : 'Maksimal ' + CHIROOT_ACCOUNTS_MAX + ' akun di device ini';
-  }
-  const hint = document.getElementById('acct-hint');
-  if (hint && !caSwitchBusy) hint.textContent = full ? CHIROOT_ACCOUNTS_FULL_MSG : '';
-  if (full) caAccountsFullNoticed = false;
-  box.innerHTML = '';
-  if (!rows.length) {
-    const empty = document.createElement('div');
-    empty.className = 'acct-empty';
-    empty.textContent = 'Belum ada akun yang tersimpan di device ini. Login Google satu kali, setelah itu pindah akun tinggal klik.';
-    box.appendChild(empty);
-    return;
-  }
-  rows.forEach(function (row) {
-    const isActive = String(row.user_id) === active;
-    const wrap = document.createElement('div');
-    wrap.className = 'acct-row' + (isActive ? ' active' : '');
-    const pick = document.createElement('button');
-    pick.type = 'button';
-    pick.className = 'acct-pick';
-    const av = document.createElement('span');
-    av.className = 'acct-av';
-    if (row.banner_color) { try { av.style.borderColor = row.banner_color; } catch (e) {} }
-    if (row.pfp) {
-      const img = document.createElement('img');
-      img.src = row.pfp;
-      img.alt = '';
-      av.appendChild(img);
-    } else {
-      av.textContent = caAccountInitials(row);
-    }
-    const meta = document.createElement('span');
-    meta.className = 'acct-meta';
-    const nm = document.createElement('span');
-    nm.className = 'acct-name';
-    nm.textContent = String(row.display_name || '').trim() || String(row.email || '').split('@')[0] || 'Akun Chiroot';
-    const mail = document.createElement('span');
-    mail.className = 'acct-mail';
-    mail.textContent = String(row.email || '—');
-    meta.appendChild(nm);
-    meta.appendChild(mail);
-    pick.appendChild(av);
-    pick.appendChild(meta);
-    if (isActive) {
-      const flag = document.createElement('span');
-      flag.className = 'acct-flag';
-      flag.textContent = 'aktif';
-      pick.appendChild(flag);
-    } else {
-      const quick = document.createElement('span');
-      quick.className = 'acct-quick';
-      const exp = row.session && row.session.expires_at;
-      quick.textContent = (caExpireMs(exp, 0) > Date.now()) ? 'langsung' : 'perlu refresh';
-      pick.appendChild(quick);
-      pick.addEventListener('click', function () { caAccountActivate(row.user_id); });
-    }
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'acct-del';
-    del.textContent = '✕';
-    del.title = 'Lepas akun ini dari device';
-    del.setAttribute('aria-label', 'Lepas ' + (String(row.email || 'akun')) + ' dari daftar');
-    del.addEventListener('click', function () {
-      const sure = window.confirm('Lepas ' + (row.email || 'akun ini') + ' dari daftar akun di device ini?\nLagu & profilnya tetap aman di cloud.');
-      if (!sure) return;
-      caAccountsForget(row.user_id);
-      caRenderAccountList();
-      showToast(isActive ? 'Akun aktif dilepas dari daftar (kamu tetap login di akun itu).' : 'Akun dilepas dari daftar.');
-    });
-    wrap.appendChild(pick);
-    wrap.appendChild(del);
-    box.appendChild(wrap);
-  });
-}
-
-function caOpenAccountSwitcher() {
-  const modal = document.getElementById('acct-modal');
-  if (!modal) return;
-  caRenderAccountList();
-  modal.classList.add('open');
-  modal.setAttribute('aria-hidden', 'false');
-  setTimeout(function () {
-    const first = modal.querySelector('.acct-row:not(.active) .acct-pick');
-    if (first) { try { first.focus(); } catch (e) {} }
-  }, 60);
-}
-
-function caCloseAccountSwitcher() {
-  const modal = document.getElementById('acct-modal');
-  if (!modal) return;
-  modal.classList.remove('open');
-  modal.setAttribute('aria-hidden', 'true');
-}
-
-async function caAccountActivate(userId) {
-  if (caSwitchBusy) return;
-  const row = caAccountRow(userId);
-  if (!row) {
-    showToast('Akun itu sudah tidak ada di daftar.');
-    caRenderAccountList();
-    return;
-  }
-  if (String(userId) === caActiveUserId()) { caCloseAccountSwitcher(); return; }
-  const keep = { session: ChirootAuth.session, profile: ChirootAuth.profile, tracks: tracks, index: currentIndex };
-  caSetSwitcherBusy(true);
-  try {
-    const raw = row.session && row.session.access_token ? Object.assign({}, row.session, {
-      user: (row.session.user && row.session.user.id) ? row.session.user : { id: String(row.user_id), email: String(row.email || '') }
-    }) : null;
-    const stored = raw ? caValidateSessionShape(raw) : null;
-    if (!stored) throw new Error('sesi tersimpan sudah kedaluwarsa');
-    ChirootAuth.session = stored;
-    ChirootAuth.profile = null;
-    await caEnsureFreshToken(false);
-    caSaveSession(ChirootAuth.session);
-    const profile = await caFetchProfile();
-    if (!profile) throw new Error('profil di akun ini belum lengkap');
-    ChirootAuth.profile = profile;
-    caAccountRemember();
-    try { await caLoadAdminRole(true); } catch (e) {}
-    caStopPlaybackForSwitch();
-    currentIndex = 0;
-    tracks = await caFetchCrate();
-    if (typeof caRestoreDynamicSongTracks === 'function') { try { await caRestoreDynamicSongTracks(); } catch (e) {} }
-    restoreState();
-    caGateHide();
-    caRerenderForUser(false);
-    caCloseAccountSwitcher();
-    showToast('Pindah ke ' + caAccountLabel(profile) + ' ✦ crate & profil ikut ganti.');
-    caFireHook('onProfileReady');
-  } catch (err) {
-    const msg = err && err.message ? String(err.message) : String(err);
-    if (/kedaluwarsa|sesi habis|login lagi|invalid[_ -]?grant|refresh token|unauthorized|forbidden|401|403/i.test(msg)) caAccountsForget(userId);
-    ChirootAuth.session = keep.session;
-    ChirootAuth.profile = keep.profile;
-    tracks = keep.tracks;
-    currentIndex = keep.index;
-    caRerenderForUser(true);
-    showToast('Ganti akun gagal (' + msg + '). Coba login ulang di akun itu.');
-  } finally {
-    caSetSwitcherBusy(false);
-  }
-}
-
-function caDetachActiveSession() {
-  ChirootAuth.session = null;
-  ChirootAuth.profile = null;
-  caClearSession();
-  caRenderTopbar();
-}
-
-function caAccountAddNew() {
-  if (caSwitchBusy) return;
-  if (caAccountsFull()) { caAccountsFullWarn(true); return; }
-  caAccountRemember();
-  caDetachActiveSession();
-  caCloseAccountSwitcher();
-  caLoginRedirect({ pickAccount: true });
-}
-
-document.addEventListener('DOMContentLoaded', function () {
-  const close = document.getElementById('acct-close');
-  if (close) close.addEventListener('click', caCloseAccountSwitcher);
-  const add = document.getElementById('acct-add');
-  if (add) add.addEventListener('click', caAccountAddNew);
-  const modal = document.getElementById('acct-modal');
-  if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) caCloseAccountSwitcher(); });
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    if (modal && modal.classList.contains('open')) caCloseAccountSwitcher();
-  });
-});
-</script>
+  <script src="js/account-switcher.js"></script>
 
   <script>
 const $ = (sel) => document.querySelector(sel);
@@ -3756,6 +3575,11 @@ const TOP10_SONGS = [
 ];
 
 const LS_STATE = 'gramophone_state_v2';
+window.__CHIROOT_APP_READY_FOR_STATE__ = false;
+function caPlayerStateStorageKey(userId) {
+  const id = String(userId || (ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id) || '');
+  return id ? caUserScopedStorageKey(LS_STATE, id) : '';
+}
 
 const RATE_LIMIT_STORAGE_KEY = 'gramophone_rate_limit_v1';
 const RATE_LIMITS = {
@@ -3788,6 +3612,7 @@ window.ChirootHooks = {
       renderPlaylist();
       renderTop10();
       if (tracks.length) loadTrack(currentIndex, false, true);
+      window.__CHIROOT_APP_READY_FOR_STATE__ = true;
     } catch (err) {
       console.error('crate load failed', err);
       if (typeof showToast === 'function') showToast('Gagal memuat crate: ' + (err && err.message ? err.message : err));
@@ -4050,12 +3875,18 @@ var __stateSig = '';
 
 function saveState(force) {
   try {
+    const ownerId = ChirootAuth.session && ChirootAuth.session.user ? String(ChirootAuth.session.user.id || '') : '';
+    const storageKey = caPlayerStateStorageKey(ownerId);
+    // Do not let boot-time timers overwrite a user's old state before the
+    // account crate has loaded, or let an unauthenticated picker save defaults.
+    if (!ownerId || !ChirootAuth.profile || !window.__CHIROOT_APP_READY_FOR_STATE__ || !storageKey) return;
     var queue = playQueue.slice();
-    var sig = currentIndex + '|' + isLoop + '|' + isShuffle + '|' + queue.join(',') + '|' + Math.round((audio.volume || 0) * 100);
+    var sig = ownerId + '|' + currentIndex + '|' + isLoop + '|' + isShuffle + '|' + queue.join(',') + '|' + Math.round((audio.volume || 0) * 100);
     // Lewati penulisan kalau tidak ada yang berubah (kecuali dipaksa, mis. saat ditutup).
     if (!force && sig === __stateSig) return;
     __stateSig = sig;
-    localStorage.setItem(LS_STATE, JSON.stringify({
+    localStorage.setItem(storageKey, JSON.stringify({
+      user_id: ownerId,
       currentIndex,
       queue: queue,
       time: audio.currentTime || 0,
@@ -4070,8 +3901,13 @@ function saveState(force) {
 }
 function restoreState(){
   try{
-    const s = JSON.parse(localStorage.getItem(LS_STATE) || '{}');
-    if (typeof s.currentIndex === 'number' && s.currentIndex >=0) currentIndex = Math.min(s.currentIndex, tracks.length-1);
+    const ownerId = ChirootAuth.session && ChirootAuth.session.user ? String(ChirootAuth.session.user.id || '') : '';
+    const storageKey = caPlayerStateStorageKey(ownerId);
+    if (!ownerId || !storageKey) { playQueue = []; return; }
+    const s = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    if (s.user_id && String(s.user_id) !== ownerId) return;
+    if (typeof s.currentIndex === 'number' && s.currentIndex >= 0 && tracks.length) currentIndex = Math.min(s.currentIndex, tracks.length - 1);
+    else currentIndex = 0;
     if (typeof s.volume === 'number') { audio.volume = s.volume; volumeInput.value = s.volume; }
     if (typeof s.isLoop === 'boolean') { isLoop = s.isLoop; audio.loop = isLoop; }
     if (typeof s.isShuffle === 'boolean') isShuffle = s.isShuffle;
@@ -6105,7 +5941,8 @@ async function renderChirootOgPosterSvgAndCanvas(track, opts) {
 function ogRememberPlayedTrack(track) {
   if (!track || !track.title) return;
   try {
-    var key = 'chiroot_played_tracks_v1';
+    if (!(window.ChirootConsent && ChirootConsent.allows('preferences'))) return;
+    var key = caUserScopedStorageKey('chiroot_played_tracks_v1');
     var prev = JSON.parse(localStorage.getItem(key) || '[]');
     if (!Array.isArray(prev)) prev = [];
     var safeCover = (typeof track.cover === 'string' && (/^https?:\/\//i.test(track.cover) || (track.cover.indexOf('data:image/') === 0 && track.cover.length < 180000))) ? track.cover : '';
@@ -6835,9 +6672,11 @@ if (btnRefreshLyrics) {
       rctx = new AC({ latencyHint: 'playback' });
       window.__ChirootAudioContext = rctx;
       try {
-        var savedOutput = JSON.parse(localStorage.getItem('chiroot_audio_output_v1') || '{}');
-        if (savedOutput.deviceId && typeof rctx.setSinkId === 'function') {
-          rctx.setSinkId(savedOutput.deviceId).catch(function () {});
+        if (window.ChirootConsent && ChirootConsent.allows('preferences')) {
+          var savedOutput = JSON.parse(localStorage.getItem('chiroot_audio_output_v1') || '{}');
+          if (savedOutput.deviceId && typeof rctx.setSinkId === 'function') {
+            rctx.setSinkId(savedOutput.deviceId).catch(function () {});
+          }
         }
       } catch (e) {}
       var rSrc = rctx.createMediaElementSource(reverbAudio);
@@ -6925,7 +6764,12 @@ if (btnRefreshLyrics) {
   var busy = false;
   var bluetoothSvg = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke-width="0"></g><g stroke-linecap="round" stroke-linejoin="round"></g><g><path d="M7 17L17 7L12 2V22L17 17L7 7" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></g></svg>';
 
+  function preferencesAllowed() {
+    try { return !!(window.ChirootConsent && ChirootConsent.allows('preferences')); } catch (e) { return false; }
+  }
+
   function readStoredOutput() {
+    if (!preferencesAllowed()) return null;
     try {
       var parsed = JSON.parse(localStorage.getItem(storageKey) || 'null');
       if (!parsed || typeof parsed !== 'object') return null;
@@ -6940,6 +6784,7 @@ if (btnRefreshLyrics) {
   }
 
   function saveStoredOutput(deviceId, label, isDefault) {
+    if (!preferencesAllowed()) return;
     try {
       localStorage.setItem(storageKey, JSON.stringify({
         deviceId: String(deviceId || ''),

@@ -41,19 +41,12 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; media-src 'self' blob:; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
+      content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
     />
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
     <meta name="referrer" content="no-referrer" />
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-QK5TQ12FXN"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag() {
-        dataLayer.push(arguments);
-      }
-      gtag("js", new Date());
-      gtag("config", "G-QK5TQ12FXN");
-    </script>
+    <link rel="stylesheet" href="css/consent.css" />
+    <script src="js/consent.js" defer></script>
     <style>
       :root {
         --paper: #f7f3e9;
@@ -2015,9 +2008,22 @@
         letter-spacing: 0.01em;
         transition: color 0.12s, transform 0.12s;
       }
-      .footer-col a:hover {
+      .footer-col a:hover,
+      .footer-col .cookie-inline-settings:hover {
         color: var(--gold-soft);
         transform: translateX(6px);
+      }
+      .footer-col .cookie-inline-settings {
+        display: inline-block;
+        padding: 9px 0;
+        color: inherit;
+        font-weight: 700;
+        font-size: 16px;
+        letter-spacing: 0.01em;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        transition: color 0.12s, transform 0.12s;
+        cursor: pointer;
       }
       .footer-giant {
         font-family: var(--font-display);
@@ -3939,7 +3945,10 @@
           <h4>Others</h4>
           <ul>
             <li><a href="Main.html">Buka website</a></li>
-</ul>
+            <li><a href="privacy-policy.html">Kebijakan Privasi</a></li>
+            <li><a href="terms-of-service.html">Ketentuan Layanan</a></li>
+            <li><button class="cookie-inline-settings" type="button" data-cookie-settings>Pengaturan Privasi</button></li>
+          </ul>
         </div>
       </div>
       <div class="footer-giant" aria-hidden="true">CHIROOT<i>✦</i></div>
@@ -4276,15 +4285,28 @@
       (function () {
         "use strict";
 
+        function preferencesAllowed() {
+          try { return !!(window.ChirootConsent && ChirootConsent.allows('preferences')); } catch (e) { return false; }
+        }
+
+        function playedTracksStorageKey() {
+          try {
+            var owner = String(localStorage.getItem('chiroot_active_account_v1') || '').trim();
+            return 'chiroot_played_tracks_v1:' + (owner ? encodeURIComponent(owner) : 'guest');
+          } catch (e) { return 'chiroot_played_tracks_v1:guest'; }
+        }
+
         function getPlayedOrTemplateTracks() {
           try {
-            var saved = JSON.parse(localStorage.getItem("chiroot_played_tracks_v1") || "[]");
-            if (Array.isArray(saved) && saved.length > 0) {
-              return [
-                saved[0],
-                saved[1] || saved[0],
-                saved[2] || saved[0]
-              ];
+            if (preferencesAllowed()) {
+              var saved = JSON.parse(localStorage.getItem(playedTracksStorageKey()) || "[]");
+              if (Array.isArray(saved) && saved.length > 0) {
+                return [
+                  saved[0],
+                  saved[1] || saved[0],
+                  saved[2] || saved[0]
+                ];
+              }
             }
           } catch (e) {}
           return [
@@ -4724,9 +4746,9 @@
         }
 
         function ogRememberPlayedTrack(track) {
-          if (!track || !track.title) return;
+          if (!track || !track.title || !preferencesAllowed()) return;
           try {
-            var key = 'chiroot_played_tracks_v1';
+            var key = playedTracksStorageKey();
             var prev = JSON.parse(localStorage.getItem(key) || '[]');
             if (!Array.isArray(prev)) prev = [];
             var safeCover = (typeof track.cover === 'string' && (/^https?:\/\//i.test(track.cover) || (track.cover.indexOf('data:image/') === 0 && track.cover.length < 180000))) ? track.cover : '';
@@ -4772,6 +4794,11 @@
             }
           });
         }
+
+        document.addEventListener("chiroot:consent-updated", function () {
+          ogDataUrls = {};
+          applyOgPosters();
+        });
 
         var ogObserver = null;
         function activateIndexOgMode() {

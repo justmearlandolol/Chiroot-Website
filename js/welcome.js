@@ -18,8 +18,6 @@
       window.CHIROOT_CONFIG.SUPABASE_ANON_KEY)) ||
       'sb_publishable_NXhR-MquEMwYDrCBPAOgAQ_MZ4BXQlT');
 
-  var AUTH_KEY = 'chiroot_auth_v1';
-  var PKCE_KEY = 'chiroot_pkce_v1';
   var APP_URL = 'Main.html';
 
   function $(id) { return document.getElementById(id); }
@@ -63,11 +61,11 @@
 
   function readSession() {
     try {
-      var raw = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
-      if (!raw || typeof raw !== 'object') return null;
-      if (typeof raw.access_token !== 'string' || !raw.access_token) return null;
-      if (!raw.user || typeof raw.user.id !== 'string') return null;
-      if (typeof raw.expires_at !== 'number' || raw.expires_at <= Date.now()) return null;
+      var storage = window.ChirootAuthStorage;
+      if (!storage || typeof storage.readSession !== 'function') return null;
+      var raw = storage.readSession();
+      if (!raw || typeof raw.access_token !== 'string' || !raw.access_token ||
+          !raw.user || typeof raw.user.id !== 'string' || Number(raw.expires_at) <= Date.now()) return null;
       return raw;
     } catch (e) { return null; }
   }
@@ -89,7 +87,11 @@
         email: typeof u.email === 'string' && u.email ? u.email : String(fallbackEmail || '')
       }
     };
-    localStorage.setItem(AUTH_KEY, JSON.stringify(session));
+    var storage = window.ChirootAuthStorage;
+    if (!storage || typeof storage.writeSession !== 'function' ||
+        !storage.writeSession(session, { userId: session.user.id, activate: true })) {
+      throw new Error('Sesi tidak dapat disimpan dengan aman di perangkat ini.');
+    }
     return session;
   }
 
@@ -164,20 +166,28 @@
     setStatus(opts.signup ? 'Menyiapkan pendaftaran…' : 'Menyiapkan login…', false, true);
     pkcePair()
       .then(function (pair) {
-        try { sessionStorage.setItem(PKCE_KEY, pair.verifier); } catch (e) {}
-        try { localStorage.setItem(PKCE_KEY + '_backup', pair.verifier); } catch (e) {}
+        var storage = window.ChirootAuthStorage;
+        if (!storage || typeof storage.createOAuthTransaction !== 'function') {
+          throw new Error('Penyimpanan login aman tidak tersedia. Muat ulang halaman dan coba lagi.');
+        }
+        var transactionId = storage.createOAuthTransaction(pair.verifier, {
+          mode: 'login',
+          return_user_id: typeof storage.activeUserId === 'function' ? storage.activeUserId() : ''
+        });
+        var redirect = new URL(appUrlWithParams(), window.location.href);
+        redirect.searchParams.set(storage.OAUTH_TRANSACTION_QUERY || 'chiroot_oauth_tx', transactionId);
         var params = new URLSearchParams();
         params.set('provider', 'google');
         params.set('code_challenge', pair.challenge);
         params.set('code_challenge_method', 'S256');
-        params.set('redirect_to', new URL(appUrlWithParams(), window.location.href).toString());
+        params.set('redirect_to', redirect.toString());
         if (opts.loginHint) params.set('login_hint', opts.loginHint);
         if (opts.pickAccount) params.set('prompt', 'select_account');
         window.location.assign(base() + '/auth/v1/authorize?' + params.toString());
       })
-      .catch(function () {
+      .catch(function (err) {
         setBusy(false);
-        setStatus('Gagal menyiapkan login. Coba lagi.', true, false);
+        setStatus(err && err.message ? err.message : 'Gagal menyiapkan login. Coba lagi.', true, false);
       });
   }
 
@@ -487,7 +497,9 @@
   }
 
   function boot() {
-    // login dibatalkan / ditolak Google
+    // Login dibatalkan/gagal: tampilkan pesannya, pertahankan deep link, dan
+    // tetap pasang kontrol agar pengguna dapat mencoba lagi tanpa reload.
+    var hasAuthError = false;
     try {
       var params = new URLSearchParams(window.location.search);
       if (params.get('error')) {
@@ -496,13 +508,20 @@
           ? 'Login dibatalkan. Silakan coba lagi.'
           : 'Login gagal: ' + (desc || params.get('error'));
         setStatus(msg, true, false);
-        history.replaceState(null, '', window.location.pathname);
-        return; // jangan redirect otomatis saat error
+        var forward = new URLSearchParams();
+        ['song', 'qr', 'mode'].forEach(function (key) {
+          var value = params.get(key);
+          if (value) forward.set(key, value);
+        });
+        var query = forward.toString();
+        history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + (window.location.hash || ''));
+        hasAuthError = true;
       }
     } catch (e) {}
 
-    // sudah punya sesi valid -> langsung ke aplikasi
-    if (readSession()) {
+    // sudah punya sesi valid -> langsung ke aplikasi, kecuali sedang
+    // menampilkan error login agar retry tetap berada di halaman ini.
+    if (!hasAuthError && readSession()) {
       setStatus('Sesi ditemukan, meneruskan ke Chiroot…', false, true);
       window.location.replace(appUrlWithParams());
       return;

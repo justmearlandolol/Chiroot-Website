@@ -4941,7 +4941,7 @@ function caSanitizeProfile(row, expectedUid) {
 
 async function caFetchProfile() {
   const uid = ChirootAuth.session.user.id;
-  const rows = await caApiCall('/rest/v1/profiles?select=*&id=eq.' + encodeURIComponent(uid) + '&limit=1', 'GET');
+  const rows = await caApiCall('/rest/v1/profiles?select=id,display_name,email,pfp,banner_color,description,created_at&id=eq.' + encodeURIComponent(uid) + '&limit=1', 'GET');
   if (!Array.isArray(rows) || !rows.length) return null;
   return caSanitizeProfile(rows[0], uid);
 }

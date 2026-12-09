@@ -1030,7 +1030,7 @@ async function continueAfterSession(){
 async function tryLoadProfile(){
   if (!state.session) return;
   try {
-    const rows = await apiCall('/rest/v1/profiles?select=*&id=eq.' + encodeURIComponent(state.session.user.id) + '&limit=1', 'GET');
+    const rows = await apiCall('/rest/v1/profiles?select=id,display_name,pfp&id=eq.' + encodeURIComponent(state.session.user.id) + '&limit=1', 'GET');
     if (Array.isArray(rows) && rows.length){
       state.profile = {
         display_name: rows[0].display_name || '',
@@ -1205,7 +1205,7 @@ async function loadAllData(){
   const jobs = await Promise.allSettled([
     apiCall('/rest/v1/crate_tracks?select=*&order=position.asc', 'GET'),
     apiCall('/rest/v1/play_events?select=*&order=created_at.desc&limit=1000', 'GET'),
-    apiCall('/rest/v1/profiles?select=*&order=created_at.desc', 'GET'),
+    apiCall('/rest/v1/profiles?select=id,display_name,email,pfp,created_at&order=created_at.desc', 'GET'),
     apiCall('/rest/v1/user_roles?select=*', 'GET'),
     apiCall('/rest/v1/chiroot_admins?select=email,role&order=email.asc', 'GET'),
     apiCall('/rest/v1/chiroot_patch_notes?select=*&order=created_at.desc', 'GET')

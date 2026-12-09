@@ -137,12 +137,12 @@
     return _guestMode.apply(this, arguments);
   };
 
-  /* logout -> welcome.html (bersih-bersih sudah dilakukan caDoSignOut) */
+  /* The account manager owns sign-out and returns to the device account picker.
+     Do not race it with an unconditional welcome.html redirect. */
   var _doSignOut = window.caDoSignOut;
   window.caDoSignOut = function () {
     var r = _doSignOut.apply(this, arguments);
     try { localStorage.removeItem('chiroot_guest_ok'); } catch (e) {}
-    window.setTimeout(function () { window.location.replace(WELCOME_URL); }, 700);
     return r;
   };
 
@@ -151,8 +151,72 @@
      ================================================================== */
   var SETTINGS_TABLE = '/rest/v1/user_settings';
 
-  function lsGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
-  function lsSet(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
+  function accountStorageId() {
+    try {
+      if (window.ChirootAuth && ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id) return String(ChirootAuth.session.user.id);
+      if (window.ChirootAuthStorage) return String(ChirootAuthStorage.activeUserId() || '');
+    } catch (e) {}
+    return '';
+  }
+  function accountStorageKey(key, id) {
+    var owner = String(id || accountStorageId() || '');
+    return String(key) + ':' + (owner ? encodeURIComponent(owner) : 'guest');
+  }
+  function localPreferencesAllowed() {
+    try { return !!(window.ChirootConsent && ChirootConsent.allows('preferences')); } catch (e) { return false; }
+  }
+  function lsGet(key) {
+    if (!localPreferencesAllowed()) return null;
+    try {
+      var owner = accountStorageId();
+      var scoped = accountStorageKey(key, owner);
+      var value = localStorage.getItem(scoped);
+      if (value !== null) return value;
+      // One-time migration only for the account proven by the legacy auth key.
+      var legacyOwner = (typeof caLegacyAuthIdAtLoad !== 'undefined') ? String(caLegacyAuthIdAtLoad || '') : '';
+      if (owner && legacyOwner === owner) {
+        value = localStorage.getItem(key);
+        if (value !== null) {
+          localStorage.setItem(scoped, value);
+          localStorage.removeItem(key);
+          return value;
+        }
+      }
+      return null;
+    } catch (e) { return null; }
+  }
+  function lsSet(key, val) {
+    if (!localPreferencesAllowed()) return;
+    try { localStorage.setItem(accountStorageKey(key), val); } catch (e) {}
+  }
+
+  document.addEventListener('chiroot:consent-updated', function (event) {
+    var detail = event && event.detail || {};
+    var allowed = !!(detail.categories && detail.categories.preferences);
+    var keys = ['chiroot_theme_v1', 'chiroot_display_v1', 'chiroot_sidebar_v1'];
+    if (allowed) {
+      applyTheme(currentTheme());
+      applyDisplay(currentDisplay());
+      if (authed()) loadRemoteSettings();
+      return;
+    }
+    // Consent is device-wide: clear local preference copies for every account,
+    // including unscoped legacy keys, while leaving account/cloud settings intact.
+    keys.forEach(function (base) {
+      try { localStorage.removeItem(base); } catch (e) {}
+      try {
+        for (var i = localStorage.length - 1; i >= 0; i--) {
+          var key = localStorage.key(i);
+          if (key && key.indexOf(base + ':') === 0) localStorage.removeItem(key);
+        }
+      } catch (e) {}
+    });
+    applyTheme('dark');
+    applyDisplay('gramophone');
+    // The toggle controls device-local preference storage. Account-scoped
+    // user_settings remain available and synced as described in the consent UI.
+    if (authed()) loadRemoteSettings();
+  });
 
   var OS_LIGHT_MQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
 
@@ -400,21 +464,25 @@
   }
 
   function storageCopy(sourceBucket, sourceKey, destBucket, destKey) {
-    return fetch(caBase() + '/storage/v1/object/copy', {
+    var url = caBase() + '/storage/v1/object/copy';
+    var options = {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'apikey': caApiKey(), 'Authorization': 'Bearer ' + ChirootAuth.session.access_token },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bucketId: sourceBucket, sourceKey: sourceKey, destinationBucket: destBucket, destinationKey: destKey })
-    }).then(function (res) {
+    };
+    var request = typeof caFetch === 'function' ? caFetch(url, options) : fetch(url, options);
+    return request.then(function (res) {
       if (!res.ok) throw new Error('Copy storage gagal (HTTP ' + res.status + ')');
       return true;
     });
   }
 
   function storageDeleteIn(bucket, key) {
-    return fetch(caBase() + '/storage/v1/object/' + bucket + '/' + key, {
-      method: 'DELETE',
-      headers: { 'apikey': caApiKey(), 'Authorization': 'Bearer ' + ChirootAuth.session.access_token }
-    }).catch(function () {});
+    var url = caBase() + '/storage/v1/object/' + bucket + '/' + key;
+    var request = typeof caFetch === 'function'
+      ? caFetch(url, { method: 'DELETE' })
+      : fetch(url, { method: 'DELETE', headers: { apikey: caApiKey(), Authorization: 'Bearer ' + ChirootAuth.session.access_token } });
+    return request.catch(function () {});
   }
 
   /* ==================================================================
@@ -1230,6 +1298,10 @@
   }
 
   wrapHook('onProfileReady', function () {
+    // The page may have booted before an OAuth callback selected its final
+    // account. Re-apply that account's local preferences before remote sync.
+    applyTheme(currentTheme());
+    applyDisplay(currentDisplay());
     loadRemoteSettings();
     renderProfileBox();
     refreshLikeStates();
