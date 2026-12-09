@@ -385,7 +385,7 @@
      The default landing route is Discover, which is also where the account
      lands after a successful login (see ChirootAuth.onSignedIn below).
      ================================================================== */
-  var ROUTES = ['home', 'discover', 'search', 'library', 'songs', 'liked', 'playlists', 'playlist', 'settings', 'studio'];
+  var ROUTES = ['home', 'discover', 'search', 'artist', 'library', 'songs', 'liked', 'playlists', 'playlist', 'settings', 'studio'];
   var DEFAULT_ROUTE = 'discover';
   var ROUTE_ALIASES = { liked: 'library', playlists: 'library' };
   var stopQrCameraHook = null;
@@ -433,6 +433,7 @@
     });
     if (view === 'discover') refreshDiscoverHome();
     if (view === 'search') refreshSearchHome();
+    if (view === 'artist') renderArtistRoute();
     if (view === 'library') { renderLibraryTab(); refreshLikes(); if (libraryTab() === 'playlists') refreshMyPlaylists(); }
     if (r === 'songs') refreshSongs();
     if (r === 'playlist') refreshPlaylistDetail();
@@ -440,6 +441,27 @@
     if (r === 'studio') mountStudio();
     closeSongMenus();
     window.scrollTo(0, 0);
+  }
+
+  /* Deep link: #/artist/<name>. The name travels in the hash so the page
+     survives a reload and can be shared. */
+  function hashArtistName() {
+    var raw = String(window.location.hash || '').replace(/^#\/?/, '');
+    var parts = raw.split('/');
+    if (parts[0] !== 'artist' || !parts[1]) return '';
+    try { return decodeURIComponent(parts.slice(1).join('/')).trim(); } catch (e) { return parts.slice(1).join('/').trim(); }
+  }
+
+  function renderArtistRoute() {
+    var fromHash = hashArtistName();
+    if (fromHash && fromHash !== artistName) {
+      artistName = fromHash;
+      artistEntries = [];
+      renderArtistView();
+      if (!artistSongs(artistName, discState.items).length) loadArtistSongs();
+      return;
+    }
+    renderArtistView();
   }
 
   /* Your Library tabs: two panels of the same view, no duplicate renderers. */
@@ -767,35 +789,168 @@
     slices.forEach(function (slice) { discState.slices[slice.key] = slice.items; });
   }
 
+  /* Artists come straight from the catalog: a name is only shown if a real
+     `songs.artist` value carries it. The portrait is that artist's own cover —
+     the first one the catalog has for them — so two artists never share a face
+     unless they genuinely share artwork. Rows without an artist are skipped
+     instead of being relabelled, which used to invent names like "Unknown". */
+  function discArtists(rows) {
+    var order = [], byName = Object.create(null);
+    (rows || []).forEach(function (s) {
+      var name = String(s.artist || '').trim();
+      if (!name) return;
+      var key = name.toLowerCase();
+      if (!byName[key]) {
+        byName[key] = { name: name, cover: songCoverUrl(s), songs: [] };
+        order.push(key);
+      }
+      var entry = byName[key];
+      if (!entry.cover) entry.cover = songCoverUrl(s);
+      entry.songs.push(s);
+    });
+    return order.map(function (key) { return byName[key]; });
+  }
+
   function renderDiscArtists(rows) {
     var section = $('disc-artists-section'), box = $('disc-artists');
     if (!section || !box) return;
-    var seen = Object.create(null), artists = [];
-    rows.forEach(function (s) {
-      var name = String(s.artist || '').trim();
-      if (!name || seen[name.toLowerCase()]) return;
-      seen[name.toLowerCase()] = true;
-      artists.push({ name: name, song: s });
-    });
-    artists = artists.slice(0, 12);
+    var artists = discArtists(rows).slice(0, 12);
     if (artists.length < 2) { section.hidden = true; box.innerHTML = ''; return; }
     section.hidden = false;
     box.innerHTML = carouselCards(artists.map(function (a) {
-      return { attr: 'disc-artist', value: a.name, title: a.name, sub: 'Artis',
-        cover: songCoverUrl(a.song), icon: '<span style="font-weight:800;font-size:20px;">' + esc(initials(a.name)) + '</span>' };
+      return { attr: 'disc-artist', value: a.name, title: a.name,
+        sub: a.songs.length + ' lagu',
+        cover: a.cover,
+        icon: '<span class="disc-card-initials">' + esc(initials(a.name)) + '</span>' };
     }), { round: true });
   }
 
-  function renderDiscNew(rows) {
-    var section = $('disc-new-section'), box = $('disc-new');
-    if (!section || !box) return;
-    var latest = rows.slice(0, 12);
-    if (latest.length < 2) { section.hidden = true; box.innerHTML = ''; return; }
-    section.hidden = false;
-    box.innerHTML = carouselCards(latest.map(function (s) {
-      return { attr: 'disc-play', value: s.id, title: s.title,
-        sub: esc(s.artist || 'Chiroot') + (s.published_at ? ' · ' + fmtDate(s.published_at) : ''), cover: songCoverUrl(s) };
-    }));
+  /* ---------- artist profile ----------------------------------------- *
+     Opened from any artist card. The page is built from the catalog rows that
+     carry that artist name, so the portrait, the song count and the tracklist
+     are all real data; nothing is invented for an artist with no songs. */
+  var artistName = '';
+  var artistEntries = [];
+  var artistRequest = 0;
+
+  function artistSongs(name, rows) {
+    var key = String(name || '').trim().toLowerCase();
+    return (rows || []).filter(function (s) { return String(s.artist || '').trim().toLowerCase() === key; });
+  }
+
+  function fmtCount(n) {
+    try { return Number(n || 0).toLocaleString('id-ID'); } catch (e) { return String(n || 0); }
+  }
+
+  function renderArtistView() {
+    var hero = $('artist-hero');
+    if (!hero || !artistName) return;
+    var portrait = $('artist-hero-img');
+    var fallback = $('artist-hero-fallback');
+    var songs = artistSongs(artistName, discState.items.concat(discState.home || []));
+    /* Prefer a cover that belongs to the artist, then any catalog artwork. */
+    var coverSong = songs.filter(function (s) { return !!songCoverUrl(s); })[0];
+    var cover = coverSong ? songCoverUrl(coverSong) : (artistEntries[0] && artistEntries[0].cover) || null;
+    if (portrait) {
+      if (cover) {
+        portrait.src = cover;
+        portrait.hidden = false;
+        portrait.alt = 'Potret ' + artistName;
+      } else {
+        portrait.removeAttribute('src');
+        portrait.hidden = true;
+      }
+    }
+    if (fallback) {
+      fallback.textContent = initials(artistName);
+      fallback.hidden = !!cover;
+    }
+    var total = 0;
+    songs.forEach(function (s) { total += Number(s.play_count || 0) || 0; });
+    var stats = $('artist-stats');
+    if (stats) {
+      stats.innerHTML = '<strong>' + esc(fmtCount(songs.length)) + '</strong> lagu di katalog' +
+        (total ? ' · <strong>' + esc(fmtCount(total)) + '</strong> diputar' : '');
+    }
+    var nameEl = $('artist-page-name');
+    if (nameEl) nameEl.textContent = artistName || 'Artis';
+    var playBtn = $('artist-play');
+    if (playBtn) playBtn.disabled = !songs.length;
+    if (typeof paintFollow === 'function') paintFollow();
+    var state = $('artist-state');
+    var list = $('artist-tracks');
+    if (list) {
+      list.innerHTML = songs.map(function (s) {
+        var added = addedStatus(s.id);
+        return '<li class="artist-track' + (isSongPlaying(s.id) ? ' playing' : '') + '" data-artist-song="' + esc(s.id) + '">' +
+          '<span class="artist-track-no" aria-hidden="true"></span>' +
+          '<span class="artist-track-cover">' + (songCoverUrl(s) ? '<img src="' + esc(songCoverUrl(s)) + '" alt="" loading="lazy" onerror="this.remove()">' : ICONS.note) + '</span>' +
+          '<span class="artist-track-meta">' +
+            '<span class="artist-track-title">' + esc(s.title) + '</span>' +
+            '<span class="artist-track-sub">' + esc(fmtDur(s.duration_seconds) || '—') + '</span>' +
+          '</span>' +
+          '<span class="artist-track-actions">' +
+            '<span class="artist-track-status">' + added + '</span>' +
+            '<button type="button" class="artist-track-like' + (likedIds[s.id] ? ' is-liked' : '') + '" data-artist-like="' + esc(s.id) + '" aria-pressed="' + (likedIds[s.id] ? 'true' : 'false') + '" aria-label="Suka lagu">' +
+              '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.4 4.8 13.4a4.7 4.7 0 0 1 0-6.7 4.8 4.8 0 0 1 6.7 0l.5.5.5-.5a4.8 4.8 0 0 1 6.7 0 4.7 4.7 0 0 1 0 6.7z"/></svg>' +
+            '</button>' +
+            '<button type="button" class="artist-track-play" data-artist-song-play="' + esc(s.id) + '" aria-label="Putar ' + esc(s.title) + '">' + ICONS.play + '</button>' +
+          '</span>' +
+        '</li>';
+      }).join('');
+    }
+    if (state) {
+      if (!songs.length) {
+        state.innerHTML = '<strong>Belum ada lagu</strong>Artis ini belum punya lagu publik di katalog.';
+        state.style.display = 'block';
+      } else {
+        state.style.display = 'none';
+      }
+    }
+    /* Numbering is CSS-driven so the "playing" row can show an animated equaliser. */
+    var index = 0;
+    if (list) list.querySelectorAll('.artist-track').forEach(function (li) {
+      index += 1;
+      var no = li.querySelector('.artist-track-no');
+      if (no) no.setAttribute('data-n', String(index));
+    });
+  }
+
+  function openArtist(name) {
+    artistName = String(name || '').trim();
+    if (!artistName) return;
+    artistEntries = discArtists(discState.items.concat(discState.home || []))
+      .filter(function (a) { return a.name.toLowerCase() === artistName.toLowerCase(); });
+    navigate('artist/' + encodeURIComponent(artistName));
+    renderArtistView();
+    /* Cold open (deep link, or the catalog has not loaded yet): fetch the
+       artist's songs directly so the page is never empty by accident. */
+    if (!artistSongs(artistName, discState.items).length) loadArtistSongs();
+  }
+
+  function loadArtistSongs() {
+    var request = ++artistRequest;
+    var state = $('artist-state');
+    if (state) {
+      state.innerHTML = '<span class="crd-spin"></span><br>Memuat lagu ' + esc(artistName) + '…';
+      state.style.display = 'block';
+    }
+    var q = SONGS + '?select=' + SONG_SELECT + '&visibility=eq.public&artist=ilike.' + encodeURIComponent(artistName) +
+      '&order=published_at.desc.nullslast&limit=50';
+    publicApi(q).then(function (rows) {
+      if (request !== artistRequest) return;
+      discState.home = (discState.home || []).concat(rows || []);
+      renderArtistView();
+    }).catch(function (err) {
+      if (request !== artistRequest) return;
+      if (state) {
+        state.innerHTML = '<strong>Gagal memuat artis</strong>' + esc(err && err.message ? err.message : 'Periksa koneksi internet kamu.') +
+          '<br><button class="song-btn" id="artist-retry" style="margin-top:10px;">↻ Coba lagi</button>';
+        state.style.display = 'block';
+        var retry = $('artist-retry');
+        if (retry) retry.addEventListener('click', loadArtistSongs);
+      }
+    });
   }
 
   function renderDiscMixes(rows) {
@@ -849,7 +1004,6 @@
       renderDiscMixes(rows);
       renderDiscMade(rows);
       renderDiscArtists(rows);
-      renderDiscNew(rows);
       loadAllSongs(true);
     }).catch(function (err) {
       if (request !== discState.homeRequest) return;
@@ -909,27 +1063,61 @@
     }
     if (typeof closeSongMenus === 'function') closeSongMenus();
     stateEl.style.display = 'none';
+    var countEl = $('disc-all-count');
+    if (countEl) countEl.textContent = items.length + ' lagu';
     listEl.innerHTML = items.map(function (s, i) {
       var cover = songCoverUrl(s);
-      var added = addedBadge(s.id);
-      return '<li class="song-row' + (isSongPlaying(s.id) ? ' playing' : '') + '" data-song-idx="' + i + '">' +
-        '<div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</div>' +
-        '<div class="song-meta">' +
-          '<p class="song-title">' + esc(s.title) + ' ' + added + '</p>' +
-          '<p class="song-sub">' + esc(s.artist || s.owner_name || 'Pengguna Chiroot') +
-            (s.album ? ' · ' + esc(s.album) : '') +
+      var liked = !!likedIds[s.id];
+      var playing = isSongPlaying(s.id) && !audio.paused;
+      return '<li class="disc-tile' + (isSongPlaying(s.id) ? ' playing' : '') + (playing ? ' is-live' : '') + '" data-song-idx="' + i + '">' +
+        '<button type="button" class="disc-tile-art" data-song-play="' + i + '" aria-label="Putar ' + esc(s.title) + '">' +
+          (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '<span class="disc-tile-fallback">' + ICONS.note + '</span>') +
+          '<span class="disc-tile-veil" aria-hidden="true"></span>' +
+          '<span class="disc-tile-play" aria-hidden="true"><span class="disc-eq"><i></i><i></i><i></i><i></i></span>' + ICONS.play + '</span>' +
+        '</button>' +
+        '<div class="disc-tile-body">' +
+          '<p class="disc-tile-title">' + esc(s.title) + '</p>' +
+          '<p class="disc-tile-sub">' + esc(s.artist || s.owner_name || 'Pengguna Chiroot') +
             (s.duration_seconds ? ' · ' + esc(fmtDur(s.duration_seconds)) : '') + '</p>' +
-        '</div>' +
-        '<div class="song-actions">' +
-          '<button type="button" class="song-btn primary" data-song-play="' + i + '">' + ICONS.play + ' Putar</button>' +
-          '<details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel">' +
-          '<button type="button" data-add-source="discover" data-add-index="' + i + '">＋ Tambah ke playlist</button>' +
-          '<button type="button" data-like-source="discover" data-like-index="' + i + '">♡ Suka / batal suka</button>' +
-          '<button type="button" data-song-share="' + i + '">Salin link</button>' +
-          '</div></details>' +
+          '<div class="disc-tile-row">' +
+            '<button type="button" class="disc-tile-like' + (liked ? ' is-liked' : '') + '" data-tile-like="' + i + '"' +
+              ' aria-pressed="' + (liked ? 'true' : 'false') + '" aria-label="' + (liked ? 'Hapus dari Liked Songs' : 'Suka lagu') + '">' +
+              '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.4 4.8 13.4a4.7 4.7 0 0 1 0-6.7 4.8 4.8 0 0 1 6.7 0l.5.5.5-.5a4.8 4.8 0 0 1 6.7 0 4.7 4.7 0 0 1 0 6.7z"/></svg>' +
+            '</button>' +
+            '<span class="disc-tile-status">' + addedStatus(s.id) + '</span>' +
+            '<details class="song-menu disc-tile-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel">' +
+              '<button type="button" data-add-source="discover" data-add-index="' + i + '">＋ Tambah ke playlist</button>' +
+              '<button type="button" data-like-source="discover" data-like-index="' + i + '">' + (liked ? '♥ Hapus dari Liked Songs' : '♡ Tambah ke Liked Songs') + '</button>' +
+              '<button type="button" data-song-share="' + i + '">Salin link</button>' +
+            '</div></details>' +
+          '</div>' +
         '</div>' +
       '</li>';
     }).join('');
+    syncDiscTileState();
+  }
+
+  /* Keeps the grid honest about playback and likes without re-rendering the
+     whole list (a re-render would close open menus and steal scroll). */
+  function syncDiscTileState() {
+    var listEl = $('disc-list');
+    if (!listEl) return;
+    var paused = typeof audio !== 'undefined' && audio && audio.paused;
+    listEl.querySelectorAll('.disc-tile').forEach(function (tile) {
+      var i = Number(tile.getAttribute('data-song-idx'));
+      var song = discState.items[i];
+      if (!song) return;
+      var playing = isSongPlaying(song.id);
+      tile.classList.toggle('playing', !!playing);
+      tile.classList.toggle('is-live', !!playing && !paused);
+      var like = tile.querySelector('.disc-tile-like');
+      if (like) {
+        var liked = !!likedIds[song.id];
+        like.classList.toggle('is-liked', liked);
+        like.setAttribute('aria-pressed', liked ? 'true' : 'false');
+        like.setAttribute('aria-label', liked ? 'Hapus dari Liked Songs' : 'Suka lagu');
+      }
+    });
   }
 
   /* Backwards-compatible alias: other modules still call refreshDiscover(). */
@@ -1172,11 +1360,66 @@
     }
     var artist = e.target.closest('[data-disc-artist]');
     if (artist) {
-      searchState.query = artist.getAttribute('data-disc-artist');
-      var input = $('search-input');
-      if (input) input.value = searchState.query;
-      navigate('search');
-      runSearch(searchState.query);
+      e.preventDefault();
+      openArtist(artist.getAttribute('data-disc-artist'));
+      return;
+    }
+    /* Playing from the "Semua lagu" grid. The button sits inside the tile, so
+       the row click must not also fire. */
+    var tilePlay = e.target.closest('[data-song-play]');
+    if (tilePlay) {
+      e.preventDefault();
+      var playIdx = Number(tilePlay.getAttribute('data-song-play'));
+      var tileSong = discState.items[playIdx];
+      if (!tileSong) return;
+      if (isSongPlaying(tileSong.id) && !audio.paused) { pause(); }
+      else {
+        playSong(tileSong);
+        recordRecent('song', { song_id: tileSong.id, label: tileSong.title, subtitle: tileSong.artist || '', cover_url: songCoverUrl(tileSong) });
+      }
+      syncDiscTileState();
+      return;
+    }
+    /* Heart on a catalogue tile. A distinct attribute keeps it clear of the
+       older song-id [data-disc-like] handler above. */
+    var tileLike = e.target.closest('[data-tile-like]');
+    if (tileLike) {
+      e.preventDefault();
+      var likeIdx = Number(tileLike.getAttribute('data-tile-like'));
+      var likeSong = discState.items[likeIdx];
+      if (!likeSong) return;
+      if (!authed()) { showToast('Login untuk menyukai lagu.'); return; }
+      /* Optimistic: the heart fills (or empties) immediately; the request then
+         reconciles. A failure reloads the like set so the UI cannot lie. */
+      if (likedIds[likeSong.id]) delete likedIds[likeSong.id];
+      else likedIds[likeSong.id] = true;
+      syncDiscTileState();
+      toggleLike(likeSong);
+      window.setTimeout(function () { syncDiscTileState(); }, 900);
+      return;
+    }
+    /* Artist page: row click plays, its own heart likes, its play button plays. */
+    var artistRow = e.target.closest('[data-artist-song]');
+    if (artistRow && !e.target.closest('[data-artist-like]')) {
+      var rowSong = artistSongs(artistName, discState.items.concat(discState.home || []))
+        .filter(function (x) { return String(x.id) === String(artistRow.getAttribute('data-artist-song')); })[0];
+      if (rowSong) playAllFromList(artistSongs(artistName, discState.items.concat(discState.home || [])));
+      return;
+    }
+    var artistPlayBtn = e.target.closest('[data-artist-song-play]');
+    if (artistPlayBtn) {
+      e.preventDefault();
+      var apSong = artistSongs(artistName, discState.items.concat(discState.home || []))
+        .filter(function (x) { return String(x.id) === String(artistPlayBtn.getAttribute('data-artist-song-play')); })[0];
+      if (apSong) playAllFromList([apSong]);
+      return;
+    }
+    var artistLike = e.target.closest('[data-artist-like]');
+    if (artistLike) {
+      e.preventDefault();
+      var likeId = artistLike.getAttribute('data-artist-like');
+      var found = discState.items.concat(discState.home || []).filter(function (x) { return String(x.id) === String(likeId); })[0];
+      if (found) toggleLike(found);
       return;
     }
     var slice = e.target.closest('[data-disc-slice]');
@@ -1203,6 +1446,7 @@
     loadAllSongs(true);
   });
   $('disc-more') && $('disc-more').addEventListener('click', function () { loadAllSongs(false); });
+
   $('disc-avatar') && $('disc-avatar').addEventListener('click', function () { navigate('settings'); });
 
   /* ==================================================================
@@ -1393,15 +1637,21 @@
       var seen = Object.create(null), artists = [];
       songs.forEach(function (s) {
         var n = String(s.artist || '').trim();
-        if (!n || seen[n.toLowerCase()]) return;
-        seen[n.toLowerCase()] = true;
-        artists.push(n);
+        var key = String(n || '').trim();
+        if (!key || seen[key.toLowerCase()]) return;
+        seen[key.toLowerCase()] = true;
+        artists.push({ name: key, cover: songCoverUrl(s), count: 0 });
       });
       if (artists.length) {
+        artists.forEach(function (a) {
+          a.count = songs.filter(function (s) {
+            return String(s.artist || '').trim().toLowerCase() === a.name.toLowerCase();
+          }).length;
+        });
         html += '<div class="search-group"><h3 class="search-group-title">Artis <span>' + artists.length + '</span></h3>' +
           '<div class="disc-carousel">' + carouselCards(artists.slice(0, 12).map(function (n) {
-            return { attr: 'disc-artist', value: n, title: n, sub: 'Artis', cover: null,
-              icon: '<span style="font-weight:800;font-size:20px;">' + esc(initials(n)) + '</span>' };
+            return { attr: 'disc-artist', value: n.name, title: n.name, sub: n.count + ' lagu',
+              cover: n.cover, icon: '<span class="disc-card-initials">' + esc(initials(n.name)) + '</span>' };
           }), { round: true }) + '</div></div>';
       }
     }
@@ -2067,6 +2317,44 @@
     }
   });
 
+  /* ---------- artist page controls ----------------------------------- */
+  var FOLLOW_KEY = 'chiroot_followed_artists_v1';
+  function followedArtists() {
+    try { return JSON.parse(localStorage.getItem(FOLLOW_KEY) || '[]') || []; } catch (e) { return []; }
+  }
+  function isFollowing(name) {
+    var key = String(name || '').toLowerCase();
+    return followedArtists().some(function (n) { return String(n).toLowerCase() === key; });
+  }
+  function setFollowing(name, on) {
+    var list = followedArtists().filter(function (n) { return String(n).toLowerCase() !== String(name).toLowerCase(); });
+    if (on) list.push(name);
+    try { localStorage.setItem(FOLLOW_KEY, JSON.stringify(list.slice(-100))); } catch (e) {}
+    paintFollow();
+  }
+  function paintFollow() {
+    var btn = $('artist-follow'), label = $('artist-follow-label');
+    if (!btn) return;
+    var on = isFollowing(artistName);
+    btn.classList.toggle('is-following', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (label) label.textContent = on ? 'Diikuti' : 'Ikuti';
+  }
+  on('artist-follow', 'click', function () {
+    if (!artistName) return;
+    var following = !isFollowing(artistName);
+    setFollowing(artistName, following);
+    showToast(following ? 'Mengikuti ' + artistName : 'Berhenti mengikuti ' + artistName);
+  });
+  on('artist-play', 'click', function () {
+    var songs = artistSongs(artistName, discState.items.concat(discState.home || []));
+    if (songs.length) playAllFromList(songs);
+  });
+  on('artist-back', 'click', function () {
+    if (window.history.length > 1) window.history.back();
+    else navigate('discover');
+  });
+
   /* ==================================================================
      9. SIDEBAR / PROFIL / BOTTOM NAV
      ================================================================== */
@@ -2274,10 +2562,20 @@
       return rows && rows.length ? caApiCall(path, 'DELETE').then(function () { return false; }) :
         caApiCall('/rest/v1/song_likes', 'POST', { user_id: owner, song_id: song.id }).then(function () { return true; });
     }).then(function (liked) {
-      if (uid() === owner && likeStateOwner === owner) { if (liked) likedIds[song.id] = true; else delete likedIds[song.id]; updateLikeLabels(); }
+      if (uid() === owner && likeStateOwner === owner) {
+        if (liked) likedIds[song.id] = true; else delete likedIds[song.id];
+        updateLikeLabels();
+        try { syncDiscTileState(); } catch (e) {}
+        try { if (artistName) renderArtistView(); } catch (e) {}
+      }
       showToast(liked ? 'Ditambahkan ke Liked Songs ✓' : 'Dihapus dari Liked Songs');
       if (currentRoute() === 'liked' && likesOwner === owner) refreshLikes();
-    }).catch(function (err) { showToast('Gagal menyimpan: ' + (err.message || err)); });
+    }).catch(function (err) {
+      showToast('Gagal menyimpan: ' + (err.message || err));
+      /* The optimistic heart was wrong: reload the authoritative set. */
+      try { refreshLikeStates(); } catch (e) {}
+      try { syncDiscTileState(); } catch (e) {}
+    });
   }
   function closeSongMenus(except) {
     if (activeSongPanel && activeSongMenu !== except) {
@@ -2464,6 +2762,14 @@
     seek.addEventListener('input', function () { if (Number.isFinite(audio.duration)) audio.currentTime = audio.duration * Number(seek.value) / 100; });
     volume.addEventListener('input', function () { audio.volume = Number(volume.value); });
     ['loadstart', 'loadedmetadata', 'timeupdate', 'play', 'pause', 'ended', 'emptied', 'volumechange', 'error'].forEach(function (event) { audio.addEventListener(event, sync); });
+    /* The Discover grid and the artist page show a playing animation, so they
+       follow the same play/pause/ended events the transport bar uses. */
+    ['play', 'pause', 'ended', 'emptied'].forEach(function (event) {
+      audio.addEventListener(event, function () {
+        try { syncDiscTileState(); } catch (e) {}
+        try { if (artistName) renderArtistView(); } catch (e) {}
+      });
+    });
     audio.addEventListener('error', function () { if (audio.getAttribute('src')) showToast('Audio tidak tersedia. Coba lagi.'); });
     sync();
   })();

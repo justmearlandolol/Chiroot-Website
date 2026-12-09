@@ -20,17 +20,16 @@ function setup(options = {}) {
   ].join('\n');
 
   const ids = ['disc-greeting', 'disc-avatar', 'disc-feature-wrap', 'disc-quick-section', 'disc-quick',
-    'disc-mixes-section', 'disc-mixes', 'disc-artists-section', 'disc-artists', 'disc-new-section',
-    'disc-new', 'disc-list', 'disc-state', 'disc-more', 'disc-sort',
+    'disc-mixes-section', 'disc-mixes', 'disc-artists-section', 'disc-artists',
+    'disc-list', 'disc-all-count', 'disc-state', 'disc-more', 'disc-sort',
     'search-input', 'search-clear', 'search-results', 'search-sections', 'search-state',
     'search-recents', 'search-remove-all', 'recent-list', 'search-empty', 'search-empty-art',
     'search-recents-state'];
-  const el = Object.fromEntries(ids.map(id => [id, { innerHTML: '', textContent: '', hidden: false, style: {}, value: '', addEventListener() {}, querySelector: () => null }]));
+  const el = Object.fromEntries(ids.map(id => [id, { innerHTML: '', textContent: '', hidden: false, style: {}, value: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] }]));
   el['search-empty'].querySelector = () => ({ textContent: '' });
   el['disc-quick-section'].hidden = true;
   el['disc-mixes-section'].hidden = true;
   el['disc-artists-section'].hidden = true;
-  el['disc-new-section'].hidden = true;
 
   const calls = [];
   const rows = options.rows || [];
@@ -148,9 +147,12 @@ test('an empty catalog shows an honest empty feature, never a demo list', () => 
 
   ctx.renderDiscArtists([song('a1')]);
   assert.equal(el['disc-artists-section'].hidden, true, 'a single artist is not a "popular artists" rail');
+});
 
-  ctx.renderDiscNew([song('a1')]);
-  assert.equal(el['disc-new-section'].hidden, true, 'one release is not a "new releases" rail');
+test('the New releases rail is gone: the catalogue grid replaced it', () => {
+  assert.ok(!fs.readFileSync('Main.html', 'utf8').includes('disc-new-section'),
+    'no second, duplicate catalogue list');
+  assert.ok(!('renderDiscNew' in setup({}).ctx), 'and no renderer left behind');
 });
 
 test('Discover sections build from the catalog and hide below their threshold', () => {
@@ -164,10 +166,6 @@ test('Discover sections build from the catalog and hide below their threshold', 
   ctx.renderDiscArtists(rows);
   assert.equal(el['disc-artists-section'].hidden, false);
   assert.match(el['disc-artists'].innerHTML, /data-disc-artist="Artist a1"/);
-
-  ctx.renderDiscNew(rows);
-  assert.equal(el['disc-new-section'].hidden, false);
-  assert.match(el['disc-new'].innerHTML, /data-disc-play="a2"/);
 });
 
 test('Discover mixes are built from the user collection, not hardcoded playlists', () => {
@@ -345,4 +343,48 @@ test('a failed membership read leaves the status off instead of breaking search'
   ctx.caApiCall = async () => { throw new Error('rpc missing'); };
   await ctx.refreshPlaylistMembership();
   assert.equal(ctx.inAnyPlaylist('a1'), false);
+});
+
+/* ------------------- catalogue grid, likes, artist page ------------------ */
+
+test('the catalogue is a cover grid: every tile plays and has its own heart', () => {
+  const { ctx, el } = setup({ rows: [song('a1'), song('a2')] });
+  ctx.discState.items = [song('a1'), song('a2')];
+  ctx.discState.loaded = true;
+  ctx.renderAllSongs();
+
+  const html = el['disc-list'].innerHTML;
+  assert.ok(!html.includes('<ul'), 'no leftover list markup');
+  assert.equal((html.match(/class="disc-tile(?![-\w])/g) || []).length, 2, 'one tile per song');
+  assert.equal((html.match(/disc-tile-art/g) || []).length, 2, 'each tile has a large cover button');
+  assert.equal((html.match(/data-song-play="/g) || []).length, 2, 'the cover is the play target');
+  assert.equal((html.match(/data-tile-like="/g) || []).length, 2, 'each tile has its own heart');
+  assert.match(html, /aria-pressed="false"/, 'the heart starts unpressed');
+  assert.equal(el['disc-all-count'].textContent, '2 lagu');
+});
+
+test('a liked song renders a filled heart and the pressed state', () => {
+  const { ctx, el } = setup({ rows: [song('a1')], user: 'u1', likedIds: { a1: true } });
+  ctx.discState.items = [song('a1')];
+  ctx.renderAllSongs();
+  assert.match(el['disc-list'].innerHTML, /disc-tile-like is-liked/);
+  assert.match(el['disc-list'].innerHTML, /aria-pressed="true"/);
+});
+
+test('artist tiles use each artist\'s own artwork and never invent a name', () => {
+  const rows = [
+    { ...song('a1'), artist: "Her's", cover_path: 'a/1.jpg' },
+    { ...song('a2'), artist: 'EVE', cover_path: 'b/2.jpg' },
+    { ...song('a3'), artist: "Her's", cover_path: 'a/3.jpg' },
+    { ...song('a4'), artist: '   ', cover_path: 'c/4.jpg' },
+  ];
+  const artists = setup({}).ctx.discArtists(rows);
+  assert.equal(artists.map(a => a.name).join('|'), "Her's|EVE", 'blank artists are skipped, not relabelled');
+  assert.equal(artists[0].songs.length, 2, 'songs are grouped per artist');
+  const { ctx, el } = setup({ rows });
+  ctx.renderDiscArtists(rows);
+  const html = el['disc-artists'].innerHTML;
+  assert.match(html, /data-disc-artist="Her&#39;s"/, 'the card opens that artist');
+  assert.match(html, /disc-card-round/, 'portraits stay circular');
+  assert.match(html, /2 lagu/, 'the subtitle counts real songs');
 });

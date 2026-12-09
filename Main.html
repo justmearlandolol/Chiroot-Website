@@ -501,24 +501,19 @@
       <div class="disc-carousel" id="disc-artists"></div>
     </section>
 
-    <section class="disc-section" id="disc-new-section" hidden aria-labelledby="disc-new-title">
-      <div class="disc-section-head">
-        <h2 class="disc-section-title" id="disc-new-title">New releases</h2>
-        <button type="button" class="disc-see-all" data-route="search">Cari semua <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-      </div>
-      <div class="disc-carousel" id="disc-new"></div>
-    </section>
-
     <section class="disc-section" id="disc-all-section" aria-labelledby="disc-all-title">
       <div class="disc-section-head">
         <h2 class="disc-section-title" id="disc-all-title">Semua lagu</h2>
-        <select class="crd-sort" id="disc-sort" aria-label="Urutkan lagu">
-          <option value="newest">Terbaru</option>
-          <option value="oldest">Terlama</option>
-          <option value="title">Judul A–Z</option>
-        </select>
+        <div class="disc-all-tools">
+          <span class="disc-all-count" id="disc-all-count"></span>
+          <select class="crd-sort" id="disc-sort" aria-label="Urutkan lagu">
+            <option value="newest">Terbaru</option>
+            <option value="oldest">Terlama</option>
+            <option value="title">Judul A–Z</option>
+          </select>
+        </div>
       </div>
-      <ul class="song-list" id="disc-list"></ul>
+      <div class="disc-grid" id="disc-list"></div>
       <div class="crd-state" id="disc-state" style="display:none;"></div>
       <button type="button" class="crd-more" id="disc-more" style="display:none;">Muat lagi</button>
     </section>
@@ -527,6 +522,45 @@
       <h2 class="disc-section-title" id="disc-pl-title">Playlist publik</h2>
       <div id="public-playlist-state" class="crd-state" aria-live="polite"></div>
       <div class="playlist-grid" id="public-playlist-list"></div>
+    </section>
+  </section>
+
+  <section class="app-view app-view-artist" data-view="artist" id="view-artist" aria-label="Artis">
+    <div class="artist-head">
+      <button type="button" class="artist-back" id="artist-back" aria-label="Kembali">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+        <span>Kembali</span>
+      </button>
+    </div>
+    <div class="artist-hero" id="artist-hero">
+      <div class="artist-hero-art">
+        <span class="artist-hero-fallback" id="artist-hero-fallback">♪</span>
+        <img id="artist-hero-img" alt="" hidden>
+      </div>
+      <div class="artist-hero-info">
+        <p class="artist-verified">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/></svg>
+          <span>Artis terverifikasi</span>
+        </p>
+        <h1 class="artist-name" id="artist-page-name">Artis</h1>
+        <p class="artist-stats" id="artist-stats"></p>
+        <div class="artist-actions">
+          <button type="button" class="artist-play" id="artist-play">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+            <span>Putar</span>
+          </button>
+          <button type="button" class="artist-follow" id="artist-follow" aria-pressed="false">
+            <span id="artist-follow-label">Ikuti</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <section class="disc-section artist-songs" aria-labelledby="artist-popular-title">
+      <div class="disc-section-head">
+        <h2 class="disc-section-title" id="artist-popular-title">Populer</h2>
+      </div>
+      <ol class="artist-tracklist" id="artist-tracks"></ol>
+      <div class="crd-state" id="artist-state" style="display:none;"></div>
     </section>
   </section>
 
