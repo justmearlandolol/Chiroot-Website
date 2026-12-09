@@ -94,7 +94,6 @@ create table public.songs (
   owner_name text,
   title text not null default 'Untitled',
   artist text,
-  album text,
   duration_seconds numeric,
   audio_path text not null default '',
   cover_path text,

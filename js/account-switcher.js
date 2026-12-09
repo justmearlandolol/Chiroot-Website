@@ -690,7 +690,15 @@ function caLoginFallbackUrl(message) {
 }
 
 function caShowLoginFallback(message) {
-  window.location.replace(caLoginFallbackUrl(message));
+  const url = caLoginFallbackUrl(message);
+  /* welcome.html redirects to the full app URL, not the bare page name. The
+     full reload that caused was how a half-finished boot ended up showing an
+     empty shell with no way back to sign-in, so always navigate this tab. */
+  try {
+    window.location.assign(url);
+  } catch (e) {
+    window.location.replace(url);
+  }
 }
 
 function caInitAccountSwitcher() {

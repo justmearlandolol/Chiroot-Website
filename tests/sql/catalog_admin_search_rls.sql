@@ -79,6 +79,17 @@ begin
   if not public.chiroot_is_admin() then
     raise exception 'AAL2 administrator was not recognised';
   end if;
+  /* The RPC reads and writes `songs.album`. Production never had that column
+     (the migration adds it), so assert it exists before the call: otherwise a
+     fixture with an invented column would hide a "column does not exist" error
+     that only shows up in production. */
+  if not exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'songs' and column_name = 'album'
+  ) then
+    raise exception 'songs.album is missing: chiroot_catalog_upsert would fail';
+  end if;
+
   created := (public.chiroot_catalog_upsert(
     null, '  Studio Track  ', '  Studio Artist ', 'admin/new.mp3', 'admin/new.jpg', 201.5, 'Album X', true)).id;
   if created is null then raise exception 'administrator could not create a catalog row'; end if;
@@ -87,6 +98,10 @@ begin
   end if;
   if not exists (select 1 from public.songs where id = created and title = 'Studio Track' and artist = 'Studio Artist') then
     raise exception 'created row was not trimmed / stored as expected';
+  end if;
+  /* The album reaches the row, and Search/Discover can filter on it. */
+  if not exists (select 1 from public.songs where id = created and album = 'Album X') then
+    raise exception 'album was not stored on the created row';
   end if;
 
   select count(*) into playlist_items_before from public.playlist_items where song_id = created;

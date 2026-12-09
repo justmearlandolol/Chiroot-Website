@@ -3500,8 +3500,12 @@ async function caBootProfileStep(fresh, runId) {
     try { if (typeof window.__chirootLandAfterSignIn === 'function') window.__chirootLandAfterSignIn(); } catch (e) {}
     return;
   }
-  caGateHide();
+  /* A Google session that has no profile row yet is a half-finished signup:
+     the onboarding form is mandatory, so the gate stays up behind it. Closing
+     the gate here is what made a stuck boot look like a skipped login — the
+     overlay vanished with no way back to the login page. */
   caOpenOnboarding();
+  caGateShow('register');
 }
 
 async function caBoot() {
