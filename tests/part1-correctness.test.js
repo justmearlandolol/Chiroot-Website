@@ -48,7 +48,7 @@ function makeEl(extra) {
 function coverSetup(opts) {
   opts = opts || {};
   const source = fs.readFileSync('js/app.js', 'utf8');
-  const code = cut(source, '  function handleCoverFile(file) {', '  /* ---- Reorder tracks');
+  const code = cut(source, '  function newPlaylistCoverRevision() {', '  /* ---- Reorder tracks');
 
   const events = [];
   const els = {
@@ -56,6 +56,8 @@ function coverSetup(opts) {
     'pl-cover-file': { value: '' }
   };
   const ctx = {
+    window: { crypto: { getRandomValues(bytes) { for (let i = 0; i < bytes.length; i++) bytes[i] = i + 1; return bytes; } } },
+    Uint8Array,
     detailPlaylist: opts.coverPath
       ? { id: 'pl-1', owner_id: 'user-a', cover_path: opts.coverPath }
       : { id: 'pl-1', owner_id: 'user-a', cover_path: null },
@@ -63,8 +65,8 @@ function coverSetup(opts) {
     coverDialog: { open: true, close() { events.push({ type: 'dialog-close' }); } },
     showToast: m => events.push({ type: 'toast', message: m }),
     refreshPlaylistDetail: () => events.push({ type: 'refresh' }),
-    caStorageUpload: async (path) => {
-      events.push({ type: 'upload', path: path });
+    caStorageUpload: async (path, blob, contentType, upsert, strictNoOverwrite) => {
+      events.push({ type: 'upload', path: path, upsert: upsert, strictNoOverwrite: strictNoOverwrite });
       if (opts.uploadFails) throw new Error('upload failed');
       return path;
     },
@@ -75,7 +77,8 @@ function coverSetup(opts) {
     caApiCall: async (path, method, body) => {
       events.push({ type: 'rpc', path: path, body: body });
       if (opts.rpcFails) throw new Error('rpc failed');
-      return { ok: true };
+      if (opts.rpcResult) return opts.rpcResult;
+      return { ok: true, cover_path: body && body.p_cover_path ? body.p_cover_path : null };
     },
     console: { error() {}, warn() {}, log() {} }
   };
@@ -101,7 +104,7 @@ test('Change 4: replacing a playlist cover uploads to a revisioned path, not the
   );
 });
 
-test('Change 4: the database is updated BEFORE the previous object is deleted', async () => {
+test('Change 4: a confirmed RPC commit precedes deletion of a scoped previous object', async () => {
   const s = coverSetup({ coverPath: 'user-a/playlist-cover/pl-1.jpg' });
   s.ctx.handleCoverFile(FILE);
   await drain();
@@ -109,29 +112,49 @@ test('Change 4: the database is updated BEFORE the previous object is deleted', 
   const rpc = s.events.findIndex(e => e.type === 'rpc');
   const del = s.events.findIndex(e => e.type === 'delete');
   assert.ok(rpc !== -1, 'RPC called');
-  assert.ok(del !== -1, 'previous object cleaned up');
+  assert.ok(del !== -1, 'valid previous object cleaned up');
   assert.ok(rpc < del, 'RPC must complete before the delete (DB-first ordering)');
+  assert.equal(s.events.find(e => e.type === 'upload').upsert, false, 'revision key upload cannot overwrite an existing object');
+  assert.equal(s.events.find(e => e.type === 'upload').strictNoOverwrite, true, 'strict upload bypasses overwrite fallback');
 
   const newPath = s.events.find(e => e.type === 'upload').path;
   const deleted = s.events.find(e => e.type === 'delete').path;
-  assert.equal(deleted, 'user-a/playlist-cover/pl-1.jpg', 'deletes the previous object');
+  assert.equal(deleted, 'user-a/playlist-cover/pl-1.jpg', 'deletes the previous object only after confirmation');
   assert.notEqual(deleted, newPath, 'never deletes the object it just uploaded');
   assert.equal(s.events.find(e => e.type === 'rpc').body.p_cover_path, newPath, 'row points at the new object');
 });
 
-test('Change 4: a failed RPC deletes only the new upload and keeps the previous cover', async () => {
+test('Change 4: a failed or ambiguous RPC never deletes either cover object', async () => {
   const s = coverSetup({ coverPath: 'user-a/playlist-cover/pl-1.jpg', rpcFails: true });
   s.ctx.handleCoverFile(FILE);
   await drain();
 
-  const newPath = s.events.find(e => e.type === 'upload').path;
-  const deletes = s.events.filter(e => e.type === 'delete').map(e => e.path);
-  assert.deepEqual(deletes, [newPath], 'only the just-uploaded object is removed');
-  assert.ok(
-    !deletes.includes('user-a/playlist-cover/pl-1.jpg'),
-    'the object the database still points at must survive -> no permanently broken cover'
-  );
+  assert.equal(s.events.filter(e => e.type === 'upload').length, 1);
+  assert.deepEqual(s.events.filter(e => e.type === 'delete'), [], 'an RPC timeout may follow a committed write, so cleanup is deferred');
+  assert.equal(s.ctx.detailPlaylist.cover_path, 'user-a/playlist-cover/pl-1.jpg');
   assert.match(s.els['pl-cover-error'].textContent, /Gagal menyimpan cover/);
+});
+
+test('Change 4: an explicit HTTP 200 ok:false deletes only the successfully uploaded new object', async () => {
+  const s = coverSetup({ coverPath: 'user-a/playlist-cover/pl-1.jpg', rpcResult: { ok: false, error: 'invalid_path' } });
+  s.ctx.handleCoverFile(FILE);
+  await drain();
+
+  const uploaded = s.events.find(e => e.type === 'upload').path;
+  assert.deepEqual(s.events.filter(e => e.type === 'delete').map(e => e.path), [uploaded], 'confirmed rejection can clean up only this attempt\'s completed upload');
+  assert.equal(s.ctx.detailPlaylist.cover_path, 'user-a/playlist-cover/pl-1.jpg');
+  assert.match(s.els['pl-cover-error'].textContent, /invalid_path/);
+});
+
+test('Change 4: a failed no-overwrite upload never calls RPC or deletes the colliding key', async () => {
+  const collision = 'user-a/playlist-cover/pl-1_0102030405060708090a0b0c0d0e0f10.jpg';
+  const s = coverSetup({ coverPath: collision, uploadFails: true });
+  s.ctx.handleCoverFile(FILE);
+  await drain();
+
+  assert.equal(s.events.find(e => e.type === 'upload').path, collision, 'fixture forces a revision collision');
+  assert.deepEqual(s.events.filter(e => e.type === 'delete'), [], 'a conflicted path might already be referenced');
+  assert.ok(!s.events.some(e => e.type === 'rpc'), 'conflicting object must not be overwritten or committed');
 });
 
 test('Change 4: a failed upload never touches the previous cover', async () => {
@@ -139,9 +162,15 @@ test('Change 4: a failed upload never touches the previous cover', async () => {
   s.ctx.handleCoverFile(FILE);
   await drain();
 
-  const deletes = s.events.filter(e => e.type === 'delete').map(e => e.path);
-  assert.ok(!deletes.includes('user-a/playlist-cover/pl-1.jpg'));
+  assert.deepEqual(s.events.filter(e => e.type === 'delete'), []);
   assert.ok(!s.events.some(e => e.type === 'rpc'), 'no database write after a failed upload');
+});
+
+test('Change 4: successful replacement preserves cross-playlist or malformed prior keys', async () => {
+  const s = coverSetup({ coverPath: 'user-a/playlist-cover/another-playlist_abcdef.png' });
+  s.ctx.handleCoverFile(FILE);
+  await drain();
+  assert.deepEqual(s.events.filter(e => e.type === 'delete'), [], 'a different playlist may still reference this key');
 });
 
 test('Change 4: a first cover upload has nothing to delete', async () => {
@@ -165,6 +194,24 @@ test('Change 4: removing a cover writes the database first, then deletes', async
   assert.equal(s.events[del].path, 'user-a/playlist-cover/pl-1.jpg');
 });
 
+test('Change 4: successful removal preserves a cross-playlist key that may still be referenced', async () => {
+  const s = coverSetup({ coverPath: 'user-a/playlist-cover/another-playlist.jpg' });
+  s.ctx.removePlaylistCover();
+  await drain();
+  assert.deepEqual(s.events.filter(e => e.type === 'delete'), [], 'only exact owner/playlist-scoped keys are eligible for cleanup');
+});
+
+test('Change 4: a mismatched successful response does not trigger replacement cleanup', async () => {
+  const s = coverSetup({
+    coverPath: 'user-a/playlist-cover/pl-1.jpg',
+    rpcResult: { ok: true, cover_path: 'different/playlist-cover/key.jpg' }
+  });
+  s.ctx.handleCoverFile(FILE);
+  await drain();
+  assert.deepEqual(s.events.filter(e => e.type === 'delete'), [], 'a protocol mismatch may still follow a committed write');
+  assert.equal(s.ctx.detailPlaylist.cover_path, 'user-a/playlist-cover/pl-1.jpg');
+});
+
 test('Change 4: a failed cover-removal RPC keeps the object on screen', async () => {
   const s = coverSetup({ coverPath: 'user-a/playlist-cover/pl-1.jpg', rpcFails: true });
   s.ctx.removePlaylistCover();
@@ -172,6 +219,43 @@ test('Change 4: a failed cover-removal RPC keeps the object on screen', async ()
 
   assert.equal(s.events.filter(e => e.type === 'delete').length, 0, 'object must survive a failed clear');
   assert.match(s.els['pl-cover-error'].textContent, /Gagal menghapus cover/);
+});
+
+test('Change 4: a cover-removal RPC with ok:false does not orphan the stored object', async () => {
+  const s = coverSetup({ coverPath: 'user-a/playlist-cover/pl-1.jpg', rpcResult: { ok: false, error: 'not_owner' } });
+  s.ctx.removePlaylistCover();
+  await drain();
+
+  assert.equal(s.events.filter(e => e.type === 'delete').length, 0, 'denied clear cannot delete the referenced object');
+  assert.equal(s.ctx.detailPlaylist.cover_path, 'user-a/playlist-cover/pl-1.jpg');
+  assert.match(s.els['pl-cover-error'].textContent, /not_owner/);
+});
+
+test('Change 4: strict cover upload never falls back to PUT/upsert or deletes on conflict', async () => {
+  const source = fs.readFileSync('Main.html', 'utf8');
+  const code = cut(source, 'async function caStorageUpload(path, blob, contentType, upsert, strictNoOverwrite)', 'async function caStorageDelete(path)');
+  const calls = [];
+  const conflict = {
+    ok: false,
+    status: 409,
+    clone() { return this; },
+    json: async () => ({ message: 'already exists' })
+  };
+  const ctx = {
+    CHIROOT_CRATE_BUCKET: 'chiroot-crate',
+    caBase: () => 'https://chiroot.test',
+    caErrorFrom: (data, fallback) => (data && data.message) || fallback,
+    caFetch: async (url, options) => { calls.push({ url, options }); return conflict; },
+    caStorageDelete: async path => { calls.push({ method: 'DELETE', path }); }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  await assert.rejects(ctx.caStorageUpload('owner/playlist-cover/pid_rev.png', FILE, 'image/png', false, true), /already exists/);
+  assert.equal(calls.length, 1, 'only the non-upsert POST is attempted');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.equal(calls[0].options.headers['x-upsert'], 'false');
+  assert.equal(calls.some(call => call.options && call.options.method === 'PUT'), false);
+  assert.equal(calls.some(call => call.method === 'DELETE'), false);
 });
 
 /* ---------------- Change 6: crate restore ---------------- */
@@ -556,13 +640,13 @@ test('Change 8: patch notes are fetched once even when scheduled twice at boot',
 
 /* ---------------- Part 1 / Part 2 boundary tripwires ---------------- */
 
-test('Part 1 boundary: caStorageUpload takes no cache policy argument', () => {
+test('Part 1 boundary: caStorageUpload adds only the strict overwrite guard, not cache policy', () => {
   const html = fs.readFileSync('Main.html', 'utf8');
   const fn = cut(html, 'async function caStorageUpload(', 'async function caStorageDelete(');
-  assert.match(fn, /async function caStorageUpload\(path, blob, contentType, upsert\)\s*\{/,
-    'signature must stay 4-parameter in Part 1');
-  assert.ok(!/cacheControl/i.test(fn), 'no cacheControl parameter in Part 1');
-  assert.ok(!/Cache-Control/i.test(fn), 'no Cache-Control header in Part 1');
+  assert.match(fn, /async function caStorageUpload\(path, blob, contentType, upsert, strictNoOverwrite\)\s*\{/,
+    'optional argument is only for strict no-overwrite mode');
+  assert.ok(!/cacheControl/i.test(fn), 'no cacheControl parameter');
+  assert.ok(!/Cache-Control/i.test(fn), 'no Cache-Control header');
 });
 
 test('Part 1 boundary: no storage upload gained a caching header', () => {

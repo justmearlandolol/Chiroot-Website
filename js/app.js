@@ -137,12 +137,12 @@
     return _guestMode.apply(this, arguments);
   };
 
-  /* logout -> welcome.html (bersih-bersih sudah dilakukan caDoSignOut) */
+  /* The account manager owns sign-out and returns to the device account picker.
+     Do not race it with an unconditional welcome.html redirect. */
   var _doSignOut = window.caDoSignOut;
   window.caDoSignOut = function () {
     var r = _doSignOut.apply(this, arguments);
     try { localStorage.removeItem('chiroot_guest_ok'); } catch (e) {}
-    window.setTimeout(function () { window.location.replace(WELCOME_URL); }, 700);
     return r;
   };
 
@@ -151,8 +151,72 @@
      ================================================================== */
   var SETTINGS_TABLE = '/rest/v1/user_settings';
 
-  function lsGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
-  function lsSet(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
+  function accountStorageId() {
+    try {
+      if (window.ChirootAuth && ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id) return String(ChirootAuth.session.user.id);
+      if (window.ChirootAuthStorage) return String(ChirootAuthStorage.activeUserId() || '');
+    } catch (e) {}
+    return '';
+  }
+  function accountStorageKey(key, id) {
+    var owner = String(id || accountStorageId() || '');
+    return String(key) + ':' + (owner ? encodeURIComponent(owner) : 'guest');
+  }
+  function localPreferencesAllowed() {
+    try { return !!(window.ChirootConsent && ChirootConsent.allows('preferences')); } catch (e) { return false; }
+  }
+  function lsGet(key) {
+    if (!localPreferencesAllowed()) return null;
+    try {
+      var owner = accountStorageId();
+      var scoped = accountStorageKey(key, owner);
+      var value = localStorage.getItem(scoped);
+      if (value !== null) return value;
+      // One-time migration only for the account proven by the legacy auth key.
+      var legacyOwner = (typeof caLegacyAuthIdAtLoad !== 'undefined') ? String(caLegacyAuthIdAtLoad || '') : '';
+      if (owner && legacyOwner === owner) {
+        value = localStorage.getItem(key);
+        if (value !== null) {
+          localStorage.setItem(scoped, value);
+          localStorage.removeItem(key);
+          return value;
+        }
+      }
+      return null;
+    } catch (e) { return null; }
+  }
+  function lsSet(key, val) {
+    if (!localPreferencesAllowed()) return;
+    try { localStorage.setItem(accountStorageKey(key), val); } catch (e) {}
+  }
+
+  document.addEventListener('chiroot:consent-updated', function (event) {
+    var detail = event && event.detail || {};
+    var allowed = !!(detail.categories && detail.categories.preferences);
+    var keys = ['chiroot_theme_v1', 'chiroot_display_v1', 'chiroot_sidebar_v1'];
+    if (allowed) {
+      applyTheme(currentTheme());
+      applyDisplay(currentDisplay());
+      if (authed()) loadRemoteSettings();
+      return;
+    }
+    // Consent is device-wide: clear local preference copies for every account,
+    // including unscoped legacy keys, while leaving account/cloud settings intact.
+    keys.forEach(function (base) {
+      try { localStorage.removeItem(base); } catch (e) {}
+      try {
+        for (var i = localStorage.length - 1; i >= 0; i--) {
+          var key = localStorage.key(i);
+          if (key && key.indexOf(base + ':') === 0) localStorage.removeItem(key);
+        }
+      } catch (e) {}
+    });
+    applyTheme('dark');
+    applyDisplay('gramophone');
+    // The toggle controls device-local preference storage. Account-scoped
+    // user_settings remain available and synced as described in the consent UI.
+    if (authed()) loadRemoteSettings();
+  });
 
   var OS_LIGHT_MQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
 
@@ -400,21 +464,25 @@
   }
 
   function storageCopy(sourceBucket, sourceKey, destBucket, destKey) {
-    return fetch(caBase() + '/storage/v1/object/copy', {
+    var url = caBase() + '/storage/v1/object/copy';
+    var options = {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'apikey': caApiKey(), 'Authorization': 'Bearer ' + ChirootAuth.session.access_token },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bucketId: sourceBucket, sourceKey: sourceKey, destinationBucket: destBucket, destinationKey: destKey })
-    }).then(function (res) {
+    };
+    var request = typeof caFetch === 'function' ? caFetch(url, options) : fetch(url, options);
+    return request.then(function (res) {
       if (!res.ok) throw new Error('Copy storage gagal (HTTP ' + res.status + ')');
       return true;
     });
   }
 
   function storageDeleteIn(bucket, key) {
-    return fetch(caBase() + '/storage/v1/object/' + bucket + '/' + key, {
-      method: 'DELETE',
-      headers: { 'apikey': caApiKey(), 'Authorization': 'Bearer ' + ChirootAuth.session.access_token }
-    }).catch(function () {});
+    var url = caBase() + '/storage/v1/object/' + bucket + '/' + key;
+    var request = typeof caFetch === 'function'
+      ? caFetch(url, { method: 'DELETE' })
+      : fetch(url, { method: 'DELETE', headers: { apikey: caApiKey(), Authorization: 'Bearer ' + ChirootAuth.session.access_token } });
+    return request.catch(function () {});
   }
 
   /* ==================================================================
@@ -1230,6 +1298,10 @@
   }
 
   wrapHook('onProfileReady', function () {
+    // The page may have booted before an OAuth callback selected its final
+    // account. Re-apply that account's local preferences before remote sync.
+    applyTheme(currentTheme());
+    applyDisplay(currentDisplay());
     loadRemoteSettings();
     renderProfileBox();
     refreshLikeStates();
@@ -1792,61 +1864,87 @@
     $('pl-cover-remove').style.display = detailPlaylist.cover_path ? '' : 'none';
     if (!coverDialog.open) coverDialog.showModal();
   }
+  function newPlaylistCoverRevision() {
+    var cryptoApi = window.crypto;
+    if (!cryptoApi || typeof cryptoApi.getRandomValues !== 'function') {
+      throw new Error('Browser tidak mendukung pembuatan cover yang aman.');
+    }
+    var bytes = new Uint8Array(16);
+    cryptoApi.getRandomValues(bytes);
+    var token = '';
+    for (var i = 0; i < bytes.length; i++) token += bytes[i].toString(16).padStart(2, '0');
+    return token;
+  }
+  function isPlaylistCoverPath(path, playlist) {
+    if (typeof path !== 'string' || path.length > 256 || !playlist || !playlist.owner_id || !playlist.id) return false;
+    var prefix = String(playlist.owner_id) + '/playlist-cover/' + String(playlist.id);
+    if (path.slice(0, prefix.length) !== prefix) return false;
+    return /^(_[a-z0-9]+)?\.(jpg|png)$/.test(path.slice(prefix.length));
+  }
   function handleCoverFile(file) {
-    if (!file || !detailPlaylist) return;
+    if (!file || !detailPlaylist || !detailPlaylist.id || !detailPlaylist.owner_id) return;
     var okType = /^image\/(jpe?g|png)$/i.test(file.type);
     if (!okType) { $('pl-cover-error').textContent = 'Format harus JPG, JPEG, atau PNG.'; return; }
     if (file.size > 20 * 1024 * 1024) { $('pl-cover-error').textContent = 'Ukuran maksimal 20 MB.'; return; }
-    /* Cover disimpan di folder owner di bucket chiroot-crate (bucket hanya
-       mengizinkan pengguna menulis ke foldernya sendiri), lalu path-nya
-       direkam di playlist melalui RPC owner-only.
-       Path memakai token revisi unik (sama seperti edit lagu di Main.html)
-       supaya mengganti cover tidak menimpa objek lama di path yang sama:
-       penggantian menulis objek baru, baru kemudian objek lama dihapus.
-       Urutannya selalu DB dulu, storage belakangan — baris database yang
-       menunjuk objek terhapus (cover rusak permanen) jauh lebih buruk
-       daripada satu objek yatim yang masih bisa dibersihkan. */
+    /* Cover disimpan ke key owner/playlist yang tervalidasi di server.
+       UUID acak 128-bit + upsert=false mencegah upload menimpa objek lama.
+       Setelah disimpan, hanya RPC ok:true dengan cover_path persis yang
+       dianggap commit. Bila hasil RPC gagal/ambigu, jangan hapus objek apa pun:
+       server mungkin sudah commit sebelum respons jaringan hilang. */
     var ext = /png/i.test(file.type) ? 'png' : 'jpg';
-    var rev = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var rev;
+    try { rev = newPlaylistCoverRevision(); }
+    catch (err) { $('pl-cover-error').textContent = err.message || 'Cover tidak dapat dibuat.'; return; }
     var path = detailPlaylist.owner_id + '/playlist-cover/' + detailPlaylist.id + '_' + rev + '.' + ext;
     var previousPath = detailPlaylist.cover_path || '';
-    var dbUpdated = false;
+    var uploadedByThisAttempt = false;
     $('pl-cover-error').textContent = 'Menyimpan cover…';
-    caStorageUpload(path, file, file.type, true).then(function () {
+    caStorageUpload(path, file, file.type, false, true).then(function () {
+      uploadedByThisAttempt = true;
       return caApiCall('/rest/v1/rpc/playlist_set_cover', 'POST', { p_playlist_id: detailPlaylist.id, p_cover_path: path });
-    }).then(function () {
-      dbUpdated = true;
+    }).then(function (result) {
+      // This RPC explicitly returns ok:false before updating the row. Only in
+      // that confirmed case is it safe to clean up an upload this attempt
+      // completed. A transport error or malformed response may follow a commit.
+      if (result && result.ok === false) {
+        if (uploadedByThisAttempt) caStorageDelete(path).catch(function () { });
+        throw new Error(result.error || 'cover_update_rejected');
+      }
+      // A mismatched/missing returned key is not a safe commit confirmation.
+      if (!result || result.ok !== true) throw new Error('cover_update_result_ambiguous');
+      if (result.cover_path !== path) throw new Error('cover_update_result_mismatch');
       detailPlaylist.cover_path = path;
       showToast('Cover playlist diperbarui ✓');
       coverDialog.close();
       refreshPlaylistDetail();
-      /* Database sudah menunjuk objek baru; objek lama aman dihapus.
-         Gagal hapus hanya menyisakan objek yatim, bukan cover rusak. */
-      if (previousPath && previousPath !== path) {
+      /* Only remove a previous key that is exactly scoped to this playlist.
+         An older malformed/cross-playlist value may still be referenced elsewhere. */
+      if (previousPath && previousPath !== path && isPlaylistCoverPath(previousPath, detailPlaylist)) {
         caStorageDelete(previousPath).catch(function () { });
       }
     }).catch(function (err) {
-      /* Hanya hapus objek yang baru saja kita unggah, dan hanya bila
-         database BELUM menunjuknya. Kalau RPC sudah sukses lalu render
-         gagal, objek ini adalah cover aktif — menghapusnya akan membuat
-         cover rusak permanen, persis bug yang ingin dicegah di sini.
-         previousPath tidak pernah disentuh: bila RPC gagal, baris
-         database masih menunjuk ke sana. */
-      if (!dbUpdated) { caStorageDelete(path).catch(function () { }); }
+      /* Never delete on an unconfirmed RPC outcome. A timeout can occur after
+         the DB commit; leaving an orphan is safer than breaking a referenced cover. */
       $('pl-cover-error').textContent = 'Gagal menyimpan cover: ' + (err.message || err);
     });
   }
   function removePlaylistCover() {
     if (!detailPlaylist) return;
     var path = detailPlaylist.cover_path;
-    caApiCall('/rest/v1/rpc/playlist_set_cover', 'POST', { p_playlist_id: detailPlaylist.id, p_cover_path: '' }).then(function () {
+    caApiCall('/rest/v1/rpc/playlist_set_cover', 'POST', { p_playlist_id: detailPlaylist.id, p_cover_path: '' }).then(function (result) {
+      if (!result || result.ok !== true) {
+        throw new Error((result && result.error) || 'cover_remove_rejected');
+      }
+      if (!Object.prototype.hasOwnProperty.call(result, 'cover_path') || result.cover_path !== null) {
+        throw new Error('cover_remove_result_mismatch');
+      }
       detailPlaylist.cover_path = null;
       showToast('Cover dihapus');
       coverDialog.close();
       refreshPlaylistDetail();
-      /* Baris database sudah tidak menunjuk objek ini, jadi aman dihapus.
-         Bila RPC gagal, objek tetap ada dan cover tetap tampil. */
-      if (path) { caStorageDelete(path).catch(function () { }); }
+      /* DB confirmed that it no longer points to this key. Preserve malformed or
+         cross-playlist paths because they may still be referenced elsewhere. */
+      if (path && isPlaylistCoverPath(path, detailPlaylist)) { caStorageDelete(path).catch(function () { }); }
     }).catch(function (err) { $('pl-cover-error').textContent = 'Gagal menghapus cover: ' + (err.message || err); });
   }
 

@@ -1,5 +1,10 @@
 (function () {
   var STORE_KEY = 'chiroot_lang';
+  var storedPreferenceAtBoot = false;
+
+  function preferencesAllowed() {
+    try { return !!(window.ChirootConsent && window.ChirootConsent.allows('preferences')); } catch (e) { return false; }
+  }
 
   var DICT = {
     'Ambil Data': 'Fetch Data',
@@ -118,8 +123,13 @@
 
   function detect() {
     try {
-      var saved = localStorage.getItem(STORE_KEY);
-      if (saved === 'id' || saved === 'en') return saved;
+      if (preferencesAllowed()) {
+        var saved = localStorage.getItem(STORE_KEY);
+        if (saved === 'id' || saved === 'en') {
+          storedPreferenceAtBoot = true;
+          return saved;
+        }
+      }
     } catch (e) {}
     var langs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || navigator.userLanguage || ''];
     var first = String(langs[0] || '').toLowerCase();
@@ -244,8 +254,20 @@
     t: t,
     set: function (next) {
       var val = String(next || '').toLowerCase().indexOf('id') === 0 ? 'id' : 'en';
-      try { localStorage.setItem(STORE_KEY, val); } catch (e) {}
+      try {
+        if (preferencesAllowed()) localStorage.setItem(STORE_KEY, val);
+        else localStorage.removeItem(STORE_KEY);
+      } catch (e) {}
       window.location.reload();
     }
   };
+
+  document.addEventListener('chiroot:consent-updated', function (event) {
+    var categories = event && event.detail && event.detail.categories || {};
+    if (categories.preferences === true) return;
+    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+    if (storedPreferenceAtBoot && window.location && typeof window.location.reload === 'function') {
+      window.location.reload();
+    }
+  });
 })();

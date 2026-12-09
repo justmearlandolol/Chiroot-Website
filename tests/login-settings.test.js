@@ -53,15 +53,61 @@ function makeEl(extra) {
   return el;
 }
 
+function makeAuthStorageMock(store) {
+  let txIndex = 0;
+  const transactions = Object.create(null);
+  const keyFor = id => 'chiroot_auth_account_v1:' + encodeURIComponent(String(id));
+  const parse = value => { try { return value ? JSON.parse(value) : null; } catch (e) { return null; } };
+  return {
+    OAUTH_TRANSACTION_QUERY: 'chiroot_oauth_tx',
+    activeUserId: () => String(store.chiroot_active_account_v1 || ''),
+    readSession() {
+      const active = String(store.chiroot_active_account_v1 || '');
+      let raw = active ? parse(store[keyFor(active)]) : null;
+      if (raw || active) return raw;
+      raw = parse(store.chiroot_auth_v1);
+      if (raw && raw.user && raw.user.id) {
+        store[keyFor(raw.user.id)] = JSON.stringify(raw);
+        store.chiroot_active_account_v1 = String(raw.user.id);
+        delete store.chiroot_auth_v1;
+      }
+      return raw;
+    },
+    writeSession(session, options) {
+      const id = String((options && options.userId) || (session.user && session.user.id) || '');
+      if (!id || !session.refresh_token) return false;
+      store[keyFor(id)] = JSON.stringify(session);
+      if (!options || options.activate !== false) store.chiroot_active_account_v1 = id;
+      return true;
+    },
+    createOAuthTransaction(verifier, details) {
+      const id = 'test-tx-' + (++txIndex);
+      transactions[id] = { verifier, details };
+      return id;
+    },
+    readOAuthTransaction(id) { return transactions[id] || null; },
+    readOAuthVerifier(id) { return transactions[id] ? transactions[id].verifier : ''; },
+    clearOAuthTransaction(id) { delete transactions[id]; }
+  };
+}
+
 function welcomeSetup(opts) {
   opts = opts || {};
   const els = {};
   for (const id of ['wl-status', 'wl-email', 'wl-email-error', 'wl-continue', 'wl-google', 'wl-signup', 'auth-form']) els[id] = makeEl({ id });
   const store = Object.assign({}, opts.store);
-  const assigned = [], replaced = [];
+  const assigned = [], replaced = [], historyReplaced = [];
   const domReady = [];
+  const location = {
+    search: opts.search || '',
+    pathname: '/welcome.html',
+    href: 'https://chiroot.test/welcome.html' + (opts.search || ''),
+    origin: 'https://chiroot.test',
+    assign: url => assigned.push(url),
+    replace: url => replaced.push(url)
+  };
   const ctx = {
-    window: {},
+    window: { location, ChirootAuthStorage: makeAuthStorageMock(store) },
     document: {
       readyState: 'loading',
       getElementById: id => els[id] || null,
@@ -72,26 +118,18 @@ function welcomeSetup(opts) {
       setItem: (k, v) => { store[k] = String(v); },
       removeItem: k => { delete store[k]; }
     },
-    sessionStorage: { setItem() {} },
-    location: {
-      search: opts.search || '',
-      pathname: '/welcome.html',
-      href: 'https://chiroot.test/welcome.html' + (opts.search || ''),
-      origin: 'https://chiroot.test',
-      assign: url => assigned.push(url),
-      replace: url => replaced.push(url)
-    },
-    history: { replaceState() {} },
+    sessionStorage: { setItem() {}, getItem() { return null; }, removeItem() {} },
+    location,
+    history: { replaceState(state, title, url) { historyReplaced.push(url); } },
     crypto: globalThis.crypto,
     TextEncoder,
     URL, URLSearchParams, btoa: s => Buffer.from(s, 'binary').toString('base64')
   };
-  ctx.window.location = ctx.location;
   ctx.window.crypto = globalThis.crypto;
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync('js/welcome.js', 'utf8'), ctx);
   domReady.forEach(f => f());
-  return { ctx, els, assigned, replaced, store };
+  return { ctx, els, assigned, replaced, historyReplaced, store };
 }
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
 const waitFor = async (fn, ms = 1500) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await new Promise(r => setImmediate(r)); };
@@ -113,7 +151,9 @@ test('Lanjutkan starts Google OAuth; a valid email becomes login_hint', async ()
   assert.equal(url.searchParams.get('provider'), 'google');
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(url.searchParams.get('login_hint'), 'User@Example.com');
-  assert.ok(url.searchParams.get('redirect_to').endsWith('Main.html'));
+  const redirect = new URL(url.searchParams.get('redirect_to'));
+  assert.equal(redirect.pathname, '/Main.html');
+  assert.equal(redirect.searchParams.get('chiroot_oauth_tx'), 'test-tx-1', 'PKCE verifier is associated with a one-time OAuth transaction');
   assert.ok(!url.searchParams.get('prompt'), 'no forced account picker for plain sign-in');
 });
 
@@ -148,21 +188,33 @@ test('empty email still proceeds without login_hint; Google button and Daftar wo
 });
 
 test('a valid session goes straight to the app; OAuth errors show a message instead', () => {
-  const s1 = welcomeSetup({ store: { chiroot_auth_v1: JSON.stringify({ access_token: 'a', user: { id: 'u1' }, expires_at: Date.now() + 600000 }) } });
+  const s1 = welcomeSetup({ store: { chiroot_auth_v1: JSON.stringify({ access_token: 'a', refresh_token: 'r', user: { id: 'u1' }, expires_at: Date.now() + 600000 }) } });
   assert.equal(s1.replaced.length, 1, 'session redirects to the app');
   assert.match(s1.replaced[0], /Main\.html/);
 
-  const s2 = welcomeSetup({ search: '?error=access_denied&error_description=denied' });
-  assert.equal(s2.replaced.length, 0, 'no auto-redirect on error');
-  assert.match(s2.els['wl-status'].innerHTML, /Login dibatalkan/);
+  const s2 = welcomeSetup({
+    search: '?error=login_gagal&error_description=expired&song=abc-123&qr=invite-token&mode=qr',
+    store: { chiroot_auth_v1: JSON.stringify({ access_token: 'a', refresh_token: 'r', user: { id: 'u1' }, expires_at: Date.now() + 600000 }) }
+  });
+  assert.equal(s2.replaced.length, 0, 'an error does not auto-redirect even if an old session remains');
+  assert.match(s2.els['wl-status'].innerHTML, /Login gagal/);
+  assert.equal(s2.els['wl-google']._listeners.click.length, 1, 'Google retry is wired after the error');
+  assert.equal(s2.els['auth-form']._listeners.submit.length, 1, 'email retry is wired after the error');
+  const clean = new URL(s2.historyReplaced[0], 'https://chiroot.test');
+  assert.equal(clean.searchParams.get('error'), null, 'error details are removed from the address bar');
+  assert.equal(clean.searchParams.get('song'), 'abc-123', 'song deep link survives the error');
+  assert.equal(clean.searchParams.get('qr'), 'invite-token', 'QR invitation survives the error');
+  assert.equal(clean.searchParams.get('mode'), 'qr', 'QR entry mode survives the error');
 });
 
 test('?song= deep links survive the login round-trip', async () => {
   const s = welcomeSetup({ search: '?song=abc-123' });
   s.els['wl-google']._listeners.click[0]();
   await waitFor(() => s.assigned.length === 1);
-  const target = new URL(s.assigned[0]).searchParams.get('redirect_to');
-  assert.equal(target, 'https://chiroot.test/Main.html?song=abc-123');
+  const target = new URL(new URL(s.assigned[0]).searchParams.get('redirect_to'));
+  assert.equal(target.origin + target.pathname, 'https://chiroot.test/Main.html');
+  assert.equal(target.searchParams.get('song'), 'abc-123');
+  assert.equal(target.searchParams.get('chiroot_oauth_tx'), 'test-tx-1');
 });
 
 /* ---------------- no-guest gating ---------------- */
@@ -196,8 +248,15 @@ test('Main.html boot: no session or failed login redirects to the login page, po
       document: { getElementById: () => ({ textContent: '', innerHTML: '', classList: { add() {}, remove() {}, contains: () => false }, setAttribute() {}, querySelectorAll: () => [] }) },
       window: { location: { replace: url => replaced.push(url) }, setTimeout() {}, __CHIROOT_OAUTH_POPUP_RECEIVER__: opts.popup || false },
       ChirootAuth: { session: null, profile: null },
+      CHIROOT_LAST_ACCOUNT_KEY: 'chiroot_last_account_v1',
+      ChirootAuthStorage: { activeUserId: () => '', setActiveUserId: () => true },
       caStartBootWatchdog() {}, caBootRunId: 0, pf: { classList: { contains: () => false } },
       caGateShow() {}, caRenderTopbar() {}, caRenderGreeting() {},
+      caConsumePendingAccountBoot: () => ({ forcePicker: false, userId: '' }),
+      caRememberChoice: () => true, caStorageGet: () => null, caLegacyAuthIdAtLoad: '',
+      caAccountRows: () => [], caShowLoginFallback: message => {
+        replaced.push(message ? 'welcome.html?error=login_gagal&error_description=' + encodeURIComponent(String(message).slice(0, 180)) : 'welcome.html');
+      },
       caHandleAuthCallback: opts.handle, caLoadSession: opts.load || (() => null),
       caFinishPopupOAuth: (ok) => { ctx.__popup = ok; },
       caEnterGuestMode: () => { throw new Error('guest mode must not be entered'); },
@@ -228,6 +287,139 @@ test('Main.html boot: no session or failed login redirects to the login page, po
   await popup.caBoot();
   assert.equal(popup.__popup, false, 'popup receiver reports failure without redirecting');
   assert.equal(replaced.length, 0, 'no redirect for the popup flow');
+});
+
+test('Main OAuth callback rejects a missing transaction even if an orphaned verifier remains', async () => {
+  const source = fs.readFileSync('Main.html', 'utf8');
+  const code = cut(source, 'async function caHandleAuthCallback() {', 'async function caSignOutSession(session) {');
+  const cleared = [];
+  const historyCalls = [];
+  const sessionReads = [];
+  let fetchCalls = 0;
+  const ctx = {
+    window: { location: { search: '?code=oauth-code&chiroot_oauth_tx=orphaned-tx', pathname: '/Main.html', hash: '' } },
+    URLSearchParams,
+    history: { replaceState: (_state, _title, url) => historyCalls.push(url) },
+    sessionStorage: { getItem: key => { sessionReads.push(key); return 'orphaned-verifier'; }, removeItem() {} },
+    ChirootAuthStorage: {
+      OAUTH_TRANSACTION_QUERY: 'chiroot_oauth_tx',
+      readOAuthTransaction: () => null,
+      readOAuthVerifier: () => 'orphaned-verifier',
+      clearOAuthTransaction: id => cleared.push(id)
+    },
+    caFetchWithTimeout: async () => { fetchCalls++; return { ok: true, json: async () => ({}) }; },
+    caBase: () => 'https://supabase.test',
+    caApiKey: () => 'public-key',
+    caErrorFrom: (_data, fallback) => fallback
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  await assert.rejects(ctx.caHandleAuthCallback(), /Sesi login tidak ditemukan/);
+  assert.equal(fetchCalls, 0, 'callback is rejected before any code exchange');
+  assert.deepEqual(sessionReads, [], 'a transaction-bound callback cannot borrow the legacy tab verifier');
+  assert.deepEqual(cleared, ['orphaned-tx']);
+  assert.deepEqual(historyCalls, ['/Main.html']);
+});
+
+test('join OAuth callback rejects a missing transaction before reading an orphaned verifier', async () => {
+  const source = fs.readFileSync('js/join.js', 'utf8');
+  const code = cut(source, 'function exchangeOAuthCode() {', 'function boot() {');
+  const cleared = [];
+  const statuses = [];
+  const historyCalls = [];
+  const sessionReads = [];
+  let fetchCalls = 0;
+  const ctx = {
+    window: { location: { search: '?token=invite-token&code=oauth-code&chiroot_oauth_tx=orphaned-tx', pathname: '/join.html' } },
+    URLSearchParams,
+    history: { replaceState: (_state, _title, url) => historyCalls.push(url) },
+    sessionStorage: {
+      getItem: key => { sessionReads.push(key); return 'orphaned-verifier'; },
+      removeItem() {}
+    },
+    localStorage: { removeItem() {} },
+    ChirootAuthStorage: undefined,
+    setStatus: (message, isError) => statuses.push({ message, isError }),
+    readToken: () => 'invite-token',
+    fetch: async () => { fetchCalls++; throw new Error('code exchange must not run'); }
+  };
+  ctx.window.ChirootAuthStorage = {
+    OAUTH_TRANSACTION_QUERY: 'chiroot_oauth_tx',
+    readOAuthTransaction: () => null,
+    readOAuthVerifier: () => 'orphaned-verifier',
+    clearOAuthTransaction: id => cleared.push(id)
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  assert.equal(await ctx.exchangeOAuthCode(), false);
+  assert.equal(fetchCalls, 0, 'rejects before exchanging the OAuth code');
+  assert.deepEqual(sessionReads, [], 'transaction-bound callbacks cannot read the legacy verifier');
+  assert.deepEqual(cleared, ['orphaned-tx']);
+  assert.match(statuses[0].message, /Sesi login tidak ditemukan/);
+  assert.deepEqual(historyCalls, ['/join.html?token=invite-token']);
+});
+
+test('remember-choice opt-out still lets an explicitly selected account continue this session', async () => {
+  const source = fs.readFileSync('Main.html', 'utf8');
+  const code = cut(source, 'async function caBoot() {', "document.addEventListener('DOMContentLoaded', function () {\n  const obInput");
+  async function boot(pendingUserId) {
+    const ctx = {
+      window: { __CHIROOT_OAUTH_POPUP_RECEIVER__: false },
+      ChirootAuth: { session: null, profile: null },
+      ChirootAuthStorage: {
+        activeUserId: () => 'user1',
+        setActiveUserId: () => true
+      },
+      caStartBootWatchdog() {},
+      caBootRunId: 0,
+      caGateShow() {},
+      caRenderTopbar() {},
+      caRenderGreeting() {},
+      caHandleAuthCallback: async () => false,
+      caConsumePendingAccountBoot: () => ({ forcePicker: false, userId: pendingUserId }),
+      caRememberChoice: () => false,
+      caStorageGet: () => null,
+      caLegacyAuthIdAtLoad: '',
+      caLoadSession: id => id === 'user1' ? { user: { id: 'user1' }, access_token: 'access', refresh_token: 'refresh', expires_at: Date.now() + 60000 } : null,
+      caMigrateLegacyAccountData() {},
+      caAccountRows: () => [{ user_id: 'user1' }],
+      caShowAccountPicker() { ctx.__picker = true; },
+      caShowLoginFallback() { ctx.__fallback = true; },
+      caBootProfileStep: async () => { ctx.__stepped = true; }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    await ctx.caBoot();
+    return ctx;
+  }
+
+  const selected = await boot('user1');
+  assert.equal(selected.__stepped, true, 'pending account selection bypasses only the repeat picker on this boot');
+  assert.equal(selected.__picker, undefined);
+  const nextVisit = await boot('');
+  assert.equal(nextVisit.__picker, true, 'the picker still appears next time when remembering is disabled');
+  assert.equal(nextVisit.__stepped, undefined);
+});
+
+test('login fallback carries approved deep-link params without forwarding unrelated query data', () => {
+  const source = fs.readFileSync('js/account-switcher.js', 'utf8');
+  const helper = cut(source, 'function caLoginFallbackUrl(message) {', 'function caShowLoginFallback(message) {');
+  const ctx = {
+    window: { location: { search: '?song=abc-123&qr=invite-token&mode=qr&token=private&redirect=https%3A%2F%2Fevil.test' } },
+    URLSearchParams,
+    __message: 'Session expired'
+  };
+  vm.createContext(ctx);
+  vm.runInContext(helper + '\nthis.__url = caLoginFallbackUrl(__message);', ctx);
+  const url = new URL(ctx.__url, 'https://chiroot.test');
+  assert.equal(url.pathname, '/welcome.html');
+  assert.equal(url.searchParams.get('song'), 'abc-123');
+  assert.equal(url.searchParams.get('qr'), 'invite-token');
+  assert.equal(url.searchParams.get('mode'), 'qr');
+  assert.equal(url.searchParams.get('error'), 'login_gagal');
+  assert.equal(url.searchParams.get('error_description'), 'Session expired');
+  assert.equal(url.searchParams.get('token'), null);
+  assert.equal(url.searchParams.get('redirect'), null);
 });
 
 /* ---------------- settings subpage & legacy redirect shim ---------------- */
@@ -265,7 +457,8 @@ function settingsShimSetup(opts) {
       location: {
         search: opts.search || '',
         replace: url => replaced.push(url)
-      }
+      },
+      ChirootAuthStorage: makeAuthStorageMock(store)
     },
     URLSearchParams,
     localStorage: {
@@ -284,7 +477,7 @@ function mainCrateBackupSetup(opts) {
   opts = opts || {};
   const mainHtml = fs.readFileSync('Main.html', 'utf8');
   const authSlice = [
-    cut(mainHtml, 'async function caFetch(url, options, retried)', 'async function caFetchProfile()'),
+    cut(mainHtml, 'async function caFetch(url, options, retried, context)', 'async function caFetchProfile()'),
     cut(mainHtml, 'async function caFetchCrate()', 'function caLoginRedirectUrl()')
   ].join('\n');
   const zipSlice = cut(mainHtml, "const CRATE_ZIP_META = 'chiroot-backup.json';", 'function setupSettings(){');
@@ -315,7 +508,9 @@ function mainCrateBackupSetup(opts) {
     CHIROOT_CRATE_BUCKET: 'chiroot-crate',
     caBase: () => 'https://astuagdezahmuuwjoghf.supabase.co',
     caApiKey: () => 'pub-key',
-    caEnsureFreshToken: async () => true,
+    caEnsureFreshToken: async () => ({ access_token: session.access_token }),
+    caCaptureAuthContext: () => ({ userId: session.user.id, version: 0 }),
+    caAuthContextIsCurrent: context => !!context && context.userId === session.user.id,
     caFetchWithTimeout: (url, o) => ctx.fetch(url, o),
     caBustUrl: u => u,
     caMapCrateRow: r => ({
@@ -379,7 +574,7 @@ function mainCrateBackupSetup(opts) {
 }
 
 const drain = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };
-const SESSION = { access_token: 'a', user: { id: 'user-9', email: 'u@test.dev' }, expires_at: Date.now() + 600000 };
+const SESSION = { access_token: 'a', refresh_token: 'r', user: { id: 'user-9', email: 'u@test.dev' }, expires_at: Date.now() + 600000 };
 
 test('settings.html shim redirects guests to welcome.html and logged-in users to Main.html#/settings', () => {
   const s0 = settingsShimSetup({});

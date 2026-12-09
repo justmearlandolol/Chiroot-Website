@@ -272,6 +272,31 @@ function setupWelcomeQr(opts) {
   const getEl = id => els[id] || (els[id] = makeEl({ id }));
 
   const store = Object.assign({}, opts.store);
+  const keyForAccount = id => 'chiroot_auth_account_v1:' + encodeURIComponent(String(id));
+  const authStorage = {
+    OAUTH_TRANSACTION_QUERY: 'chiroot_oauth_tx',
+    activeUserId: () => String(store.chiroot_active_account_v1 || ''),
+    readSession() {
+      const id = String(store.chiroot_active_account_v1 || '');
+      let raw = id && store[keyForAccount(id)] ? JSON.parse(store[keyForAccount(id)]) : null;
+      if (!raw && !id && store.chiroot_auth_v1) {
+        raw = JSON.parse(store.chiroot_auth_v1);
+        if (raw && raw.user && raw.user.id) {
+          store[keyForAccount(raw.user.id)] = JSON.stringify(raw);
+          store.chiroot_active_account_v1 = String(raw.user.id);
+          delete store.chiroot_auth_v1;
+        }
+      }
+      return raw;
+    },
+    writeSession(session, options) {
+      const id = String((options && options.userId) || (session.user && session.user.id) || '');
+      if (!id || !session.refresh_token) return false;
+      store[keyForAccount(id)] = JSON.stringify(session);
+      if (!options || options.activate !== false) store.chiroot_active_account_v1 = id;
+      return true;
+    }
+  };
   const replaced = [];
   const assigned = [];
   const fetchCalls = [];
@@ -328,6 +353,7 @@ function setupWelcomeQr(opts) {
   };
   ctx.window = ctx;
   ctx.globalThis = ctx;
+  ctx.ChirootAuthStorage = authStorage;
   ctx.ChirootQR = QR;
   ctx.window.location = {
     href: opts.href || 'https://chiroot.app/welcome.html',
@@ -426,9 +452,11 @@ test('welcome.js QR login flow creates session, renders QR + pair_code, reacts t
   await drain(20);
 
   assert.equal(env.isUnsubscribed(), true, 'Realtime channel cleaned up on claim');
-  const stored = JSON.parse(env.store.chiroot_auth_v1);
+  const stored = JSON.parse(env.store['chiroot_auth_account_v1:user-tv-1']);
   assert.equal(stored.access_token, 'jwt-access-tv');
   assert.equal(stored.user.id, 'user-tv-1');
+  assert.equal(env.store.chiroot_active_account_v1, 'user-tv-1');
+  assert.equal(env.store.chiroot_auth_v1, undefined, 'QR login does not write a shared session');
   assert.deepEqual(env.replaced, ['Main.html?song=song-77'], 'automatically signed in and preserved ?song= deep link');
 });
 
@@ -438,8 +466,10 @@ test('welcome.html?qr=... forwards already-logged-in scanner straight to Main.ht
     href: 'https://chiroot.app/welcome.html?qr=' + qrParam,
     search: '?qr=' + qrParam,
     store: {
-      chiroot_auth_v1: JSON.stringify({
+      chiroot_active_account_v1: 'u1',
+      'chiroot_auth_account_v1:u1': JSON.stringify({
         access_token: 'valid-tok',
+        refresh_token: 'refresh-u1',
         user: { id: 'u1', email: 'u1@chiroot.dev' },
         expires_at: Date.now() + 600000
       })

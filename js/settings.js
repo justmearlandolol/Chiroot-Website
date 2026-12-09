@@ -7,12 +7,11 @@
 (function () {
   'use strict';
 
-  var AUTH_KEY = 'chiroot_auth_v1';
   var hasSession = false;
   try {
-    var raw = localStorage.getItem(AUTH_KEY);
-    var s = raw ? JSON.parse(raw) : null;
-    hasSession = !!(s && s.access_token && s.user && s.user.id);
+    var storage = window.ChirootAuthStorage;
+    var session = storage && typeof storage.readSession === 'function' ? storage.readSession() : null;
+    hasSession = !!(session && session.access_token && session.user && session.user.id && Number(session.expires_at) > Date.now());
   } catch (e) {}
 
   var search = '';

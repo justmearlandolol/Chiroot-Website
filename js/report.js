@@ -1,9 +1,12 @@
 (function () {
   'use strict';
 
-  var STORE_KEY = 'chiroot_recap_store_v2';
+  var STORE_KEY_BASE = 'chiroot_recap_store_v2';
+  var STORE_KEY = '';
+  var STORE_OWNER_ID = '';
   var RECAP_WINDOW_DAYS = 3;
-  var LEGACY_KEY = 'gramophone_monthly_stats_v1';
+  var LEGACY_KEY_BASE = 'gramophone_monthly_stats_v1';
+  var LEGACY_KEY = '';
   var STATE = {
     ready: false,
     open: false,
@@ -66,6 +69,26 @@
 
   function emptyStore() { return { v: 2, months: {}, pending: { days: {}, tracks: {} }, marks: {} }; }
 
+  function scopedStoreKey(base, userId) {
+    var id = String(userId || '');
+    return id ? String(base) + ':' + encodeURIComponent(id) : '';
+  }
+
+  function activateUserStore(userId) {
+    var id = String(userId || '');
+    if (id === STORE_OWNER_ID) return;
+    if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+    if (STORE_OWNER_ID && STORE_KEY) persist();
+    STORE_OWNER_ID = id;
+    STORE_KEY = scopedStoreKey(STORE_KEY_BASE, id);
+    LEGACY_KEY = scopedStoreKey(LEGACY_KEY_BASE, id);
+    store = id ? readStore() : emptyStore();
+    STATE.summaryCache = {};
+    STATE.srcMap = {};
+    STATE.data = null;
+    clock = { ts: Date.now(), lastCT: 0, lastPlayId: '', lastPlayAt: 0 };
+  }
+
   function migrateLegacy() {
     var fresh = emptyStore();
     var raw = null;
@@ -110,17 +133,23 @@
     keys.slice(0, keys.length - 18).forEach(function (k) { delete s.months[k]; });
   }
 
-  var store = readStore();
+  var store = emptyStore();
   var persistTimer = null;
 
   function persist() {
     if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+    if (!STORE_OWNER_ID || !STORE_KEY) return;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {}
   }
   function schedulePersist() {
-    if (persistTimer) return;
+    if (!STORE_OWNER_ID || !STORE_KEY || persistTimer) return;
     persistTimer = setTimeout(persist, 4000);
   }
+
+  document.addEventListener('chiroot:auth-settled', function (event) {
+    var detail = event && event.detail || {};
+    activateUserStore(detail.authenticated ? detail.user_id : '');
+  });
 
   function ensureMonth(key) {
     if (!store.months[key]) store.months[key] = { usage: 0, listen: 0, night: 0, days: {}, tracks: {} };
@@ -180,6 +209,7 @@
   var clock = { ts: Date.now(), lastCT: 0, lastPlayId: '', lastPlayAt: 0 };
 
   function tick() {
+    if (!STORE_OWNER_ID) return;
     var now = Date.now();
     var dt = now - clock.ts;
     clock.ts = now;
@@ -210,7 +240,7 @@
   }
 
   function registerPlay(track, loopReplay) {
-    if (!track || !track.id) return;
+    if (!STORE_OWNER_ID || !track || !track.id) return;
     var now = Date.now();
     var looping = !!loopReplay;
     if (!looping) {
@@ -231,10 +261,10 @@
 
   function pushLegacyPlayEvent(track) {
     try {
-      if (!(window.ChirootAuth && ChirootAuth.session && ChirootAuth.session.user)) return;
+      if (!STORE_OWNER_ID || !(window.ChirootAuth && ChirootAuth.session && ChirootAuth.session.user) || String(ChirootAuth.session.user.id) !== STORE_OWNER_ID) return;
       if (typeof caApiCall !== 'function') return;
       caApiCall('/rest/v1/play_events', 'POST', {
-        user_id: ChirootAuth.session.user.id,
+        user_id: STORE_OWNER_ID,
         track_id: String(track.id),
         title: String(track.title || '').slice(0, 120),
         artist: String(track.artist || '').slice(0, 120)
@@ -266,10 +296,11 @@
 
   function cloudReady() {
     try {
-      return !!(window.ChirootAuth && ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id);
+      return !!(STORE_OWNER_ID && window.ChirootAuth && ChirootAuth.session && ChirootAuth.session.user &&
+        String(ChirootAuth.session.user.id) === STORE_OWNER_ID);
     } catch (e) { return false; }
   }
-  function uid() { return ChirootAuth.session.user.id; }
+  function uid() { return STORE_OWNER_ID; }
 
   function api(path, method, body) {
     if (typeof caApiCall === 'function') return caApiCall(path, method, body);
@@ -312,8 +343,10 @@
     if (!cloudReady()) return Promise.resolve(false);
     var payload = pendingPayload();
     if (!payload.usage.length && !payload.tracks.length) return Promise.resolve(true);
+    var ownerAtSend = STORE_OWNER_ID;
     return api('/rest/v1/rpc/recap_ingest', 'POST', { p_usage: payload.usage, p_tracks: payload.tracks })
       .then(function () {
+        if (STORE_OWNER_ID !== ownerAtSend || !cloudReady()) return false;
         payload.usage.forEach(function (d) {
           var p = store.pending.days[d.day];
           if (!p) return;
@@ -353,8 +386,10 @@
     var ck = kind + ':' + key;
     if (STATE.summaryCache[ck] !== undefined) return Promise.resolve(STATE.summaryCache[ck]);
     if (!cloudReady()) return Promise.resolve(null);
+    var ownerAtSend = STORE_OWNER_ID;
     return api('/rest/v1/rpc/recap_summary', 'POST', { p_kind: kind, p_key: key })
       .then(function (res) {
+        if (STORE_OWNER_ID !== ownerAtSend || !cloudReady()) return null;
         var payload = Array.isArray(res) ? res[0] : res;
         if (!payload || typeof payload !== 'object' || payload.error) { STATE.summaryCache[ck] = null; return null; }
         (payload.marks || []).forEach(function (m) { if (m && !isMarked(m)) store.marks[m] = MARK_SERVER; });
@@ -1507,6 +1542,9 @@
     setRecapButtonVisible(false);
     startTicker();
     var kick = function () {
+      var owner = window.ChirootAuth && ChirootAuth.session && ChirootAuth.session.user
+        ? String(ChirootAuth.session.user.id || '') : '';
+      activateUserStore(owner);
       STATE.authSettled = true;
       bindAudioHooks();
       bindEntryButton();
