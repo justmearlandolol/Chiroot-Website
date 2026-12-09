@@ -9,7 +9,7 @@ begin
         from pg_proc p
         join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public'
-         and p.proname like 'playlist_%') <> 17 then
+         and p.proname like 'playlist_%') <> 18 then
     raise exception 'Playlist function inventory changed; review and update the EXECUTE grant matrix';
   end if;
 
@@ -31,7 +31,8 @@ begin
       ('public.playlist_update_item(uuid, bigint)',      false, true,  false),
       ('public.playlist_my_playlists()',                 false, true,  false),
       ('public.playlist_member_check(uuid, uuid)',       true,  true,  false),
-      ('public.playlist_add_song(uuid, uuid)',           false, true,  false)
+      ('public.playlist_add_song(uuid, uuid)',           false, true,  false),
+      ('public.playlist_my_song_ids()',                  false, true,  false)
     ) as expected(signature, anon_execute, authenticated_execute, service_execute)
   loop
     v_actual := has_function_privilege('anon', v_check.signature, 'EXECUTE');

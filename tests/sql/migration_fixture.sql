@@ -86,20 +86,34 @@ create policy "profiles select own" on public.profiles for select to authenticat
 create policy "profiles insert own" on public.profiles for insert to authenticated with check (id = auth.uid());
 create policy "profiles update own" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 create policy chiroot_admin_read_profiles on public.profiles for select to authenticated using (public.is_chiroot_admin());
+-- Live songs schema (public sharing catalog). Modeled with the production
+-- columns so catalog/administration migrations are exercised for real.
 create table public.songs (
-  id uuid primary key,
-  owner_id uuid not null references auth.users(id),
-  visibility text not null check (visibility in ('public', 'private'))
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_name text,
+  title text not null default 'Untitled',
+  artist text,
+  album text,
+  duration_seconds numeric,
+  audio_path text not null default '',
+  cover_path text,
+  source_crate_track_id text,
+  source_bucket text not null default 'chiroot-shared',
+  visibility text not null default 'private' check (visibility in ('public', 'private')),
+  published_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 alter table public.songs enable row level security;
 grant all privileges on public.songs to anon, authenticated, service_role;
 create policy test_song_read on public.songs for select to authenticated, anon
   using (visibility = 'public' or owner_id = auth.uid());
-create policy test_song_insert_own on public.songs for insert
+create policy "songs insert own" on public.songs for insert
   with check (owner_id = auth.uid());
-create policy test_song_update_own on public.songs for update
+create policy "songs update own" on public.songs for update
   using (owner_id = auth.uid()) with check (owner_id = auth.uid());
-create policy test_song_delete_own_or_admin on public.songs for delete
+create policy "songs delete own or admin" on public.songs for delete
   using (owner_id = auth.uid() or public.is_chiroot_admin());
 
 -- user_settings is provisioned outside this repository's historical migration
@@ -126,10 +140,10 @@ insert into public.profiles (id, display_name, email, pfp) values
   ('10000000-0000-0000-0000-000000000001', 'User One', 'user1@chiroot.test', null),
   ('10000000-0000-0000-0000-000000000002', 'User Two', 'user2@chiroot.test', null),
   ('10000000-0000-0000-0000-000000000005', 'Test Admin', 'admin@chiroot.test', null);
-insert into public.songs values
-  ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'public'),
-  ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'private'),
-  ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', 'public');
+insert into public.songs (id, owner_id, visibility, title, artist, audio_path) values
+  ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'public', 'Song One', 'User One', '10000000-0000-0000-0000-000000000001/s1.mp3'),
+  ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'private', 'Song Two', 'User One', '10000000-0000-0000-0000-000000000001/s2.mp3'),
+  ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', 'public', 'Song Three', 'User Three', '10000000-0000-0000-0000-000000000003/s3.mp3');
 
 -- Pre-existing recap tables (created outside migrations in production).
 create table public.recap_usage_daily (

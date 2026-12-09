@@ -1,11 +1,21 @@
 # Chiroot Website
 
-Platform berbagi lagu dengan identitas gramofon klasik: **Discover** (katalog publik, search + sort + pagination), **My Songs** (publish dari Crate tanpa re-upload — audio & cover disalin server-side ke bucket `chiroot-shared` **sebelum** lagu dijadikan publik; lagu Crate URL-only dibagikan sebagai tautan audio, bukan salinan file; wajib pilih Private/Public, default privat), dan **Crate** player klasik yang tetap utuh. Tema dark default (Light/System di Settings), mode tampilan **Gramophone/Cover Art** bisa dipindah kapan pun tanpa menghentikan musik. Schema & RLS: `docs/AUDIT.md` (migrasi `chiroot_public_song_sharing`). Static site murni (HTML/CSS/JS vanilla) — data & audio pengguna tersimpan di Supabase (Auth Google + tabel `crate_tracks` + Storage).
+Platform berbagi lagu dengan identitas gramofon klasik. Tema dark default (Light/System di Settings), mode tampilan **Gramophone/Cover Art** bisa dipindah kapan pun tanpa menghentikan musik. Static site murni (HTML/CSS/JS vanilla); data, audio, dan autentikasi memakai Supabase (Auth Google + tabel `songs`/`playlists` + Storage).
+
+Lima bagian utama di `Main.html` (sidebar + bottom nav):
+
+| Bagian | Isi |
+|---|---|
+| **Discover** | Landing default. Hero lagu pilihan, Quick Picks, Mixes, **Made for you**, Artists, New Releases, daftar dengan sort + pagination. |
+| **Search** | Riwayat pencarian akun (`search_history`), tab All/Songs/Artists/Albums/Playlists, status "sudah ada di playlist" (centang hijau dari RPC `playlist_my_song_ids`). |
+| **Library** | Tab **Liked** dan **Playlists** dalam satu tampilan. |
+| **Settings** | Tema, bahasa, mode tampilan, kartu pintu masuk Admin Studio. |
+| **Admin Studio** | Hanya untuk admin: upload/edit/hapus lagu katalog (`panel-gramo-7xk4q.html` + `#/studio`). |
 
 - **Produksi:** https://chiroots.vercel.app — deploy otomatis dari `main` via Vercel
 - **Domain:** https://chiroot.my.id (→ `www.chiroot.my.id`)
 - **Backend:** Supabase — klien & konfigurasi ada di `Main.html`
-- **Entry flow:** belum login → `welcome.html` (Google-only, PKCE) → `Main.html`; sudah login langsung ke `Main.html`. Mode Guest per-device masih tersedia.
+- **Entry flow:** belum login → `welcome.html` (Google, PKCE) → `Main.html`; sudah login langsung ke `Main.html`. Mode Guest per-device masih tersedia.
 
 ## Struktur
 
@@ -15,7 +25,7 @@ Platform berbagi lagu dengan identitas gramofon klasik: **Discover** (katalog pu
 ├── Main.html                   # Aplikasi player (gramophone + crate)
 ├── exe.html                    # Halaman download Chiroot for Windows
 ├── 404.html                    # Halaman error
-├── panel-gramo-7xk4q.html      # Admin Studio (legacy, akses langsung via URL)
+├── panel-gramo-7xk4q.html      # Admin Studio standalone (ganti nama URL terpisah)
 ├── chiroot-widget-bridge.html  # Bridge widget eksternal
 ├── manifest.webmanifest        # Web app manifest (link dari index.html)
 ├── favicon.svg / favicon.png   # Icon situs (root, konvensi favicon)
@@ -32,7 +42,8 @@ Platform berbagi lagu dengan identitas gramofon klasik: **Discover** (katalog pu
 │   ├── Search.js               # Pencarian crate
 │   ├── report.js               # Laporan statistik (Recap)
 │   ├── paper.js                # Dekorasi halaman exe.html
-│   ├── app.js                  # Modul baru: router/tema/Discover/My Songs/publish
+│   ├── app.js                  # Modul utama: router/tema/Discover/Search/Library/publish
+│   ├── studio.js               # Admin Studio: katalog, upload MP3+cover, hapus lagu
 │   ├── discord-rpc.js          # Discord Rich Presence bridge (→ companion/)
 │   └── welcome.js              # Logika welcome.html
 ├── companion/                 # Companion TypeScript lokal untuk Discord Rich Presence
@@ -46,8 +57,10 @@ Platform berbagi lagu dengan identitas gramofon klasik: **Discover** (katalog pu
 │   └── img/                    # Gambar UI (maskot, stiker, donate, error)
 ├── welcome.html                # Entry sign-in Google-only (PKCE)
 ├── archive/                    # SNAPSHOT LEGACY — jangan diubah
+├── supabase/migrations/        # Migrasi SQL berurutan (schema, RLS, RPC katalog)
 └── docs/
-    └── AUDIT.md                # Hasil audit repo sebelum redesign
+    ├── AUDIT.md                # Hasil audit repo sebelum redesign
+    └── CI_CD.md                # Batasan CI, required checks, catatan deploy
 ```
 
 ## Entry points
@@ -60,6 +73,7 @@ Nama file di root **harus tetap** — URL produksi bergantung padanya:
 | `Main.html` | `chiroot.my.id/Main.html` |
 | `exe.html` | `chiroot.my.id/exe.html` |
 | `404.html` | otomatis oleh Vercel |
+| `panel-gramo-7xk4q.html` | `chiroot.my.id/panel-gramo-7xk4q.html` — Admin Studio (admin only) |
 
 ## Menjalankan lokal
 
@@ -103,6 +117,17 @@ manual — lihat [docs/DISCORD_RPC.md](docs/DISCORD_RPC.md).
 - `docs/AUDIT.md` berisi hasil audit lengkap: hosting, perilaku legacy, masalah yang ditemukan, dan rencana redesign menjadi platform berbagi lagu publik.
 - `docs/DISCORD_RPC.md` berisi dokumentasi Discord Rich Presence: arsitektur, field activity, strategi pause, dan troubleshooting.
 
+## Admin Studio
+
+Admin Studio ada di dua tempat, keduanya memakai modul yang sama (`js/studio.js` di dalam `Main.html`, dan skrip di `panel-gramo-7xk4q.html`):
+
+- **Login:** Google. Login Google **tidak** otomatis memberi hak admin — server memeriksa `chiroot_admins` lewat RPC `chiroot_is_admin()` dan sesi tanpa hak admin mendapat layar *denied*.
+- **Wewenang ditegakkan di database, bukan di UI.** Setiap tulis katalog lewat RPC `chiroot_catalog_upsert` yang menolak pemanggil non-admin; policy `songs_insert_admin`/`songs_update_admin`/`songs_delete_admin` mengulang pemeriksaan yang sama. Menyembunyikan tombol hanya kosmetik.
+- **Form "Add New Record":** Song Title, Artist, MP3, dan Cover semuanya wajib untuk lagu baru. MP3 divalidasi dari isi file (bukan hanya ekstensi), cover JPG/JPEG/PNG maksimal 8 MB dengan pratinjau, durasi dibaca dari file sebelum upload, dan auto-fill YouTube hanya mengisi judul/artis — tidak pernah dianggap sebagai file audio.
+- **Urutan simpan:** audio → cover → satu penulisan katalog. Bila salah satu gagal, objek yang sudah terlanjur terunggah dihapus lagi sehingga tidak ada baris katalog setengah jadi atau file yatim.
+- **Edit** mempertahankan id lagu dan hanya mengganti file yang benar-benar diganti (cover pengganti memakai nama objek baru agar cover yang sedang tayang tidak rusak); file lama baru dihapus setelah penulisan katalog berhasil.
+- **Publikasi otomatis:** lagu yang tersimpan muncul di Discover/Search pada refresh data berikutnya; tidak ada database terpisah dan tidak ada langkah publish manual.
+
 ## Playlist dan Liked Songs
 
 Migrasi `supabase/migrations/20261128040510_chiroot_song_likes.sql` telah diterapkan pada project Chiroot. Likes disimpan per akun; RLS membatasi baca/tulis kepada pemilik dan hanya menerima lagu yang terlihat oleh pengguna. Lagu yang kemudian menjadi privat milik orang lain tidak ditampilkan karena tetap tunduk pada RLS `songs`. Tidak ada lagu bawaan untuk akun baru.
@@ -114,6 +139,8 @@ Lagu Crate cloud yang belum terhubung ke `songs` disimpan sebagai entri **privat
 **Publikasi dan penghapusan:** mempublikasikan lagu Crate menyalin audio & cover ke `chiroot-shared` lebih dulu, lalu mengubah visibilitas menjadi publik — kalau penyalinan gagal, lagu tetap privat dan bisa dicoba lagi (tidak ada lagu publik dengan file yang belum siap). Menghapus lagu hanya menghapus objek storage yang tidak lagi direferensikan baris `songs` atau `crate_tracks` lain, dan selalu dari bucket sumber yang benar (`chiroot-shared` atau `chiroot-crate`).
 
 **Batasan storage lama:** bucket `chiroot-crate` dan `chiroot-shared` sudah public-read sejak sebelumnya. RLS melindungi baris data dan tidak mengekspos lagu privat di query playlist publik, tetapi URL objek yang diketahui masih dapat diakses langsung; ini bukan jaminan kerahasiaan media. Memindahkan storage lama ke bucket privat/signed URL memerlukan migrasi kompatibilitas terpisah.
+
+**Status "sudah ditambahkan":** RPC `playlist_my_song_ids()` (security definer, hanya untuk `authenticated`) mengembalikan id lagu yang sudah ada di salah satu playlist pengguna; UI menampilkannya sebagai centang hijau di samping aksi tambah, bukan menghapus aksinya.
 
 Uji unit tanpa dependensi: `node --test tests/*.test.js`. Tidak ada protokol desktop pembuka lagu yang terverifikasi di repo, jadi aksi "open in desktop app" sengaja tidak ditampilkan.
 
