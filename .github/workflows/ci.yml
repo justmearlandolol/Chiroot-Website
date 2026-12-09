@@ -60,12 +60,16 @@ jobs:
     name: PostgreSQL migration and RLS checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Bound to the runner instead of a job service container: the job only needs
+    # a local PostgreSQL 17 server on 127.0.0.1:5432.
     services:
       postgres:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: ci-only-password
           POSTGRES_DB: chiroot_test
+        ports:
+          - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d chiroot_test"
           --health-interval 10s
@@ -78,19 +82,19 @@ jobs:
           persist-credentials: false
       - name: Apply all migrations to a fresh disposable fixture
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
+          PGPASSWORD: ci-only-password
         run: |
-          docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/migration_fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/migration_fixture.sql
           for migration in supabase/migrations/*.sql; do
             echo "Checking fresh install: $migration"
-            docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < "$migration"
+            psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < "$migration"
           done
       - name: Build a pre-hardening existing-schema upgrade fixture
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
+          PGPASSWORD: ci-only-password
         run: |
-          docker exec -i "$CONTAINER_ID" createdb -U postgres chiroot_upgrade_test
-          docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < tests/sql/migration_fixture.sql
+          createdb -h 127.0.0.1 -U postgres chiroot_upgrade_test
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < tests/sql/migration_fixture.sql
           for migration in \
             supabase/migrations/20261128040510_chiroot_song_likes.sql \
             supabase/migrations/20261128042752_chiroot_playlists.sql \
@@ -100,9 +104,9 @@ jobs:
             supabase/migrations/20261201180000_chiroot_qr_login_client_rpcs.sql \
             supabase/migrations/20261209024157_profiles_select_own_only.sql; do
             echo "Building pre-hardening schema: $migration"
-            docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < "$migration"
+            psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < "$migration"
           done
-          docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < tests/sql/seed_existing_playlist_upgrade.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < tests/sql/seed_existing_playlist_upgrade.sql
           for migration in \
             supabase/migrations/20261209040000_playlist_invitation_info_hide_inactive.sql \
             supabase/migrations/20261209043000_playlist_member_check_own_only.sql \
@@ -111,48 +115,60 @@ jobs:
             supabase/migrations/20261209060000_playlist_cover_path_safety.sql \
             supabase/migrations/20261209061000_chiroot_admins_client_acl.sql \
             supabase/migrations/20261209062000_core_table_client_acl.sql \
-            supabase/migrations/20261209063000_playlist_update_item_reorder_fix.sql; do
+            supabase/migrations/20261209063000_playlist_update_item_reorder_fix.sql \
+            supabase/migrations/20261209120000_chiroot_catalog_and_search.sql \
+            supabase/migrations/20261209130000_playlist_membership_status.sql; do
             echo "Upgrading existing schema: $migration"
-            docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < "$migration"
+            psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < "$migration"
           done
       - name: Test profiles RLS, admin AAL2 access and least-privilege grants
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
-        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/profiles_rls.sql
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/profiles_rls.sql
       - name: Test core songs and user-settings ACLs
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
-        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/core_table_acl.sql
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/core_table_acl.sql
       - name: Test likes constraints and RLS
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
-        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/song_likes_rls.sql
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/song_likes_rls.sql
       - name: Test playlist ownership and privacy
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
-        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/playlists_rls.sql
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/playlists_rls.sql
       - name: Test collaborative-playlist RPCs under restricted profile RLS
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
-        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/collaborative_playlists_rls.sql
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/collaborative_playlists_rls.sql
       - name: Test playlist RPC EXECUTE grants against Supabase defaults
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
-        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/playlist_rpc_grants.sql
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/playlist_rpc_grants.sql
       - name: Test recap marks ignore premature views
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
-        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/recap_marks.sql
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/recap_marks.sql
       - name: Test QR login security and RLS
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
-        run: docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_test < tests/sql/qr_login_rls.sql
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/qr_login_rls.sql
+      - name: Test administrator-only catalog and per-user search history RLS
+        env:
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/catalog_admin_search_rls.sql
+      - name: Test per-user playlist membership status
+        env:
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/playlist_membership_status.sql
       - name: Test hardening on the existing-schema upgrade path
         env:
-          CONTAINER_ID: ${{ job.services.postgres.id }}
+          PGPASSWORD: ci-only-password
         run: |
-          docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < tests/sql/playlist_upgrade_smoke.sql
-          docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < tests/sql/core_table_acl.sql
-          docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < tests/sql/profiles_rls.sql
-          docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < tests/sql/collaborative_playlists_rls.sql
-          docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < tests/sql/playlist_rpc_grants.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < tests/sql/playlist_upgrade_smoke.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < tests/sql/core_table_acl.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < tests/sql/profiles_rls.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < tests/sql/collaborative_playlists_rls.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < tests/sql/playlist_rpc_grants.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < tests/sql/catalog_admin_search_rls.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_upgrade_test < tests/sql/playlist_membership_status.sql

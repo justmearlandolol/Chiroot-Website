@@ -127,3 +127,32 @@ Eksekusi prompt redesign sesuai `chiroot-redesign-prompt.txt`.
 Lulus: sintaks 13/13 inline script Main.html + 10/10 file JS (node --check); tanpa duplikat ID; struktur HTML seimbang; 32/32 referensi lokal HTTP 200; RLS 3 skenario ✓; migrasi terverifikasi (5 index, 3 bucket, policy terpasang); data produksi utuh (45 crate_tracks, 4 profiles).
 
 Tidak bisa dijalankan dari sandbox (dibatasi jaringan): uji klik end-to-end di browser (playback, OAuth popup Google nyata, Bluetooth picker) dan uji REST anon live ke Supabase (outbound ke supabase.co diblok dari sandbox). Hal ini perlu diverifikasi manual setelah deploy.
+
+## Pembaruan: Discover / Search / Library / Admin Studio
+
+Bagian ini menambahkan hasil audit pada iterasi redesign terbaru. Isi audit di atas tetap berlaku sebagai catatan historis.
+
+### Skema & keamanan
+
+| Objek | Perubahan |
+|---|---|
+| `search_history` | Baru. Kolom `user_id, kind ('song'|'artist'|'album'|'playlist'), label, subtitle, cover_url, song_id, playlist_id, play_count, last_played_at`. RLS 4 policy milik sendiri; unique index per `user_id,song_id` dan `user_id,playlist_id` sehingga pencatatan riwayat memakai `POST ?on_conflict=` (upsert) alih-alih insert buta. |
+| `chiroot_is_admin()` | Security definer; satu-satunya sumber kebenaran hak admin, dipakai baik oleh RPC maupun policy `songs_*_admin`. |
+| `chiroot_catalog_upsert(...)` | Baru. Satu-satunya jalur tulis katalog dari Admin Studio; menolak pemanggil non-admin dan mengembalikan baris `songs` hasil simpan. |
+| `chiroot_song_duration(uuid)` | Helper durasi untuk Discover/Search tanpa membuka kolom internal. |
+| `songs` policy | `songs read public or own` (select) + `songs_insert_admin`, `songs_update_admin`, `songs_delete_admin` (tulis). Tidak ada jalur tulis katalog untuk `anon`. |
+| `playlist_my_song_ids()` | Baru (migrasi `20261209130000_playlist_membership_status`). Security definer, `stable`, `grant execute` hanya ke `authenticated` (bukan `anon`/`public`), `search_path` dikunci. Mengembalikan id lagu yang sudah ada di playlist pengguna, dipakai untuk centang hijau "sudah ditambahkan". |
+
+Sesi admin tetap diverifikasi server pada setiap muat `#/studio`: RPC `chiroot_is_admin()` dipanggil lebih dulu, dan panel tidak dirender bila hasilnya bukan admin. Login Google saja tidak memberi hak apa pun.
+
+### Verifikasi
+
+- `node --check js/app.js` dan `node --check js/studio.js` bersih; `python3 scripts/check_static.py` → `OK: 11 HTML entry points, 18 JS files, referenced assets and manifest`.
+- `node --test tests/*.test.js` → **247 test lulus, 0 gagal**.
+- `tests/studio-upload.test.js` menjalankan `js/studio.js` sungguhan di atas DOM + XHR + fetch stub: 15 skenario (role check, urutan audio→cover→katalog, rollback objek yatim, retry tanpa duplikat, validasi tipe/ukuran, edit, hapus, auto-fill YouTube). Pengujian ini menemukan dua bug nyata yang sudah diperbaiki: objek yang gagal terunggah tidak dibersihkan, dan penggantian cover menimpa objek cover yang sedang tayang.
+- `tests/sql/*` (PostgreSQL sementara, 17 migrasi fresh + jalur upgrade) → `ALL SQL CHECKS PASSED`, termasuk `catalog_admin_search_rls.sql` dan `playlist_membership_status.sql`.
+- Migrasi `20261209130000_playlist_membership_status` sudah diterapkan ke project produksi `astuagdezahmuuwjoghf`; diverifikasi `authenticated` boleh execute dan `anon`/`public` tidak.
+
+### Yang tetap tidak bisa diuji dari sandbox
+
+Uji visual di 390/768/1280 px, playback audio nyata, panggilan OAuth Google, dan klik end-to-end di browser tetap harus dilakukan manual (LIVE PREVIEW / produksi) karena sandbox tidak memiliki browser maupun akses jaringan ke Supabase.

@@ -22,7 +22,7 @@
     <div class="gate-card">
       <img class="gate-logo" src="favicon.svg" alt="Logo Chiroot" width="64" height="64">
       <h1 class="gate-title">Chiroot <span class="sub">Admin Studio</span></h1>
-      <p class="gate-sub">Panel khusus developer — login email / Google + verifikasi 2 langkah (2FA) ✦</p>
+      <p class="gate-sub">Admin Studio Chiroot — masuk dengan Google, lalu verifikasi 2 langkah (2FA) ✦</p>
       <div id="gate-dyn"></div>
     </div>
   </div>
@@ -552,15 +552,6 @@ async function apiCall(path, method, body, extraHeaders){
 function storagePublicUrl(path){
   return SUPABASE_URL + '/storage/v1/object/public/chiroot-crate/' + encodeURIComponent(String(path || ''));
 }
-function loginErrMsg(data){
-  const code = String((data && (data.error_code || data.error)) || '');
-  const msg = String((data && (data.msg || data.message || data.error_description)) || '');
-  if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return 'Email atau password salah.';
-  if (code === 'email_not_confirmed' || /email not confirmed/i.test(msg)) return 'Email belum dikonfirmasi. Buka Supabase → Authentication → Users → centang “Confirmed”.';
-  if (code === 'over_request_rate_limit' || /rate limit/i.test(msg)) return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
-  if (code === 'validation_failed') return 'Format email atau password belum benar.';
-  return msg || 'Login gagal. Coba lagi.';
-}
 function b64url(bytes){
   let s = '';
   const arr = new Uint8Array(bytes);
@@ -628,26 +619,6 @@ async function handleAuthCallback(){
   state.session = sess;
   saveSession(sess);
   return true;
-}
-async function passwordLogin(email, password){
-  const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY },
-    body: JSON.stringify({ email: email, password: password })
-  });
-  const data = await res.json().catch(function(){ return {}; });
-  if (!res.ok) throw new Error(loginErrMsg(data));
-  const sess = mapAuthSession(data);
-  if (!sess) throw new Error('Sesi login tidak valid.');
-  return sess;
-}
-async function requestPasswordReset(email){
-  const res = await fetch(SUPABASE_URL + '/auth/v1/recover', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY },
-    body: JSON.stringify({ email: email })
-  });
-  return res.ok;
 }
 function jwtPayload(token){
   try {
@@ -800,60 +771,14 @@ function renderGate(mode, info){
   }
   if (mode === 'login'){
     gateDyn(
-      '<form id="login-form" class="gate-form" novalidate>' +
-      '<label class="field">Email<input type="email" id="li-email" class="sketch-input" autocomplete="username" placeholder="nama@email.com" required></label>' +
-      '<label class="field">Password<div class="pw-wrap"><input type="password" id="li-pass" class="sketch-input" autocomplete="current-password" placeholder="••••••••" required>' +
-      '<button type="button" class="pw-toggle" id="pw-eye" aria-label="Tampilkan password">👁</button></div></label>' +
+      '<button type="button" class="google-btn full gate-google-primary" id="g-google">' + GOOGLE_G_SVG + '<span>Continue with Google</span></button>' +
       '<div class="gate-error" id="login-err" hidden></div>' +
-      '<button type="submit" class="btn-primary sketch-border-soft gate-submit" id="li-btn">Masuk →</button>' +
-      '</form>' +
-      '<div class="gate-links"><button type="button" class="gate-demo-link" id="g-forgot">Lupa password?</button></div>' +
-      '<div class="gate-divider">atau login dengan</div>' +
-      '<button type="button" class="google-btn full" id="g-google">' + GOOGLE_G_SVG + '<span>Login with Google</span></button>'
+      '<p class="gate-note">Hanya akun Google yang terdaftar di tabel <b>chiroot_admins</b> yang bisa masuk. Akun lain akan otomatis ditolak.</p>' +
+      '<div class="gate-links"><button type="button" class="gate-demo-link" id="g-player">♪ Kembali ke Player</button></div>'
     );
-    $('#pw-eye').addEventListener('click', function(){
-      const p = $('#li-pass');
-      p.type = p.type === 'password' ? 'text' : 'password';
-    });
-    $('#g-forgot').addEventListener('click', function(){ renderGate('forgot'); });
     $('#g-google').addEventListener('click', googleLoginRedirect);
-    $('#login-form').addEventListener('submit', function(e){
-      e.preventDefault();
-      doPasswordLogin();
-    });
-    $('#li-email').focus();
-    return;
-  }
-  if (mode === 'forgot'){
-    gateDyn(
-      '<form id="forgot-form" class="gate-form" novalidate>' +
-      '<label class="field">Email akun<input type="email" id="fg-email" class="sketch-input" autocomplete="username" placeholder="nama@email.com" required></label>' +
-      '<div class="gate-error" id="fg-err" hidden></div>' +
-      '<button type="submit" class="btn-primary sketch-border-soft gate-submit" id="fg-btn">Kirim Tautan Reset →</button>' +
-      '</form>' +
-      '<div class="gate-links"><button type="button" class="gate-demo-link" id="g-back">← Kembali login</button></div>'
-    );
-    $('#g-back').addEventListener('click', function(){ renderGate('login'); });
-    $('#forgot-form').addEventListener('submit', async function(e){
-      e.preventDefault();
-      const email = normMail($('#fg-email').value);
-      const err = $('#fg-err');
-      err.hidden = true;
-      if (!email){ err.textContent = 'Isi email dulu.'; err.hidden = false; return; }
-      const btn = $('#fg-btn');
-      btn.disabled = true;
-      btn.textContent = 'Mengirim…';
-      try {
-        await requestPasswordReset(email);
-        gateDyn('<div class="gate-status gate-status-ok">Kalau email terdaftar, tautan reset sudah terkirim ✦<br>Cek inbox (dan folder spam).</div><div class="gate-links"><button type="button" class="gate-demo-link" id="g-back">← Kembali login</button></div>');
-        $('#g-back').addEventListener('click', function(){ renderGate('login'); });
-      } catch(err2){
-        err.textContent = 'Gagal mengirim tautan reset.';
-        err.hidden = false;
-        btn.disabled = false;
-        btn.textContent = 'Kirim Tautan Reset →';
-      }
-    });
+    $('#g-player').addEventListener('click', function(){ window.location.href = playerHref(); });
+    $('#g-google').focus();
     return;
   }
   if (mode === 'denied'){
@@ -862,7 +787,7 @@ function renderGate(mode, info){
       '<div class="gate-denied-icon">✕</div>' +
       '<div class="gate-denied-title">Akses Ditolak</div>' +
       '<div class="gate-denied-mail">' + esc(info || '') + '</div>' +
-      '<div class="gate-denied-note">Akun ini belum terdaftar sebagai admin — daftarkan email-nya di tabel chiroot_admins (SQL) atau isi CHIROOT_ADMIN_EMAILS di chiroot-config.js.</div>' +
+      '<div class="gate-denied-note">Login Google berhasil, tetapi akun ini <b>bukan admin Chiroot</b>. Akses admin hanya untuk akun yang terdaftar di tabel <b>chiroot_admins</b> dan sudah menyelesaikan 2FA. Hubungi developer untuk didaftarkan.</div>' +
       '</div></div>' +
       '<div class="gate-btn-wrap">' +
       '<button type="button" class="google-btn" id="g-switch"><span>Ganti Akun</span></button>' +
@@ -911,28 +836,6 @@ function renderGate(mode, info){
   }
 }
 
-async function doPasswordLogin(){
-  const email = normMail($('#li-email').value);
-  const pass = $('#li-pass').value;
-  const err = $('#login-err');
-  const btn = $('#li-btn');
-  err.hidden = true;
-  if (!email || !pass){ err.textContent = 'Isi email dan password dulu.'; err.hidden = false; return; }
-  btn.disabled = true;
-  btn.textContent = 'Memeriksa…';
-  try {
-    const sess = await passwordLogin(email, pass);
-    state.session = sess;
-    saveSession(sess);
-    renderGate('checking', 'Memeriksa akses…');
-    await continueAfterSession();
-  } catch(e){
-    err.textContent = e.message;
-    err.hidden = false;
-    btn.disabled = false;
-    btn.textContent = 'Masuk →';
-  }
-}
 async function doMfaVerify(){
   const code = $('#vf-code').value;
   const err = $('#vf-err');
@@ -2288,6 +2191,35 @@ async function boot(){
     if (box){ box.textContent = callbackError.message; box.hidden = false; }
   }
 }
+
+/* ---- Studio catalog bridge -------------------------------------------
+   The admin panel is not where songs are uploaded any more: the canonical
+   catalog is managed from the player's Admin Studio view (#/studio), which
+   shares Main.html's storage session and Supabase client. Keep a single
+   entry point so there is exactly one upload UI and one database path. */
+function studioCatalogHref(){
+  let base = 'Main.html';
+  try {
+    const url = new URL('Main.html', window.location.href);
+    url.hash = '#/studio';
+    return url.pathname + url.hash;
+  } catch(e){ return base + '#/studio'; }
+}
+function renderStudioBridge(){
+  const view = $('#view-playlist');
+  if (!view || $('#studio-bridge')) return;
+  const box = document.createElement('section');
+  box.id = 'studio-bridge';
+  box.className = 'panel studio-bridge';
+  box.innerHTML =
+    '<div class="panel-head"><h2 class="panel-title">✦ Studio Katalog Lagu</h2><span class="panel-note">Admin only</span></div>' +
+    '<p class="panel-sub">Upload lagu baru, ganti cover, ganti MP3, serta edit judul &amp; artis dilakukan di <b>Admin Studio</b> pada player. Semua perubahan langsung tersimpan ke katalog kanonik yang sama dengan Discover dan Search.</p>' +
+    '<div class="studio-bridge-actions"><a class="btn-primary sketch-border-soft" href="' + studioCatalogHref() + '">Buka Studio Katalog →</a>' +
+    '<a class="btn-secondary" href="main">Buka Player</a></div>' +
+    '<p class="panel-note">Sesi login Google + 2FA kamu dipakai ulang di Studio — tidak perlu login dua kali.</p>';
+  view.insertBefore(box, view.firstChild);
+}
+renderStudioBridge();
 renderTabs();
 $all('[data-close]').forEach(function(b){
   b.addEventListener('click', function(){ closeModal(b.dataset.close); });
