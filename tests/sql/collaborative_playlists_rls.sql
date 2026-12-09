@@ -294,6 +294,11 @@ begin
   if v_row_count <> 2 then
     raise exception 'member cannot read visible collaborative items after adding a song';
   end if;
+  v_res := public.playlist_update_item(v_item.id, 2);
+  if not coalesce((v_res->'ok')::text, 'false') = 'true'
+     or (v_res->'item'->>'position')::bigint <> 2 then
+    raise exception 'member could not move item up one position: %', v_res;
+  end if;
   v_res := public.playlist_update_item(v_item.id, 1);
   if not coalesce((v_res->'ok')::text, 'false') = 'true'
      or (v_res->'item'->>'position')::bigint <> 1 then
@@ -304,6 +309,47 @@ begin
      where id = v_item.id and playlist_id = v_play and position = 1
   ) then
     raise exception 'member item did not move to its target position';
+  end if;
+  if not exists (
+    select 1 from public.playlist_items
+     where playlist_id = v_play
+       and song_id = '20000000-0000-0000-0000-000000000001'
+       and position = 2
+  ) then
+    raise exception 'displaced first song must shift to position 2, not the end of the playlist';
+  end if;
+  -- Moving the first item to position 1 is a safe boundary no-op.
+  v_res := public.playlist_update_item(v_item.id, 1);
+  if not coalesce((v_res->'ok')::text, 'false') = 'true'
+     or (v_res->'item'->>'position')::bigint <> 1 then
+    raise exception 'first-item boundary move failed: %', v_res;
+  end if;
+  -- Move the item back down one slot (1 -> 2) and verify song 1 returns to position 1.
+  v_res := public.playlist_update_item(v_item.id, 2);
+  if not coalesce((v_res->'ok')::text, 'false') = 'true'
+     or (v_res->'item'->>'position')::bigint <> 2
+     or not exists (
+       select 1 from public.playlist_items
+        where playlist_id = v_play
+          and song_id = '20000000-0000-0000-0000-000000000001'
+          and position = 1
+     ) then
+    raise exception 'move down did not restore song 1 to position 1: %', v_res;
+  end if;
+  -- Move to the last position and verify clamping beyond the playlist length.
+  v_res := public.playlist_update_item(v_item.id, 99);
+  if not coalesce((v_res->'ok')::text, 'false') = 'true'
+     or (v_res->'item'->>'position')::bigint <> 3 then
+    raise exception 'last-item boundary clamp failed: %', v_res;
+  end if;
+  -- Invalid positions and missing items return structured errors.
+  v_res := public.playlist_update_item(v_item.id, 0);
+  if coalesce((v_res->'ok')::text, 'false') = 'true' or v_res->>'error' <> 'invalid_position' then
+    raise exception 'zero position was not rejected: %', v_res;
+  end if;
+  v_res := public.playlist_update_item('99999999-9999-9999-9999-999999999999', 1);
+  if coalesce((v_res->'ok')::text, 'false') = 'true' or v_res->>'error' <> 'not_found' then
+    raise exception 'missing item was not rejected: %', v_res;
   end if;
   delete from public.playlist_items where id = v_item.id and playlist_id = v_play;
   get diagnostics v_row_count = row_count;

@@ -1624,10 +1624,127 @@
   var PLAYLISTS = '/rest/v1/playlists';
   var PL_SELECT = 'id,owner_id,name,visibility,creator_name,creator_image,cover_path,created_at,updated_at,playlist_items(id,position,added_at,song_id,songs(' + SONG_SELECT + '))';
   var myPlaylists = [], publicPlaylists = [], detailPlaylist = null, detailSongs = [];
-  var detailMembers = [], detailContributors = {}, detailRole = '', detailIsOwner = false;
+  var detailMembers = [], detailContributors = {}, detailRole = '', detailIsOwner = false, detailLoadedAccount = '';
   var playlistRequest = 0, publicRequest = 0, detailRequest = 0, pickerRequest = 0;
   var pickerSong = null, editPlaylist = null, createFromPicker = false;
   var playlistDialog = $('playlist-dialog'), pickerDialog = $('playlist-picker'), shareDialog = $('playlist-share-dialog'), coverDialog = $('playlist-cover-dialog');
+  var moveTrackChain = Promise.resolve();
+  var lastErrorToastMsg = '', lastErrorToastAt = 0;
+  var ERROR_TOAST_DEDUPE_MS = 1500;
+
+  var USER_ERROR_MESSAGES = {
+    move: 'Gagal mengubah urutan lagu. Silakan coba lagi.',
+    network: 'Koneksi bermasalah. Periksa internet dan coba lagi.',
+    permission: 'Kamu tidak memiliki izin untuk melakukan tindakan ini.',
+    song_not_found: 'Lagu tidak ditemukan atau sudah dihapus.',
+    playlist_unavailable: 'Playlist tidak dapat diakses saat ini.',
+    unexpected: 'Terjadi kesalahan. Silakan coba lagi nanti.',
+    duplicate_song: 'Lagu ini sudah ada di playlist.'
+  };
+
+  function logDeveloperError(context, err) {
+    if (!err) return;
+    try {
+      if (typeof console !== 'undefined' && console && typeof console.error === 'function') {
+        console.error('[Chiroot' + (context ? ':' + context : '') + ']', err);
+      }
+    } catch (e) {}
+  }
+
+  function isTechnicalErrorText(text) {
+    var s = String(text || '').trim();
+    if (!s) return true;
+    if (/^[a-z0-9]+(_[a-z0-9]+)+$/i.test(s)) return true;
+    return /(\bpublic\.|\bauth\.|\bpg_|\bpgrst\d*\b|schema\s+cache|could\s+not\s+find\s+the\s+function|playlist_[a-z_]+|qr_login_[a-z_]+|\bp_(item_id|new_position|playlist_id|song_id|cover_path|token|session_id|scan_code|owner_id|user_id)\b|\bsql\b|\bplpgsql\b|\bpostgres|\bpostgrest\b|\bsupabase\b|\brelation\b|\bcolumn\b|\bconstraint\b|duplicate\s+key|violates\s+|syntax\s+error|\bstack\b|\bat\s+\S+\s*\(|\b(type|reference|range|syntax|uri|eval)error\b|\bhttp\s*[45]\d\d\b|\bstatus\s*code\b|\bjson\b|unexpected\s+token|\bnull\b|\bundefined\b|\bnan\b|\bexception\b|\berrcode\b|\b(23505|23503|42501|42883|42p01|p0001)\b|\/rest\/v1\/|\/storage\/v1\/|\buuid\b|\bbigint\b|\bselect\s+|\binsert\s+into\b|\bupdate\s+\S+\s+set\b|\bdelete\s+from\b)/i.test(s);
+  }
+
+  function friendlyErrorMessage(err, context) {
+    var rawMsg = '';
+    var code = '';
+    var status = 0;
+    var errName = '';
+    if (typeof err === 'string') {
+      rawMsg = err;
+    } else if (err && typeof err === 'object') {
+      rawMsg = String(err.error || err.message || err.details || err.hint || '');
+      code = String(err.code || err.error_code || '');
+      status = Number(err.status || err.statusCode || 0) || 0;
+      errName = String(err.name || '');
+    }
+    var combined = (code + ' ' + rawMsg + ' ' + errName).trim();
+
+    if (errName === 'AbortError' || errName === 'TimeoutError' ||
+        status === 502 || status === 503 || status === 504 ||
+        /\b(network|networkerror|failed\s+to\s+fetch|fetch\s+failed|load\s+failed|net::|offline|timed?\s*out|abort|econnrefused|econnreset|enotfound|etimedout|socket|tidak\s+bisa\s+terhubung|koneksi\s+bermasalah|periksa\s+koneksi|periksa\s+internet|masalah\s+jaringan)\b/i.test(combined)) {
+      return USER_ERROR_MESSAGES.network;
+    }
+
+    if (status === 401 || status === 403 ||
+        /^(42501|28000|28P01|PGRST301|PGRST302)$/i.test(code) ||
+        /\b(not_member|not_owner|not_authenticated|forbidden|unauthorized|permission\s+denied|insufficient_privilege|row-level\s+security|\brls\b|akses\s+ditolak|tidak\s+memiliki\s+izin|bukan\s+anggota|bukan\s+pemilik|bukan\s+milikmu|http\s*401|http\s*403|42501)\b/i.test(combined)) {
+      return USER_ERROR_MESSAGES.permission;
+    }
+
+    if (/\b(playlist_not_found|playlist_unavailable|playlist\s+not\s+found|playlist\s+unavailable|playlist\s+tidak\s+ditemukan|playlist\s+tidak\s+tersedia|playlist\s+tidak\s+dapat\s+diakses)\b/i.test(combined) ||
+        (context === 'playlist' && (status === 404 || /\b(not_found|pgrst116|http\s*404|unavailable)\b/i.test(combined)))) {
+      return USER_ERROR_MESSAGES.playlist_unavailable;
+    }
+
+    if (/\b(song_not_found|item_not_found|track_not_found|song\s+not\s+found|item\s+not\s+found|lagu\s+tidak\s+ditemukan|lagu\s+tidak\s+tersedia|lagu\s+sudah\s+dihapus)\b/i.test(combined) ||
+        ((status === 404 || /\b(not_found|pgrst116|http\s*404|no\s+rows)\b/i.test(combined)) &&
+         !/\b(function|schema\s+cache|playlist)\b/i.test(combined))) {
+      return USER_ERROR_MESSAGES.song_not_found;
+    }
+
+    if (context === 'add_song' && /\b(duplicate|unique|23505|sudah\s+ada)\b/i.test(combined)) {
+      return USER_ERROR_MESSAGES.duplicate_song;
+    }
+
+    if (/\b(unexpected_error|unexpected\s+error|internal\s+server\s+error|terjadi\s+kesalahan)\b/i.test(combined)) {
+      return USER_ERROR_MESSAGES.unexpected;
+    }
+
+    if (context === 'move' ||
+        /\b(playlist_update_item|invalid_position|move_failed|failed\s+to\s+move|menggeser\s+lagu|mengubah\s+urutan\s+lagu|urutan\s+lagu|reorder)\b/i.test(combined)) {
+      return USER_ERROR_MESSAGES.move;
+    }
+
+    if (context === 'playlist') {
+      return USER_ERROR_MESSAGES.playlist_unavailable;
+    }
+
+    var trimmed = rawMsg.trim();
+    if (trimmed && !isTechnicalErrorText(trimmed) &&
+        /\b(login|masuk|akun|lagu|playlist|format|ukuran|publikasikan|tersimpan|kosong|berhasil)\b/i.test(trimmed) &&
+        !/\b(error|failed|could\s+not|cannot|unable|invalid|exception|warning)\b/i.test(trimmed)) {
+      return trimmed;
+    }
+
+    return USER_ERROR_MESSAGES.unexpected;
+  }
+
+  function resetErrorNotifications() {
+    lastErrorToastMsg = '';
+    lastErrorToastAt = 0;
+  }
+
+  function notifyFriendlyError(err, context) {
+    logDeveloperError(context, err);
+    var msg = friendlyErrorMessage(err, context);
+    var now = Date.now();
+    var toastEl = (typeof document !== 'undefined' && document && typeof document.getElementById === 'function')
+      ? document.getElementById('doodle-toast')
+      : null;
+    var toastVisible = !!(toastEl && toastEl.textContent === msg && toastEl.style && toastEl.style.opacity === '1');
+    if (toastVisible || (msg === lastErrorToastMsg && (now - lastErrorToastAt) < ERROR_TOAST_DEDUPE_MS)) {
+      return msg;
+    }
+    lastErrorToastMsg = msg;
+    lastErrorToastAt = now;
+    if (typeof showToast === 'function') showToast(msg);
+    return msg;
+  }
+
   function sortItems(items) {
     return (items || []).filter(function (x) { return x.songs; }).sort(function (a, b) { return a.position - b.position || String(a.added_at).localeCompare(String(b.added_at)); });
   }
@@ -1694,9 +1811,84 @@
   function canEditTracks() { return detailRole === 'owner' || detailRole === 'member'; }
 
   function playlistId() {
-    var id = String(window.location.hash || '').replace(/^#\/?/, '').split('/')[1] || '';
+    var rawHash = String(window.location.hash || '').replace(/^#\/?/, '');
+    if (!rawHash && detailPlaylist && detailPlaylist.id) {
+      var fallbackId = String(detailPlaylist.id);
+      return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fallbackId) ? fallbackId : '';
+    }
+    var id = rawHash.split('/')[1] || '';
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : '';
   }
+
+  var confirmedOrderByPlaylist = {};
+  var lastFetchedSigByPlaylist = {};
+
+  function playlistItemsSignature(items) {
+    return sortItems(items).map(function (r) { return String(r.id) + ':' + String(r.position); }).join('|');
+  }
+
+  function resolvePlaylistSongs(playlistIdVal, rawItems) {
+    var sorted = sortItems(rawItems);
+    if (!playlistIdVal) return sorted;
+    var rawSig = playlistItemsSignature(rawItems);
+    var prevSig = lastFetchedSigByPlaylist[playlistIdVal];
+    lastFetchedSigByPlaylist[playlistIdVal] = rawSig;
+    var savedOrder = confirmedOrderByPlaylist[playlistIdVal];
+    if (!savedOrder) return sorted;
+    if (prevSig && rawSig !== prevSig) {
+      delete confirmedOrderByPlaylist[playlistIdVal];
+      return sorted;
+    }
+    if (savedOrder.length !== sorted.length) {
+      delete confirmedOrderByPlaylist[playlistIdVal];
+      return sorted;
+    }
+    var byId = {};
+    sorted.forEach(function (row) { byId[row.id] = row; });
+    var reordered = [];
+    for (var i = 0; i < savedOrder.length; i++) {
+      var item = byId[savedOrder[i]];
+      if (!item) {
+        delete confirmedOrderByPlaylist[playlistIdVal];
+        return sorted;
+      }
+      item.position = i + 1;
+      reordered.push(item);
+    }
+    return reordered;
+  }
+
+  function applyLocalTrackMove(fromIdx, toIdx) {
+    if (!Array.isArray(detailSongs)) return;
+    if (fromIdx < 0 || fromIdx >= detailSongs.length || toIdx < 0 || toIdx >= detailSongs.length || fromIdx === toIdx) return;
+    var pid = detailPlaylist && detailPlaylist.id;
+    if (pid && detailPlaylist && Array.isArray(detailPlaylist.playlist_items) && !lastFetchedSigByPlaylist[pid]) {
+      lastFetchedSigByPlaylist[pid] = playlistItemsSignature(detailPlaylist.playlist_items);
+    }
+    var moved = detailSongs.splice(fromIdx, 1)[0];
+    detailSongs.splice(toIdx, 0, moved);
+    for (var i = 0; i < detailSongs.length; i++) {
+      detailSongs[i].position = i + 1;
+    }
+    if (detailPlaylist && Array.isArray(detailPlaylist.playlist_items)) {
+      var posById = {};
+      for (var j = 0; j < detailSongs.length; j++) {
+        posById[detailSongs[j].id] = j + 1;
+      }
+      detailPlaylist.playlist_items.forEach(function (item) {
+        if (item && Object.prototype.hasOwnProperty.call(posById, item.id)) {
+          item.position = posById[item.id];
+        }
+      });
+      if (pid) {
+        lastFetchedSigByPlaylist[pid] = playlistItemsSignature(detailPlaylist.playlist_items);
+      }
+    }
+    if (pid) {
+      confirmedOrderByPlaylist[pid] = detailSongs.map(function (r) { return r.id; });
+    }
+  }
+
   function cards(rows) {
     return rows.map(function (p) {
       var items = sortItems(p.playlist_items), cover = p.cover_path ? playlistCoverUrl(p) : (items.length && songCoverUrl(items[0].songs));
@@ -1728,7 +1920,13 @@
       var empty = myPlaylists.length ? '' : '<div class="collection-empty">Belum ada playlist buatanmu — tekan “+ Buat playlist”.</div>';
       list.innerHTML = likedPlaylistCard() + cards(myPlaylists) + empty;
       state.style.display = 'none'; state.innerHTML = '';
-    }).catch(function (err) { if (request === playlistRequest) { state.style.display = ''; state.textContent = 'Gagal memuat playlist: ' + (err.message || err); } });
+    }).catch(function (err) {
+      logDeveloperError('refreshMyPlaylists', err);
+      if (request === playlistRequest) {
+        state.style.display = '';
+        state.textContent = friendlyErrorMessage(err, 'playlist');
+      }
+    });
   }
   function refreshPublicPlaylists() {
     var state = $('public-playlist-state'), list = $('public-playlist-list');
@@ -1742,27 +1940,54 @@
       publicPlaylists = rows || []; list.innerHTML = cards(publicPlaylists);
       state.style.display = publicPlaylists.length ? 'none' : '';
       state.innerHTML = publicPlaylists.length ? '' : (q ? '<strong>Tidak ada hasil</strong>Coba kata kunci lain.' : '<strong>Belum ada playlist publik</strong>Playlist publik akan muncul di sini.');
-    }).catch(function (err) { if (request === publicRequest) { state.style.display = ''; state.textContent = 'Gagal memuat playlist: ' + (err.message || err); } });
+    }).catch(function (err) {
+      logDeveloperError('refreshPublicPlaylists', err);
+      if (request === publicRequest) {
+        state.style.display = '';
+        state.textContent = friendlyErrorMessage(err, 'playlist');
+      }
+    });
   }
   function refreshPlaylistDetail() {
     var id = playlistId(), state = $('playlist-detail-state'), detail = $('playlist-detail'), list = $('playlist-tracks'), request = ++detailRequest, account = authed() ? uid() : '';
-    detailPlaylist = null; detailSongs = []; detailMembers = []; detailContributors = {}; detailRole = ''; detailIsOwner = false;
-    detail.innerHTML = ''; list.innerHTML = ''; state.style.display = '';
-    if (!id) { state.textContent = 'Playlist tidak ditemukan.'; return; }
-    state.innerHTML = '<span class="crd-spin"></span><br>Memuat playlist…';
-    publicApi(PLAYLISTS + '?select=' + PL_SELECT + '&id=eq.' + encodeURIComponent(id)).then(function (rows) {
+    var sameContext = !!(detailPlaylist && detailPlaylist.id === id && detailLoadedAccount === account);
+    if (!id) {
+      detailPlaylist = null; detailSongs = []; detailMembers = []; detailContributors = {}; detailRole = ''; detailIsOwner = false; detailLoadedAccount = '';
+      detail.innerHTML = ''; list.innerHTML = ''; state.style.display = '';
+      state.textContent = 'Playlist tidak ditemukan.';
+      return Promise.resolve();
+    }
+    if (!sameContext) {
+      detailPlaylist = null; detailSongs = []; detailMembers = []; detailContributors = {}; detailRole = ''; detailIsOwner = false; detailLoadedAccount = account;
+      detail.innerHTML = ''; list.innerHTML = ''; state.style.display = '';
+      state.innerHTML = '<span class="crd-spin"></span><br>Memuat playlist…';
+    }
+    return publicApi(PLAYLISTS + '?select=' + PL_SELECT + '&id=eq.' + encodeURIComponent(id)).then(function (rows) {
       if (request !== detailRequest || playlistId() !== id || (authed() ? uid() : '') !== account) return;
       var p = rows && rows[0];
-      if (!p) { state.textContent = 'Playlist tidak ditemukan atau bersifat privat.'; return; }
-      detailPlaylist = p; detailSongs = sortItems(p.playlist_items);
+      if (!p) {
+        detailPlaylist = null; detailSongs = []; detailMembers = []; detailContributors = {}; detailRole = ''; detailIsOwner = false; detailLoadedAccount = '';
+        detail.innerHTML = ''; list.innerHTML = ''; state.style.display = '';
+        state.textContent = 'Playlist tidak ditemukan atau bersifat privat.';
+        return;
+      }
+      detailLoadedAccount = account;
+      detailPlaylist = p;
+      detailSongs = resolvePlaylistSongs(p.id, p.playlist_items);
       /* Render the track list immediately from the playlist row so the view is
          never blank; the collaborative header (members, role) is hydrated from
          the server right after and the head is re-rendered in place. */
       detailIsOwner = authed() && p.owner_id === uid();
-      detailRole = detailIsOwner ? 'owner' : '';
+      detailRole = detailIsOwner ? 'owner' : (sameContext && detailRole === 'member' && authed() ? 'member' : '');
       renderPlaylistDetail(p);
-      hydratePlaylistDetail(p, request);
-    }).catch(function (err) { if (request === detailRequest) { state.style.display = ''; state.textContent = 'Gagal memuat playlist: ' + (err.message || err); } });
+      return hydratePlaylistDetail(p, request);
+    }).catch(function (err) {
+      logDeveloperError('refreshPlaylistDetail', err);
+      if (request === detailRequest) {
+        detail.innerHTML = ''; list.innerHTML = ''; state.style.display = '';
+        state.textContent = friendlyErrorMessage(err, 'playlist');
+      }
+    });
   }
 
   /* Server-side hydration of the collaborative header: current owner display
@@ -1770,8 +1995,8 @@
      contributor map for track annotations. Falls back to the (sync-triggered)
      playlist row when an RPC is unavailable. */
   function hydratePlaylistDetail(p, request) {
-    if (!authed()) return;
-    caApiCall('/rest/v1/rpc/playlist_detail_info', 'POST', { p_playlist_id: p.id }).then(function (info) {
+    if (!authed()) return Promise.resolve();
+    return caApiCall('/rest/v1/rpc/playlist_detail_info', 'POST', { p_playlist_id: p.id }).then(function (info) {
       if (request !== detailRequest) return;
       if (info && !Array.isArray(info) && info.ok) {
         detailMembers = info.members || [];
@@ -1804,15 +2029,83 @@
     detail.innerHTML = '<div class="collection-detail-head"><div class="collection-detail-art' + (mine ? ' is-editable' : '') + '" data-cover-slot>' + (cover ? '<img src="' + esc(cover) + '" alt="">' : '♫') + (mine ? '<button type="button" class="pl-cover-edit" data-cover-edit title="Ganti cover" aria-label="Ganti cover">✎</button>' : '') + '</div><div><p class="app-view-sub">' + (p.visibility === 'public' ? 'Playlist publik' : 'Playlist privat') + (collab ? ' · Playlist kolaboratif' : '') + '</p><h2 class="app-view-title">' + esc(p.name) + '</h2><p class="pl-owner-line">' + (ownerImage ? '<img class="collection-avatar" src="' + esc(ownerImage) + '" alt=""> ' : '') + '<strong>' + esc(ownerName) + '</strong>' + (detailRole === 'owner' ? ' <span class="pl-owner-tag">Pemilik</span>' : '') + ' · ' + esc(memberCount) + '</p>' + membersHtml(detailMembers) + '<div class="collection-detail-actions"><button class="song-btn primary" data-playlist-playall>▶ Putar semua</button><button class="song-btn" data-playlist-shuffle>⤨ Acak</button><button class="song-btn" data-playlist-add>＋ Tambah lagu</button>' + (mine ? '<button class="song-btn" data-playlist-share>🔗 Bagikan</button>' : '') + (mine ? '<button class="song-btn" data-playlist-edit>Ubah</button><button class="song-btn danger" data-playlist-delete>Hapus</button>' : '') + '</div></div></div>';
     if (typeof closeSongMenus === 'function') closeSongMenus();
     if (!detailSongs.length) { list.innerHTML = '<li class="crd-state"><strong>Playlist masih kosong</strong>Tambahkan lagu dari Songs atau Discover.</li>'; return; }
+    var lastIndex = detailSongs.length - 1;
     list.innerHTML = detailSongs.map(function (row, i) {
       var song = row.songs, cover = songCoverUrl(song);
       var sub = esc(song.artist || song.owner_name || 'Pengguna Chiroot') + ' · Ditambahkan ' + esc(fmtDate(row.added_at));
       var contrib = contributorAvatar(detailContributors, row.added_by);
       if (contrib) sub += ' · ' + contrib;
       var dur = fmtDur(song.duration_seconds);
-      return '<li class="song-row"><div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="">' : '') + '</div><div class="song-meta"><p class="song-title">' + esc(song.title) + '</p><p class="song-sub">' + sub + (dur ? ' · ' + esc(dur) : '') + '</p></div><div class="song-actions"><button type="button" class="song-btn primary" data-playlist-track="' + i + '">' + ICONS.play + ' Putar</button><details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel"><button type="button" data-add-source="playlist" data-add-index="' + i + '">＋ Tambah ke playlist</button><button type="button" data-like-source="playlist" data-like-index="' + i + '">♡ Suka / batal suka</button>' + (song.visibility === 'public' ? '<button type="button" data-share-playlist-track="' + i + '">Salin link lagu</button>' : '') + (canEditTracks() ? '<button type="button" data-move-up="' + i + '" title="Geser ke atas">↑</button><button type="button" data-move-down="' + i + '" title="Geser ke bawah">↓</button><button type="button" data-remove-playlist-track="' + i + '">Hapus dari playlist</button>' : '') + '</div></details></div></li>';
+      var isFirst = i === 0, isLast = i === lastIndex;
+      return '<li class="song-row"><div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="">' : '') + '</div><div class="song-meta"><p class="song-title">' + esc(song.title) + '</p><p class="song-sub">' + sub + (dur ? ' · ' + esc(dur) : '') + '</p></div><div class="song-actions"><button type="button" class="song-btn primary" data-playlist-track="' + i + '">' + ICONS.play + ' Putar</button><details class="song-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel"><button type="button" data-add-source="playlist" data-add-index="' + i + '">＋ Tambah ke playlist</button><button type="button" data-like-source="playlist" data-like-index="' + i + '">♡ Suka / batal suka</button>' + (song.visibility === 'public' ? '<button type="button" data-share-playlist-track="' + i + '">Salin link lagu</button>' : '') + (canEditTracks() ? '<button type="button" data-move-up="' + i + '" title="Geser ke atas"' + (isFirst ? ' disabled aria-disabled="true"' : '') + '>↑</button><button type="button" data-move-down="' + i + '" title="Geser ke bawah"' + (isLast ? ' disabled aria-disabled="true"' : '') + '>↓</button><button type="button" data-remove-playlist-track="' + i + '">Hapus dari playlist</button>' : '') + '</div></details></div></li>';
     }).join('');
     updateLikeLabels();
+  }
+
+  function performMoveTrack(idx, step) {
+    if (!detailPlaylist || !detailPlaylist.id) {
+      notifyFriendlyError({ error: 'playlist_unavailable' }, 'playlist');
+      return Promise.resolve(false);
+    }
+    if (!authed() || !canEditTracks()) {
+      notifyFriendlyError({ error: 'not_member' }, 'move');
+      return Promise.resolve(false);
+    }
+    if (!Array.isArray(detailSongs) || !detailSongs.length) {
+      return Promise.resolve(false);
+    }
+    if (idx < 0 || idx >= detailSongs.length) {
+      return Promise.resolve(false);
+    }
+    var nextIdx = idx + step;
+    if (nextIdx < 0 || nextIdx >= detailSongs.length) {
+      return Promise.resolve(false);
+    }
+    var from = detailSongs[idx], to = detailSongs[nextIdx];
+    if (!from || !from.id || !to) {
+      notifyFriendlyError({ error: 'song_not_found' }, 'move');
+      return Promise.resolve(false);
+    }
+    var targetPos = Number(to.position);
+    var newPosition = (Number.isFinite(targetPos) && targetPos >= 1) ? Math.trunc(targetPos) : (nextIdx + 1);
+    return caApiCall('/rest/v1/rpc/playlist_update_item', 'POST', {
+      p_item_id: from.id,
+      p_new_position: newPosition
+    }).then(function (res) {
+      if (res && typeof res === 'object' && !Array.isArray(res) && res.ok === false) {
+        var rpcErr = new Error(res.error || 'move_failed');
+        rpcErr.code = res.error || 'move_failed';
+        throw rpcErr;
+      }
+      var curIdx = detailSongs.indexOf(from);
+      if (curIdx === -1) {
+        for (var i = 0; i < detailSongs.length; i++) {
+          if (detailSongs[i] && detailSongs[i].id === from.id) { curIdx = i; break; }
+        }
+      }
+      var destIdx = curIdx + step;
+      if (curIdx !== -1 && destIdx >= 0 && destIdx < detailSongs.length) {
+        applyLocalTrackMove(curIdx, destIdx);
+        if (detailPlaylist) renderPlaylistDetail(detailPlaylist);
+      }
+      return refreshPlaylistDetail().then(function () { return true; });
+    }).catch(function (err) {
+      notifyFriendlyError(err, 'move');
+      return false;
+    });
+  }
+
+  function handleMoveTrack(idx, dir) {
+    var index = Number(idx);
+    var delta = Number(dir);
+    if (!Number.isInteger(index) || !Number.isFinite(delta) || delta === 0) {
+      return Promise.resolve(false);
+    }
+    var step = delta < 0 ? -1 : 1;
+    var run = function () { return performMoveTrack(index, step); };
+    var next = moveTrackChain.then(run, run);
+    moveTrackChain = next.catch(function () {});
+    return next;
   }
   function openPlaylistForm(p, fromPicker) {
     if (!authed()) { showToast('Login untuk membuat playlist.'); return; }
@@ -1838,6 +2131,11 @@
   }
   function loadShareState(prevToken) {
     caApiCall('/rest/v1/rpc/playlist_generate_invitation', 'POST', { p_playlist_id: detailPlaylist.id }).then(function (res) {
+      if (res && typeof res === 'object' && !Array.isArray(res) && res.ok === false) {
+        var rpcErr = new Error(res.error || 'unexpected_error');
+        rpcErr.code = res.error || 'unexpected_error';
+        throw rpcErr;
+      }
       prevToken = (res && res.token) || '';
       var url = sharePlaylistUrl(prevToken);
       $('pl-share-url').value = url;
@@ -1845,15 +2143,21 @@
       $('pl-share-status').textContent = info ? 'Tautan aktif selama 7 hari · kedaluwarsa ' + esc(fmtExpiry(info)) : '';
       $('pl-share-status').classList.toggle('pl-share-revokable', !res || res.revoked);
     }).catch(function (err) {
-      $('pl-share-error').textContent = 'Gagal membuat tautan undangan: ' + (err.message || err);
+      logDeveloperError('loadShareState', err);
+      $('pl-share-error').textContent = friendlyErrorMessage(err, 'share');
       $('pl-share-url').value = '';
     });
   }
   function revokeShare() {
-    caApiCall('/rest/v1/rpc/playlist_revoke_invitation', 'POST', { p_playlist_id: detailPlaylist.id }).then(function () {
+    caApiCall('/rest/v1/rpc/playlist_revoke_invitation', 'POST', { p_playlist_id: detailPlaylist.id }).then(function (res) {
+      if (res && typeof res === 'object' && !Array.isArray(res) && res.ok === false) {
+        var rpcErr = new Error(res.error || 'unexpected_error');
+        rpcErr.code = res.error || 'unexpected_error';
+        throw rpcErr;
+      }
       showToast('Tautan undangan diverifikasi, hanya owner yang dapat membagikan lagi');
       loadShareState();
-    }).catch(function (err) { showToast('Gagal membatalkan: ' + (err.message || err)); });
+    }).catch(function (err) { notifyFriendlyError(err, 'share'); });
   }
 
   /* ---- Cover dialog (owner only, mirrors the profile-picture pattern) ---- */
@@ -1949,16 +2253,6 @@
   }
 
   /* ---- Reorder tracks (owner/member) via the server-side position swap ---- */
-  function handleMoveTrack(idx, dir) {
-    if (!detailPlaylist || !canEditTracks()) return;
-    var from = detailSongs[idx], to = detailSongs[idx + dir];
-    if (!from || !to) return;
-    caApiCall('/rest/v1/rpc/playlist_update_item', 'POST', {
-      p_playlist_id: detailPlaylist.id,
-      p_item_id: from.id,
-      p_new_position: Number(to.position)
-    }).then(refreshPlaylistDetail).catch(function (err) { showToast('Gagal menggeser lagu: ' + (err.message || err)); });
-  }
 
   function showPicker(song) {
     if (!authed()) { showToast('Login untuk menambahkan lagu ke playlist.'); return; }
@@ -1973,14 +2267,20 @@
       if (request !== pickerRequest || !authed() || uid() !== owner || !pickerDialog.open) return;
       var rows = (res && res.playlists) || [];
       $('playlist-picker-list').innerHTML = rows.length ? rows.map(function (p) { return '<button type="button" class="picker-row" data-picker-id="' + esc(p.id) + '"><strong>' + esc(p.name) + '</strong><span>' + (p.visibility === 'public' ? 'Publik' : 'Privat') + '</span></button>'; }).join('') : '<p>Belum ada playlist. Buat playlist baru di bawah.</p>';
-    }).catch(function (err) { if (request === pickerRequest) $('playlist-picker-error').textContent = 'Gagal memuat playlist: ' + (err.message || err); });
+    }).catch(function (err) {
+      logDeveloperError('showPicker', err);
+      if (request === pickerRequest) $('playlist-picker-error').textContent = friendlyErrorMessage(err, 'playlist');
+    });
   }
   function addSongToPlaylist(playlistId, song) {
     return caApiCall('/rest/v1/rpc/playlist_add_song', 'POST', { p_playlist_id: playlistId, p_song_id: song.id }).then(function () {
       if (pickerDialog.open) pickerDialog.close();
       showToast('Lagu ditambahkan ke playlist ✓');
       if (currentRoute() === 'playlist' && playlistId === window.location.hash.split('/')[2]) refreshPlaylistDetail();
-    }).catch(function (err) { $('playlist-picker-error').textContent = /duplicate|unique/i.test(err.message || '') ? 'Lagu ini sudah ada di playlist.' : 'Gagal menambahkan lagu: ' + (err.message || err); });
+    }).catch(function (err) {
+      logDeveloperError('addSongToPlaylist', err);
+      $('playlist-picker-error').textContent = friendlyErrorMessage(err, 'add_song');
+    });
   }
   function ensureTrackSong(track) {
     if (!authed()) return Promise.reject(new Error('Login untuk menyimpan lagu.'));
@@ -2011,10 +2311,16 @@
       if (!track) { showToast('Lagu tidak tersedia.'); return; }
       var fetchPublic = track._songId ? fetchSongPublic(track._songId).then(function (song) { return song ? [song] : []; }) :
         (authed() ? caApiCall(SONGS + '?select=id,visibility&owner_id=eq.' + encodeURIComponent(uid()) + '&source_crate_track_id=eq.' + encodeURIComponent(track.id) + '&visibility=eq.public', 'GET') : Promise.resolve([]));
-      fetchPublic.then(function (rows) { if (!rows || !rows[0]) { showToast('Publikasikan lagu sebelum membagikan link.'); return; } return copyText(canonicalShareUrl(rows[0].id)).then(function (ok) { showToast(ok ? 'Link lagu disalin ✓' : 'Gagal menyalin link'); }); }).catch(function (err) { showToast('Gagal membagikan: ' + (err.message || err)); });
+      fetchPublic.then(function (rows) { if (!rows || !rows[0]) { showToast('Publikasikan lagu sebelum membagikan link.'); return; } return copyText(canonicalShareUrl(rows[0].id)).then(function (ok) { showToast(ok ? 'Link lagu disalin ✓' : 'Gagal menyalin link'); }); }).catch(function (err) {
+        if (typeof notifyFriendlyError === 'function') notifyFriendlyError(err);
+        else showToast('Terjadi kesalahan. Silakan coba lagi nanti.');
+      });
       return;
     }
-    ensureTrackSong(track).then(function (song) { if (!track._songId) track._linkedSongId = song.id; if (action === 'like') toggleLike(song); else showPicker(song); }).catch(function (err) { showToast(err.message || String(err)); });
+    ensureTrackSong(track).then(function (song) { if (!track._songId) track._linkedSongId = song.id; if (action === 'like') toggleLike(song); else showPicker(song); }).catch(function (err) {
+      if (typeof notifyFriendlyError === 'function') notifyFriendlyError(err);
+      else showToast(err.message || String(err));
+    });
   }
   function playPlaylistSongs(shuffle) {
     var songs = detailSongs.map(function (row) { return row.songs; }).filter(Boolean);
@@ -2051,12 +2357,15 @@
     save.disabled = true; $('playlist-form-error').textContent = '';
     var request = editPlaylist ? caApiCall(PLAYLISTS + '?id=eq.' + encodeURIComponent(editPlaylist.id) + '&owner_id=eq.' + encodeURIComponent(owner), 'PATCH', { name: name, visibility: visibility }) : caApiCall(PLAYLISTS, 'POST', { owner_id: owner, name: name, visibility: visibility });
     request.then(function (rows) {
-      if (!rows || !rows[0]) throw new Error('Playlist tidak dapat disimpan.');
+      if (!rows || !rows[0]) throw new Error('unexpected_error');
       var created = rows[0]; playlistDialog.close();
       if (createFromPicker && pickerSong) { showPicker(pickerSong); return addSongToPlaylist(created.id, pickerSong); }
       showToast('Playlist disimpan ✓');
       if (currentRoute() === 'playlist') refreshPlaylistDetail(); else if (currentRoute() === 'playlists') refreshMyPlaylists();
-    }).catch(function (err) { $('playlist-form-error').textContent = 'Gagal menyimpan: ' + (err.message || err); }).then(function () { save.disabled = false; });
+    }).catch(function (err) {
+      logDeveloperError('savePlaylist', err);
+      $('playlist-form-error').textContent = friendlyErrorMessage(err, 'save_playlist');
+    }).then(function () { save.disabled = false; });
   });
   $('playlist-picker-list').addEventListener('click', function (e) { var b = e.target.closest('[data-picker-id]'); if (b && pickerSong) { b.disabled = true; addSongToPlaylist(b.dataset.pickerId, pickerSong).then(function () { b.disabled = false; }); } });
 
@@ -2098,18 +2407,18 @@
     if (e.target.closest('[data-playlist-shuffle]')) { playPlaylistSongs(true); return; }
     if (e.target.closest('[data-playlist-edit]') && detailPlaylist && detailPlaylist.owner_id === uid()) { openPlaylistForm(detailPlaylist, false); return; }
     if (e.target.closest('[data-playlist-delete]') && detailPlaylist && detailPlaylist.owner_id === uid()) {
-      var p = detailPlaylist; if (window.confirm('Hapus playlist "' + p.name + '"?')) caApiCall(PLAYLISTS + '?id=eq.' + encodeURIComponent(p.id) + '&owner_id=eq.' + encodeURIComponent(uid()), 'DELETE').then(function () { showToast('Playlist dihapus'); navigate('playlists'); }).catch(function (err) { showToast('Gagal menghapus: ' + (err.message || err)); }); return;
+      var p = detailPlaylist; if (window.confirm('Hapus playlist "' + p.name + '"?')) caApiCall(PLAYLISTS + '?id=eq.' + encodeURIComponent(p.id) + '&owner_id=eq.' + encodeURIComponent(uid()), 'DELETE').then(function () { showToast('Playlist dihapus'); navigate('playlists'); }).catch(function (err) { notifyFriendlyError(err, 'delete_playlist'); }); return;
     }
     b = e.target.closest('[data-playlist-share]');
     if (b && detailPlaylist && detailIsOwner) { openShareDialog(); return; }
     b = e.target.closest('[data-cover-edit]');
     if (b && detailPlaylist && detailIsOwner) { openCoverDialog(); return; }
     b = e.target.closest('[data-move-up]');
-    if (b && detailPlaylist && canEditTracks()) { var mu = detailSongs[Number(b.dataset.moveUp)]; if (mu) handleMoveTrack(Number(b.dataset.moveUp), -1); return; }
+    if (b) { if (!b.disabled) handleMoveTrack(Number(b.dataset.moveUp), -1); return; }
     b = e.target.closest('[data-move-down]');
-    if (b && detailPlaylist && canEditTracks()) { var md = detailSongs[Number(b.dataset.moveDown)]; if (md) handleMoveTrack(Number(b.dataset.moveDown), 1); return; }
+    if (b) { if (!b.disabled) handleMoveTrack(Number(b.dataset.moveDown), 1); return; }
     b = e.target.closest('[data-remove-playlist-track]');
-    if (b && detailPlaylist && canEditTracks()) { var row = detailSongs[Number(b.dataset.removePlaylistTrack)]; if (row && window.confirm('Hapus lagu dari playlist?')) caApiCall('/rest/v1/playlist_items?id=eq.' + encodeURIComponent(row.id) + '&playlist_id=eq.' + encodeURIComponent(detailPlaylist.id), 'DELETE').then(refreshPlaylistDetail).catch(function (err) { showToast('Gagal menghapus: ' + (err.message || err)); }); return; }
+    if (b && detailPlaylist && canEditTracks()) { var row = detailSongs[Number(b.dataset.removePlaylistTrack)]; if (row && window.confirm('Hapus lagu dari playlist?')) caApiCall('/rest/v1/playlist_items?id=eq.' + encodeURIComponent(row.id) + '&playlist_id=eq.' + encodeURIComponent(detailPlaylist.id), 'DELETE').then(refreshPlaylistDetail).catch(function (err) { notifyFriendlyError(err, 'remove_song'); }); return; }
     b = e.target.closest('[data-share-liked]'); if (b) { var liked = likedSongs[Number(b.dataset.shareLiked)]; if (liked) copyText(canonicalShareUrl(liked.songs.id)).then(function (ok) { showToast(ok ? 'Link lagu disalin ✓' : 'Gagal menyalin link'); }); return; }
     b = e.target.closest('[data-share-playlist-track]'); if (b) { var r = detailSongs[Number(b.dataset.sharePlaylistTrack)]; if (r) copyText(canonicalShareUrl(r.songs.id)).then(function (ok) { showToast(ok ? 'Link lagu disalin ✓' : 'Gagal menyalin link'); }); }
   });

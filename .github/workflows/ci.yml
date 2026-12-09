@@ -110,7 +110,8 @@ jobs:
             supabase/migrations/20261209053000_collaborative_playlist_member_reads.sql \
             supabase/migrations/20261209060000_playlist_cover_path_safety.sql \
             supabase/migrations/20261209061000_chiroot_admins_client_acl.sql \
-            supabase/migrations/20261209062000_core_table_client_acl.sql; do
+            supabase/migrations/20261209062000_core_table_client_acl.sql \
+            supabase/migrations/20261209063000_playlist_update_item_reorder_fix.sql; do
             echo "Upgrading existing schema: $migration"
             docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d chiroot_upgrade_test < "$migration"
           done
