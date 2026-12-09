@@ -119,3 +119,34 @@ test('draft legal pages remain explicitly non-indexed until owner/legal review i
   assert.match(terms, /dilindungi oleh undang-undang hak cipta yang berlaku/);
   assert.doesNotMatch(terms, /\[isi setelah dikonfirmasi pengelola dan ditinjau secara hukum\]/, 'legal terms placeholder is filled');
 });
+
+test('legal drafts provide reporting, account deletion, and privacy request information', () => {
+  const terms = read('terms-of-service.html');
+  const privacy = read('privacy-policy.html');
+  for (const [page, html] of [['terms-of-service.html', terms], ['privacy-policy.html', privacy]]) {
+    assert.doesNotMatch(html, /class="[^"]*\blegal-placeholder\b/, page + ' has no unfilled legal placeholders');
+  }
+
+  function section(html, id) {
+    const match = html.match(new RegExp('<section\\b[^>]*\\bid="' + id + '"[^>]*>([\\s\\S]*?)</section>'));
+    assert.ok(match, 'section ' + id + ' exists');
+    return match[1];
+  }
+  const emailLink = '<a href="mailto:arlandozigzag@gmail.com">arlandozigzag@gmail.com</a>';
+  const reporting = section(terms, 'use');
+  const content = section(terms, 'content');
+  const deletion = section(terms, 'data');
+  const retention = section(privacy, 'retention');
+
+  for (const [name, html] of [['reporting', reporting], ['content', content], ['deletion', deletion], ['privacy', retention]]) {
+    assert.ok(html.includes(emailLink), name + ' includes a working email link');
+  }
+  assert.match(reporting, /masalah keamanan atau konten yang perlu ditinjau/);
+  assert.match(content, /Keluhan hak cipta/);
+  assert.match(deletion, /Keluar dari akun pada perangkat ini tidak menghapus data cloud/);
+  assert.match(deletion, /Permintaan Penghapusan Akun\/Data/);
+  assert.match(deletion, /Setelah verifikasi identitas/);
+  assert.match(deletion, /Penghapusan bersifat permanen dan tidak dapat dibatalkan/);
+  assert.match(retention, /Data server disimpan selama akun aktif/);
+  assert.match(retention, /Salinan cadangan akan dihapus sesuai siklus retensi sistem/);
+});
