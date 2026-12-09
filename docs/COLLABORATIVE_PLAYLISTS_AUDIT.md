@@ -12,7 +12,8 @@ berbasis `e038ea86c0ebf32122825385688b686afbcd6995`.
 
 **Jangan buat PR siap-merge atau merge.** Status database produksi dan riwayat
 migrasi belum direkonsiliasi; hardening berikut masih berupa migrasi branch,
-belum diterapkan live.
+belum diterapkan live. Audit rinci isolasi akun, OAuth, profil, consent, dan
+storage ada di [`docs/ACCOUNT_STORAGE_CONSENT_AUDIT.md`](ACCOUNT_STORAGE_CONSENT_AUDIT.md).
 
 - `supabase_migrations.schema_migrations` live tidak memuat
   `20261201010000_chiroot_collaborative_playlists`, walaupun objek playlist
@@ -113,17 +114,18 @@ belum diterapkan live.
 - Tidak ada operasi database live, deploy, rotasi OAuth, atau perubahan riwayat
   migration dalam perbaikan branch ini.
 
-Tes lokal yang baru dijalankan: Node **182/182**, static checker **OK**
+Tes lokal yang baru dijalankan: Node **185/185**, static checker **OK**
 (11 HTML, 17 JS), Python **3/3**, `git diff --check` bersih, dan companion
-`npm ci`, build, serta test lulus **36/36**. Tes SQL
-`collaborative_playlists_rls.sql` memeriksa hitungan owner/member dan role di
-array `members`, tetapi belum dieksekusi di PostgreSQL: sandbox ini tidak
-menyediakan Docker/`psql`. Workflow PostgreSQL 17 terakhir yang diketahui lulus
-hanya untuk commit `fd2d7b0`, bukan kandidat kerja saat ini; CI harus berjalan
-pada SHA final. Secret OAuth Google belum dirotasi, ACL/default ACL dan caller
-eksternal masih perlu ditinjau. Audit consent untuk Recap/penyimpanan halaman
-admin serta legal pages masih perlu review pemilik; halaman legal masih
-placeholder dan tetap `noindex`/draft. Merge gate tetap **BLOCKED**.
+`npm ci`, build, serta test lulus **36/36** (audit npm: **0 vulnerabilities**).
+Tes SQL `collaborative_playlists_rls.sql` memeriksa hitungan owner/member dan
+role di array `members`, tetapi belum dieksekusi di PostgreSQL: sandbox ini
+tidak menyediakan Docker/`psql`. Workflow PostgreSQL 17 terakhir yang diketahui
+lulus hanya untuk commit `fd2d7b0`, bukan kandidat kerja saat ini; CI harus
+berjalan pada SHA final. Secret OAuth Google belum dirotasi, ACL/default ACL
+dan caller eksternal masih perlu ditinjau. Inventaris storage/consent kini ada
+di `docs/ACCOUNT_STORAGE_CONSENT_AUDIT.md`; keputusan pemilik tentang Recap,
+retensi Guest/Admin Studio, dan legal pages masih belum ada. Halaman legal tetap
+placeholder dan `noindex`/draft. Merge gate tetap **BLOCKED**.
 
 ## 1. Ringkasan
 

@@ -35,7 +35,15 @@ function setup(initial) {
 
 const scopedKey = id => 'chiroot_auth_account_v1:' + encodeURIComponent(id);
 
- test('sessions are stored by user and reads honor the selected account', () => {
+test('Admin Studio does not collide with player auth or legacy PKCE storage keys', () => {
+  const panel = fs.readFileSync('panel-gramo-7xk4q.html', 'utf8');
+  assert.match(panel, /const AUTH_KEY = 'chiroot_admin_auth_v1'/);
+  assert.match(panel, /const PKCE_KEY = 'chiroot_admin_pkce_v1'/);
+  assert.doesNotMatch(panel, /const AUTH_KEY = 'chiroot_auth_v1'/);
+  assert.doesNotMatch(panel, /const PKCE_KEY = 'chiroot_pkce_v1'/);
+});
+
+test('sessions are stored by user and reads honor the selected account', () => {
   const { storage, values } = setup();
   const a = sessionFor('user-a');
   const b = sessionFor('user-b');

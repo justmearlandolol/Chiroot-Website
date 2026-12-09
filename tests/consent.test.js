@@ -109,6 +109,15 @@ test('a missing or rejected preference choice removes optional device data but p
   assert.equal(result.values.has('chiroot_dynamic_songs_v1:user-a'), true, 'core playback restoration remains available');
 });
 
+test('essential storage disclosure covers Guest IndexedDB media and the legal inventory covers admin and Recap storage', () => {
+  const policy = fs.readFileSync('privacy-policy.html', 'utf8');
+  assert.match(source, /mode Guest disimpan lokal di IndexedDB/i);
+  assert.match(policy, /IndexedDB/i);
+  assert.match(policy, /sesi admin pada kunci terpisah/i);
+  assert.match(policy, /role overlay/i);
+  assert.match(policy, /pilihan tersebut tidak menghentikan pencatatan atau sinkronisasi Recap/i);
+});
+
 test('malformed consent records fail closed and purge optional preferences', () => {
   const malformed = JSON.stringify({
     status: 'accepted',

@@ -268,16 +268,24 @@
     var storage = window.ChirootAuthStorage;
     var transactionId = storage && params.get(storage.OAUTH_TRANSACTION_QUERY || 'chiroot_oauth_tx') || '';
     var transaction = transactionId && storage && storage.readOAuthTransaction(transactionId);
+    try { sessionStorage.removeItem(PKCE_KEY); } catch (e) {}
+    try { localStorage.removeItem(PKCE_KEY + '_backup'); } catch (e) {}
+    // A transaction-bound callback must never borrow a verifier from another
+    // transaction or the legacy shared tab key. Reject it before reading any
+    // verifier, matching the main-player callback's fail-closed behavior.
+    if (transactionId && !transaction) {
+      if (storage && storage.clearOAuthTransaction) storage.clearOAuthTransaction(transactionId);
+      setStatus('Sesi login tidak ditemukan. Silakan login ulang.', true, false);
+      cleanUrl();
+      return Promise.resolve(false);
+    }
     var verifier = transactionId && storage && storage.readOAuthVerifier(transactionId) || '';
     // One-time compatibility for PKCE callbacks started before transaction keys
     // were introduced. Never read a verifier from a shared localStorage key.
     if (!transactionId && !verifier) {
       try { verifier = sessionStorage.getItem(PKCE_KEY) || ''; } catch (e) {}
     }
-    try { sessionStorage.removeItem(PKCE_KEY); } catch (e) {}
-    try { localStorage.removeItem(PKCE_KEY + '_backup'); } catch (e) {}
-    if (!verifier || (transactionId && !transaction)) {
-      if (transactionId && storage) storage.clearOAuthTransaction(transactionId);
+    if (!verifier) {
       setStatus('Sesi login tidak ditemukan. Silakan login ulang.', true, false);
       cleanUrl();
       return Promise.resolve(false);

@@ -321,6 +321,44 @@ test('Main OAuth callback rejects a missing transaction even if an orphaned veri
   assert.deepEqual(historyCalls, ['/Main.html']);
 });
 
+test('join OAuth callback rejects a missing transaction before reading an orphaned verifier', async () => {
+  const source = fs.readFileSync('js/join.js', 'utf8');
+  const code = cut(source, 'function exchangeOAuthCode() {', 'function boot() {');
+  const cleared = [];
+  const statuses = [];
+  const historyCalls = [];
+  const sessionReads = [];
+  let fetchCalls = 0;
+  const ctx = {
+    window: { location: { search: '?token=invite-token&code=oauth-code&chiroot_oauth_tx=orphaned-tx', pathname: '/join.html' } },
+    URLSearchParams,
+    history: { replaceState: (_state, _title, url) => historyCalls.push(url) },
+    sessionStorage: {
+      getItem: key => { sessionReads.push(key); return 'orphaned-verifier'; },
+      removeItem() {}
+    },
+    localStorage: { removeItem() {} },
+    ChirootAuthStorage: undefined,
+    setStatus: (message, isError) => statuses.push({ message, isError }),
+    readToken: () => 'invite-token',
+    fetch: async () => { fetchCalls++; throw new Error('code exchange must not run'); }
+  };
+  ctx.window.ChirootAuthStorage = {
+    OAUTH_TRANSACTION_QUERY: 'chiroot_oauth_tx',
+    readOAuthTransaction: () => null,
+    readOAuthVerifier: () => 'orphaned-verifier',
+    clearOAuthTransaction: id => cleared.push(id)
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  assert.equal(await ctx.exchangeOAuthCode(), false);
+  assert.equal(fetchCalls, 0, 'rejects before exchanging the OAuth code');
+  assert.deepEqual(sessionReads, [], 'transaction-bound callbacks cannot read the legacy verifier');
+  assert.deepEqual(cleared, ['orphaned-tx']);
+  assert.match(statuses[0].message, /Sesi login tidak ditemukan/);
+  assert.deepEqual(historyCalls, ['/join.html?token=invite-token']);
+});
+
 test('remember-choice opt-out still lets an explicitly selected account continue this session', async () => {
   const source = fs.readFileSync('Main.html', 'utf8');
   const code = cut(source, 'async function caBoot() {', "document.addEventListener('DOMContentLoaded', function () {\n  const obInput");

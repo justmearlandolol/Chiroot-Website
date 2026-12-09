@@ -90,11 +90,20 @@ reset role;
 -- DELETE privilege, while retaining authenticated SELECT/INSERT/UPDATE.
 do $$
 begin
-  if has_table_privilege('anon', 'public.profiles', 'select,insert,update,delete') then
+  if has_table_privilege('anon', 'public.profiles', 'select')
+     or has_table_privilege('anon', 'public.profiles', 'insert')
+     or has_table_privilege('anon', 'public.profiles', 'update')
+     or has_table_privilege('anon', 'public.profiles', 'delete')
+     or has_table_privilege('anon', 'public.profiles', 'truncate')
+     or has_table_privilege('anon', 'public.profiles', 'references')
+     or has_table_privilege('anon', 'public.profiles', 'trigger') then
     raise exception 'anon retains direct privileges on profiles';
   end if;
-  if has_table_privilege('authenticated', 'public.profiles', 'delete') then
-    raise exception 'authenticated retains profile DELETE privilege';
+  if has_table_privilege('authenticated', 'public.profiles', 'delete')
+     or has_table_privilege('authenticated', 'public.profiles', 'truncate')
+     or has_table_privilege('authenticated', 'public.profiles', 'references')
+     or has_table_privilege('authenticated', 'public.profiles', 'trigger') then
+    raise exception 'authenticated retains unnecessary profile DELETE/DDL privilege';
   end if;
   if not has_table_privilege('authenticated', 'public.profiles', 'select')
      or not has_table_privilege('authenticated', 'public.profiles', 'insert')
@@ -113,9 +122,24 @@ begin
   if has_table_privilege('service_role', 'public.chiroot_admins', 'select') then
     raise exception 'service_role retains unnecessary direct allow-list access';
   end if;
-  if has_table_privilege('anon', 'public.chiroot_admins', 'insert,update,delete,truncate,references,trigger')
-     or has_table_privilege('authenticated', 'public.chiroot_admins', 'insert,update,delete,truncate,references,trigger')
-     or has_table_privilege('service_role', 'public.chiroot_admins', 'insert,update,delete,truncate,references,trigger') then
+  if has_table_privilege('anon', 'public.chiroot_admins', 'insert')
+     or has_table_privilege('anon', 'public.chiroot_admins', 'update')
+     or has_table_privilege('anon', 'public.chiroot_admins', 'delete')
+     or has_table_privilege('anon', 'public.chiroot_admins', 'truncate')
+     or has_table_privilege('anon', 'public.chiroot_admins', 'references')
+     or has_table_privilege('anon', 'public.chiroot_admins', 'trigger')
+     or has_table_privilege('authenticated', 'public.chiroot_admins', 'insert')
+     or has_table_privilege('authenticated', 'public.chiroot_admins', 'update')
+     or has_table_privilege('authenticated', 'public.chiroot_admins', 'delete')
+     or has_table_privilege('authenticated', 'public.chiroot_admins', 'truncate')
+     or has_table_privilege('authenticated', 'public.chiroot_admins', 'references')
+     or has_table_privilege('authenticated', 'public.chiroot_admins', 'trigger')
+     or has_table_privilege('service_role', 'public.chiroot_admins', 'insert')
+     or has_table_privilege('service_role', 'public.chiroot_admins', 'update')
+     or has_table_privilege('service_role', 'public.chiroot_admins', 'delete')
+     or has_table_privilege('service_role', 'public.chiroot_admins', 'truncate')
+     or has_table_privilege('service_role', 'public.chiroot_admins', 'references')
+     or has_table_privilege('service_role', 'public.chiroot_admins', 'trigger') then
     raise exception 'API role retains a write/DDL privilege on chiroot_admins';
   end if;
   if has_function_privilege('anon', 'public.is_chiroot_admin()', 'execute') = false
