@@ -1825,7 +1825,7 @@ async function caFetch(url, options, retried, context) {
   if (!caAuthContextIsCurrent(context)) throw new Error('Akun aktif berubah. Permintaan dibatalkan.');
   const headers = Object.assign({}, options.headers || {});
   headers['apikey'] = caApiKey();
-  headers['Authorization'] = 'Bearer ' + refreshed.access_token;
+  if (!headers['Authorization']) headers['Authorization'] = 'Bearer ' + refreshed.access_token;
   let res;
   try {
     res = await caFetchWithTimeout(url, Object.assign({}, options, { headers: headers }));
@@ -1843,13 +1843,17 @@ async function caFetch(url, options, retried, context) {
   return res;
 }
 
-async function caApiCall(path, method, body) {
+async function caApiCall(path, method, body, options) {
+  const opts = options || {};
   const context = caCaptureAuthContext();
   const headers = {};
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     headers['Prefer'] = 'return=representation';
   }
+  /* An explicit token is how an AAL2 (2FA-verified) session is presented for
+     administrator work; caFetch keeps the caller's Authorization when given. */
+  if (opts.token) headers['Authorization'] = 'Bearer ' + opts.token;
   const res = await caFetch(caBase() + path, {
     method: method,
     headers: headers,
@@ -2721,6 +2725,251 @@ async function caHandleAuthCallback() {
   try { localStorage.removeItem(CHIROOT_PKCE_KEY + '_backup'); } catch (e) {}
   return true;
 }
+
+/* ---------------------------------------------------------------------------
+   2FA step-up state (AAL2)
+   ---------------------------------------------------------------------------
+   `is_chiroot_admin()` requires the session to be at Authenticator Assurance
+   Level 2 (`aal: aal2` in the JWT). A plain email/Google login only produces
+   AAL1, so an address that IS listed in `chiroot_admins` is still refused until
+   it proves possession of an enrolled authenticator in THIS session.
+
+   Proving it means a second token: POST /auth/v1/factors/<id>/challenge, then
+   POST /auth/v1/factors/<id>/verify, which returns an access token carrying
+   `aal: aal2`. Only that token may be used for administrator calls. It lives in
+   memory with a sessionStorage copy keyed by user, so a reload does not throw
+   the administrator straight back out.
+
+   None of this decides who is an administrator — it only elevates the current
+   session, and the server still checks `chiroot_admins` itself.
+--------------------------------------------------------------------------- */
+
+const CHIROOT_AAL2_FACTOR_KEY = 'chiroot_aal2_factor_v1';
+const CHIROOT_AAL2_TOKEN_PREFIX = 'chiroot_aal2_token_';
+
+function caAal2FactorId() {
+  try { return String(sessionStorage.getItem(CHIROOT_AAL2_FACTOR_KEY) || ''); } catch (e) { return ''; }
+}
+function caRememberAal2Factor(id) {
+  try {
+    if (id) sessionStorage.setItem(CHIROOT_AAL2_FACTOR_KEY, String(id));
+    else sessionStorage.removeItem(CHIROOT_AAL2_FACTOR_KEY);
+  } catch (e) {}
+}
+function caAal2Token(userId) {
+  try { return String(sessionStorage.getItem(CHIROOT_AAL2_TOKEN_PREFIX + String(userId)) || ''); } catch (e) { return ''; }
+}
+function caRememberAal2Token(userId, token) {
+  try {
+    if (!userId) return;
+    if (token) sessionStorage.setItem(CHIROOT_AAL2_TOKEN_PREFIX + String(userId), String(token));
+    else sessionStorage.removeItem(CHIROOT_AAL2_TOKEN_PREFIX + String(userId));
+  } catch (e) {}
+}
+
+/* Read one claim out of a JWT. Used only to decide whether to prompt; every
+   privileged request is still authorised by the server. */
+function caJwtPayload(raw) {
+  try {
+    const part = String(raw || '').split('.')[1];
+    if (!part) return null;
+    const padded = part.replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(padded + '==='.slice((padded.length + 3) % 4)));
+  } catch (e) { return null; }
+}
+function caTokenAal(raw) {
+  const payload = caJwtPayload(raw);
+  return String((payload && payload.aal) || '').toLowerCase();
+}
+/* An elevated token only counts while it is a live JWT for this very user. */
+function caAal2TokenValid(raw, userId) {
+  if (!raw || caTokenAal(raw) !== 'aal2') return false;
+  const payload = caJwtPayload(raw);
+  if (!payload) return false;
+  if (userId && String(payload.sub || '') !== String(userId)) return false;
+  const exp = Number(payload.exp || 0);
+  return !exp || exp * 1000 > Date.now() + 30000;
+}
+
+function caActiveUserIdSafe() {
+  try { return String(caActiveUserId() || ''); } catch (e) { return ''; }
+}
+
+/* The token an administrator call must present. Empty when the session has not
+   been elevated, which is the signal that a 2FA prompt is needed. */
+function caAdminToken() {
+  const session = (window.ChirootAuth && ChirootAuth.session) || null;
+  if (!session || !session.access_token) return '';
+  const userId = String((session.user && session.user.id) || '');
+  const elevated = caAal2Token(userId);
+  if (caAal2TokenValid(elevated, userId)) return elevated;
+  /* A session that logged in with AAL2 already (fresh TOTP login) is fine. */
+  return caTokenAal(session.access_token) === 'aal2' ? session.access_token : '';
+}
+
+function caAdminSession() {
+  const session = (window.ChirootAuth && ChirootAuth.session) || null;
+  if (!session || !session.access_token) return null;
+  const token = caAdminToken();
+  if (!token || token === session.access_token) return session;
+  return Object.assign({}, session, { access_token: token });
+}
+
+async function caListVerifiedTotpFactors() {
+  const session = (window.ChirootAuth && ChirootAuth.session) || null;
+  if (!session || !session.access_token) return [];
+  const res = await fetch(caBase() + '/auth/v1/factors', {
+    method: 'GET',
+    headers: { apikey: caApiKey(), Authorization: 'Bearer ' + session.access_token },
+    credentials: 'omit'
+  });
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) return [];
+    throw new Error('Daftar faktor 2FA tidak bisa dimuat (HTTP ' + res.status + ').');
+  }
+  const data = await res.json().catch(() => null);
+  const all = Array.isArray(data) ? data
+    : Array.isArray(data && data.all) ? data.all
+    : Array.isArray(data && data.totp) ? data.totp : [];
+  return all.filter(function (f) { return f && String(f.status) === 'verified'; });
+}
+
+/* Ask the server for a fresh TOTP challenge on the chosen factor. */
+async function caChallengeTotp(factorId) {
+  const session = (window.ChirootAuth && ChirootAuth.session) || null;
+  if (!session || !session.access_token) throw new Error('Sesi login tidak ditemukan.');
+  const res = await fetch(caBase() + '/auth/v1/factors/' + encodeURIComponent(String(factorId)) + '/challenge', {
+    method: 'POST',
+    headers: { apikey: caApiKey(), Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+    body: '{}',
+    credentials: 'omit'
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(caErrorFrom(data, 'Tantangan 2FA gagal dibuat (HTTP ' + res.status + ').'));
+  return data;
+}
+
+/* Exchange the 6-digit code for an AAL2 access token. */
+async function caVerifyTotp(factorId, challengeId, code) {
+  const session = (window.ChirootAuth && ChirootAuth.session) || null;
+  if (!session || !session.access_token) throw new Error('Sesi login tidak ditemukan.');
+  const res = await fetch(caBase() + '/auth/v1/factors/' + encodeURIComponent(String(factorId)) + '/verify', {
+    method: 'POST',
+    headers: { apikey: caApiKey(), Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ challenge_id: String(challengeId), code: String(code) })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data || typeof data.access_token !== 'string') {
+    throw new Error(caErrorFrom(data, 'Kode 2FA salah atau sudah kedaluwarsa.'));
+  }
+  const userId = String((session.user && session.user.id) || (data.user && data.user.id) || '');
+  if (!caAal2TokenValid(data.access_token, userId)) {
+    throw new Error('Server tidak mengembalikan sesi 2FA. Coba kode berikutnya.');
+  }
+  caRememberAal2Token(userId, data.access_token);
+  caRememberAal2Factor(factorId);
+  if (typeof data.refresh_token === 'string' && data.refresh_token) {
+    /* Store the elevated token so a reload does not drop back to AAL1. */
+    try {
+      const updated = Object.assign({}, session, {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        expires_at: caExpireMs(data.expires_at, Date.now() + (Number(data.expires_in) || 3600) * 1000)
+      });
+      caSaveSession(updated, { userId: userId, activate: true });
+      if (window.ChirootAuth) ChirootAuth.session = updated;
+    } catch (e) {}
+  }
+  return true;
+}
+
+/* --- the prompt ----------------------------------------------------------- */
+function caRender2fa(modal, factors, error) {
+  const factor = factors[0];
+  modal.querySelector('[data-ca-2fa-factor]').textContent = factor && factor.friendly_name
+    ? String(factor.friendly_name) : 'Authenticator';
+  const box = modal.querySelector('[data-ca-2fa-error]');
+  if (box) {
+    box.textContent = error || '';
+    box.hidden = !error;
+  }
+}
+
+/* Resolve true once the session is AAL2, false if the administrator backed out.
+   Re-uses the existing reload after a successful step-up. */
+async function caRequest2fa() {
+  const modal = document.getElementById('ca-2fa');
+  if (!modal) return false;
+  const factors = await caListVerifiedTotpFactors();
+  if (!factors.length) {
+    caShowToast ? caShowToast('Akun ini belum punya Authenticator terverifikasi. Pasang 2FA dulu di pengaturan akun Supabase, lalu coba lagi.') : null;
+    return false;
+  }
+  const form = document.getElementById('ca-2fa-form');
+  const input = document.getElementById('ca-2fa-code');
+  modal.hidden = false;
+  modal.classList.add('open');
+  caRender2fa(modal, factors, '');
+  let challenge = null;
+  const withChallenge = async function () {
+    const data = await caChallengeTotp(factors[0].id);
+    challenge = data && data.id ? data.id : null;
+    if (!challenge) throw new Error('Tantangan 2FA tidak valid.');
+  };
+  try { await withChallenge(); } catch (e) { caRender2fa(modal, factors, e.message); }
+  if (input) { try { input.focus(); } catch (e) {} }
+  return new Promise(function (resolve) {
+    let settled = false;
+    const closer = document.getElementById('ca-2fa-close');
+    const cancel = document.getElementById('ca-2fa-cancel');
+    function onAbort() { done(false); }
+    function onKey(event) { if (event.key === 'Escape') done(false); }
+    function done(value) {
+      if (settled) return;
+      settled = true;
+      modal.hidden = true;
+      modal.classList.remove('open');
+      if (closer) closer.removeEventListener('click', onAbort);
+      if (cancel) cancel.removeEventListener('click', onAbort);
+      document.removeEventListener('keydown', onKey);
+      if (form) form.removeEventListener('submit', onSubmit);
+      resolve(value);
+    }
+    if (closer) closer.addEventListener('click', onAbort);
+    if (cancel) cancel.addEventListener('click', onAbort);
+    document.addEventListener('keydown', onKey);
+    async function onSubmit(event) {
+      event.preventDefault();
+      const btn = document.getElementById('ca-2fa-submit');
+      const code = String((input && input.value) || '').replace(/\D/g, '').slice(0, 6);
+      if (code.length !== 6) { caRender2fa(modal, factors, 'Masukkan 6 angka dari aplikasi authenticator.'); return; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Memeriksa…'; }
+      try {
+        if (!challenge) await withChallenge();
+        await caVerifyTotp(factors[0].id, challenge, code);
+        if (btn) btn.textContent = 'Terverifikasi';
+        if (input) input.value = '';
+        done(true);
+      } catch (e) {
+        caRender2fa(modal, factors, e.message || 'Kode 2FA salah.');
+        if (input) input.value = '';
+        /* A challenge is single-use and expires; make sure the next attempt has
+           a fresh one instead of resending a dead id. */
+        challenge = null;
+        try { await withChallenge(); } catch (err) {}
+        if (btn) { btn.disabled = false; btn.textContent = 'Verifikasi'; }
+      }
+    }
+    if (form) form.addEventListener('submit', onSubmit);
+  });
+}
+
+/* app.js drives the Studio gate through these: the elevated token to send, and
+   the prompt that produces one. Each is a deferred wrapper rather than a direct
+   reference, so nothing here depends on where in the file it is evaluated. */
+window.__chirootAdminToken = function () { return caAdminToken(); };
+window.__chirootAdminSession = function () { return caAdminSession(); };
+window.__chirootRequest2fa = function () { return caRequest2fa(); };
 
 async function caSignOutSession(session) {
   const valid = caValidateSessionShape(session);
@@ -8535,5 +8784,26 @@ if (btnRefreshLyrics) {
 <script src="js/qr.js" defer></script>
 <script src="js/app.js" defer></script>
 <script src="js/studio.js" defer></script>
+  <!-- 2FA step-up for administrator work. Hidden until caRequest2fa() opens it:
+       the Studio needs an AAL2 session, which a plain login never provides. -->
+  <div class="modal-overlay" id="ca-2fa" hidden aria-hidden="true">
+    <div class="modal-card sketch-border ca-2fa-card" role="dialog" aria-modal="true" aria-labelledby="ca-2fa-title">
+      <button type="button" class="modal-close sketchy" id="ca-2fa-close" aria-label="Tutup">✕</button>
+      <div class="ca-2fa-icon" aria-hidden="true">🔐</div>
+      <h2 id="ca-2fa-title">Verifikasi 2FA</h2>
+      <p class="ca-2fa-sub">Admin Studio butuh verifikasi dua langkah. Buka aplikasi authenticator kamu dan masukkan 6 angka untuk <strong data-ca-2fa-factor>Authenticator</strong>.</p>
+      <form id="ca-2fa-form" novalidate>
+        <label class="ca-2fa-label" for="ca-2fa-code">Kode 6 angka</label>
+        <input class="ca-2fa-input" id="ca-2fa-code" type="text" inputmode="numeric" autocomplete="one-time-code"
+               maxlength="6" pattern="[0-9]{6}" placeholder="000000" aria-describedby="ca-2fa-error">
+        <p class="ca-2fa-error" id="ca-2fa-error" data-ca-2fa-error hidden role="alert"></p>
+        <div class="ca-2fa-actions">
+          <button type="button" class="song-btn" id="ca-2fa-cancel">Batal</button>
+          <button type="submit" class="song-btn primary" id="ca-2fa-submit">Verifikasi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
 </body>
 </html>
