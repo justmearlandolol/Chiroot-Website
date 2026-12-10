@@ -195,6 +195,36 @@ test('an account with no enrolled authenticator is told so instead of a dead pro
   assert.equal(calls.filter(c => c.url.endsWith('/challenge')).length, 0);
 });
 
+test('the elevated token is never written to browser storage', async () => {
+  const { api, doc, store } = setup();
+  const pending = api.caRequest2fa();
+  await new Promise(r => setTimeout(r, 20));
+  doc.getElementById('ca-2fa-code').value = '424242';
+  doc.getElementById('ca-2fa-form').fire('submit');
+  await pending;
+  assert.ok(api.caAdminToken(), 'elevation works for this tab');
+  /* A 2FA credential must not sit on disk next to the ordinary session. */
+  const written = Object.entries(store).map(([k, v]) => k + '=' + String(v).slice(0, 24));
+  assert.deepEqual(written, [], 'nothing persisted: ' + written.join(', '));
+});
+
+test('elevation does not leak across accounts', async () => {
+  const { api, ctx, doc } = setup();
+  const pending = api.caRequest2fa();
+  await new Promise(r => setTimeout(r, 20));
+  doc.getElementById('ca-2fa-code').value = '999999';
+  doc.getElementById('ca-2fa-form').fire('submit');
+  await pending;
+  assert.ok(api.caAdminToken(), 'elevated for u1');
+  // Switch the active account: the old elevation must not apply to it.
+  ctx.ChirootAuth.session = {
+    access_token: token({ sub: 'u2', aal: 'aal1' }),
+    refresh_token: 'r2',
+    user: { id: 'u2', email: 'someone@else.test' }
+  };
+  assert.equal(api.caAdminToken(), '', 'a different user is not elevated');
+});
+
 test('Studio is no longer reachable with an A1 session', () => {
   // The gate must ask for 2FA before mounting, not just render a lock icon.
   const app = fs.readFileSync('js/app.js', 'utf8');

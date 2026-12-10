@@ -54,8 +54,24 @@
     return /^https:\/\/[^\s"'<>]+$/i.test(String(path || ''));
   }
 
+  /* A storage object path must stay inside its bucket. A value such as
+     "../../other-bucket/x.mp3" would otherwise be normalised by the browser
+     into a different bucket's URL, so every segment is cleaned before use. */
+  function safeStoragePath(path) {
+    return String(path || '').trim()
+      .split('/')
+      .filter(function (seg) { return seg && seg !== '.' && seg !== '..'; })
+      .map(function (seg) {
+        try { return encodeURIComponent(decodeURIComponent(seg)); }
+        catch (e) { return encodeURIComponent(seg); }
+      })
+      .join('/');
+  }
+
   function storageUrl(bucket, path) {
-    return caBase() + '/storage/v1/object/public/' + bucket + '/' + String(path || '').replace(/^\/+/, '');
+    var safe = safeStoragePath(path);
+    if (!safe) return '';
+    return caBase() + '/storage/v1/object/public/' + encodeURIComponent(String(bucket || '')) + '/' + safe;
   }
 
   /* audio_path/cover_path bisa berupa URL langsung (lagu URL-only) atau path objek storage. */
