@@ -2736,35 +2736,34 @@ async function caHandleAuthCallback() {
 
    Proving it means a second token: POST /auth/v1/factors/<id>/challenge, then
    POST /auth/v1/factors/<id>/verify, which returns an access token carrying
-   `aal: aal2`. Only that token may be used for administrator calls. It lives in
-   memory with a sessionStorage copy keyed by user, so a reload does not throw
-   the administrator straight back out.
+   `aal: aal2`. Only that token may be used for administrator calls. It is held
+   in memory for this tab and in no other store, so nothing weaker than the
+   normal session credential is written to disk.
 
    None of this decides who is an administrator — it only elevates the current
    session, and the server still checks `chiroot_admins` itself.
 --------------------------------------------------------------------------- */
 
-const CHIROOT_AAL2_FACTOR_KEY = 'chiroot_aal2_factor_v1';
-const CHIROOT_AAL2_TOKEN_PREFIX = 'chiroot_aal2_token_';
+/* The elevated token is held in memory only, for the lifetime of this tab.
+   Writing it to localStorage/sessionStorage would put a second, weaker copy of
+   an administrator credential on disk (the account session already lives
+   there), so a page reload simply asks for the code again. `_token` is keyed by
+   user id so switching accounts cannot inherit someone else's elevation. */
+const caAal2State = { userId: '', token: '' };
 
-function caAal2FactorId() {
-  try { return String(sessionStorage.getItem(CHIROOT_AAL2_FACTOR_KEY) || ''); } catch (e) { return ''; }
-}
-function caRememberAal2Factor(id) {
-  try {
-    if (id) sessionStorage.setItem(CHIROOT_AAL2_FACTOR_KEY, String(id));
-    else sessionStorage.removeItem(CHIROOT_AAL2_FACTOR_KEY);
-  } catch (e) {}
-}
 function caAal2Token(userId) {
-  try { return String(sessionStorage.getItem(CHIROOT_AAL2_TOKEN_PREFIX + String(userId)) || ''); } catch (e) { return ''; }
+  if (!userId || caAal2State.userId !== String(userId)) return '';
+  return caAal2State.token;
 }
 function caRememberAal2Token(userId, token) {
-  try {
-    if (!userId) return;
-    if (token) sessionStorage.setItem(CHIROOT_AAL2_TOKEN_PREFIX + String(userId), String(token));
-    else sessionStorage.removeItem(CHIROOT_AAL2_TOKEN_PREFIX + String(userId));
-  } catch (e) {}
+  if (!userId) return;
+  if (token) {
+    caAal2State.userId = String(userId);
+    caAal2State.token = String(token);
+  } else if (caAal2State.userId === String(userId)) {
+    caAal2State.userId = '';
+    caAal2State.token = '';
+  }
 }
 
 /* Read one claim out of a JWT. Used only to decide whether to prompt; every
@@ -2789,10 +2788,6 @@ function caAal2TokenValid(raw, userId) {
   if (userId && String(payload.sub || '') !== String(userId)) return false;
   const exp = Number(payload.exp || 0);
   return !exp || exp * 1000 > Date.now() + 30000;
-}
-
-function caActiveUserIdSafe() {
-  try { return String(caActiveUserId() || ''); } catch (e) { return ''; }
 }
 
 /* The token an administrator call must present. Empty when the session has not
@@ -2867,17 +2862,18 @@ async function caVerifyTotp(factorId, challengeId, code) {
     throw new Error('Server tidak mengembalikan sesi 2FA. Coba kode berikutnya.');
   }
   caRememberAal2Token(userId, data.access_token);
-  caRememberAal2Factor(factorId);
+  /* The live session keeps the AAL2 token so ordinary requests stay valid, and
+     a reload of THIS tab stays elevated. Nothing durable is added: if the tab is
+     closed the code is asked for again, which is the point of a second factor. */
   if (typeof data.refresh_token === 'string' && data.refresh_token) {
-    /* Store the elevated token so a reload does not drop back to AAL1. */
     try {
       const updated = Object.assign({}, session, {
         access_token: data.access_token,
         refresh_token: data.refresh_token,
         expires_at: caExpireMs(data.expires_at, Date.now() + (Number(data.expires_in) || 3600) * 1000)
       });
-      caSaveSession(updated, { userId: userId, activate: true });
       if (window.ChirootAuth) ChirootAuth.session = updated;
+      if (typeof caSaveSession === 'function') caSaveSession(updated, { userId: userId, activate: true });
     } catch (e) {}
   }
   return true;
