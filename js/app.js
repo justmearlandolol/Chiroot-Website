@@ -2809,6 +2809,12 @@
       seek.disabled = !duration;
       if (document.activeElement !== seek) seek.value = duration ? audio.currentTime / duration * 100 : 0;
       if (document.activeElement !== volume) volume.value = audio.volume;
+      var pShuffle = $('persistent-shuffle');
+      var pLoop = $('persistent-loop');
+      var mainShuffle = document.getElementById('btn-shuffle');
+      var mainLoop = document.getElementById('btn-loop');
+      if (pShuffle) { var sOn = mainShuffle ? mainShuffle.classList.contains('active') : !!(window.__chirootIsShuffle); pShuffle.classList.toggle('active', sOn); pShuffle.setAttribute('aria-pressed', sOn ? 'true' : 'false'); pShuffle.title = sOn ? 'Acak aktif' : 'Acak'; }
+      if (pLoop) { var lOn = mainLoop ? mainLoop.classList.contains('active') : !!audio.loop; pLoop.classList.toggle('active', lOn); pLoop.setAttribute('aria-pressed', lOn ? 'true' : 'false'); pLoop.title = lOn ? 'Ulangi aktif' : 'Ulangi'; }
     }
     $('persistent-like').addEventListener('click', function () { doTrackAction(displayedPlayerTrack(), 'like'); });
     $('persistent-play').addEventListener('click', function () { if (audio.paused) play(); else pause(); });
@@ -2817,6 +2823,8 @@
     seek.addEventListener('input', function () { if (Number.isFinite(audio.duration)) audio.currentTime = audio.duration * Number(seek.value) / 100; });
     volume.addEventListener('input', function () { audio.volume = Number(volume.value); });
     ['loadstart', 'loadedmetadata', 'timeupdate', 'play', 'pause', 'ended', 'emptied', 'volumechange', 'error'].forEach(function (event) { audio.addEventListener(event, sync); });
+    document.addEventListener('chiroot:loop-change', sync);
+    document.addEventListener('chiroot:shuffle-change', sync);
     /* The Discover grid and the artist page show a playing animation, so they
        follow the same play/pause/ended events the transport bar uses. */
     ['play', 'pause', 'ended', 'emptied'].forEach(function (event) {
@@ -4061,5 +4069,232 @@
     img.addEventListener('error', mirror);
     new MutationObserver(mirror).observe(labelInner, { childList: true, subtree: true });
     mirror();
+  })();
+
+  /* ---------- WHAT'S NEW (discover header bell) --------------------- */
+  (function () {
+    var modal = document.getElementById('whatsnew-modal');
+    var openBtn = document.getElementById('btn-whatsnew-open');
+    var closeBtn = document.getElementById('wn-close');
+    var musicList = document.getElementById('wn-music-list');
+    var patchList = document.getElementById('wn-patch-list');
+    if (!modal) return;
+    var lastMusicItems = [];
+
+    function escWn(s) {
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function fmtDateWn(iso) {
+      try {
+        var d = iso ? new Date(iso) : new Date();
+        return d.toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
+      } catch (e) { return ''; }
+    }
+    function songCover(song) {
+      return song.cover_url || song.cover || song.thumbnail || song.artwork || '';
+    }
+    function songTitle(song) { return song.title || 'Tanpa judul'; }
+    function songArtist(song) { return song.artist || song.artist_name || 'Pengguna Chiroot'; }
+
+    function setTab(tab) {
+      var isMusic = tab === 'music';
+      var tabMusic = document.getElementById('wn-tab-music');
+      var tabPatches = document.getElementById('wn-tab-patches');
+      var panelMusic = document.getElementById('wn-panel-music');
+      var panelPatches = document.getElementById('wn-panel-patches');
+      if (tabMusic) { tabMusic.classList.toggle('active', isMusic); tabMusic.setAttribute('aria-selected', isMusic ? 'true' : 'false'); }
+      if (tabPatches) { tabPatches.classList.toggle('active', !isMusic); tabPatches.setAttribute('aria-selected', !isMusic ? 'true' : 'false'); }
+      if (panelMusic) panelMusic.style.display = isMusic ? '' : 'none';
+      if (panelPatches) panelPatches.style.display = isMusic ? 'none' : '';
+    }
+
+    function renderMusicItems(list) {
+      lastMusicItems = list.slice();
+      musicList.innerHTML = list.map(function (song, i) {
+        var cover = songCover(song);
+        var title = escWn(songTitle(song));
+        var artist = escWn(songArtist(song));
+        var id = escWn(String(song.id == null ? '' : song.id));
+        var badge = i === 0 ? '<span class="wn-song-badge">Baru</span>' : '';
+        var thumb = cover
+          ? '<img class="wn-song-cover" src="' + escWn(cover) + '" alt="" loading="lazy" decoding="async">'
+          : '<div class="wn-song-cover-fallback" aria-hidden="true">♪</div>';
+        return '<button type="button" class="wn-song" data-wn-play-id="' + id + '">' +
+          thumb +
+          '<span class="wn-song-meta"><span class="wn-song-title">' + title + '</span><span class="wn-song-artist">' + artist + '</span></span>' +
+          badge +
+          '<span class="wn-song-play" aria-hidden="true">▶</span>' +
+        '</button>';
+      }).join('');
+    }
+
+    function getNewestSongs() {
+      var source = [];
+      if (typeof discState !== 'undefined' && discState) {
+        if (discState.items && discState.items.length) source = source.concat(discState.items);
+        if (discState.home && discState.home.length) source = source.concat(discState.home);
+      }
+      var seen = {};
+      var deduped = [];
+      source.forEach(function (s) {
+        if (!s || s.id == null) return;
+        var k = String(s.id);
+        if (seen[k]) return;
+        seen[k] = true;
+        deduped.push(s);
+      });
+      deduped.sort(function (a, b) {
+        var da = a && a.created_at ? new Date(a.created_at).getTime() : 0;
+        var db = b && b.created_at ? new Date(b.created_at).getTime() : 0;
+        return db - da;
+      });
+      return deduped.slice(0, 12);
+    }
+
+    function renderMusic() {
+      if (!musicList) return;
+      var latest = getNewestSongs();
+      if (!latest.length) {
+        musicList.innerHTML = '<div class="wn-empty">Memuat lagu terbaru...</div>';
+        try {
+          if (typeof fetchPublicSongs === 'function') {
+            fetchPublicSongs({ sort: 'newest', offset: 0 }).then(function (rows) {
+              var fresh = (rows || []).slice().sort(function (a, b) {
+                var da = a && a.created_at ? new Date(a.created_at).getTime() : 0;
+                var db = b && b.created_at ? new Date(b.created_at).getTime() : 0;
+                return db - da;
+              }).slice(0, 12);
+              if (!fresh.length) {
+                musicList.innerHTML = '<div class="wn-empty">Belum ada lagu baru.</div>';
+                return;
+              }
+              renderMusicItems(fresh);
+            }).catch(function () {
+              musicList.innerHTML = '<div class="wn-empty">Belum ada lagu baru.</div>';
+            });
+            return;
+          }
+        } catch (e) {}
+        musicList.innerHTML = '<div class="wn-empty">Belum ada lagu baru.</div>';
+        return;
+      }
+      renderMusicItems(latest);
+    }
+
+    function renderPatches() {
+      if (!patchList) return;
+      var api = window.__chirootPatchNotes;
+      var patches = (api && typeof api.getAll === 'function') ? api.getAll() : [];
+      if (!patches.length) {
+        patchList.innerHTML = '<div class="wn-empty">Belum ada patch notes dari developer.</div>';
+        var dot0 = document.getElementById('wn-patch-dot');
+        if (dot0) dot0.style.display = 'none';
+        return;
+      }
+      var hasUnseen = false;
+      patchList.innerHTML = patches.map(function (p, idx) {
+        var info = (api && typeof api.getTypeInfo === 'function') ? api.getTypeInfo(p.release_type) : { label: 'UPDATE', cls: 'pn-pill-minor', icon: '✦' };
+        var type = String(p.release_type || 'minor').toLowerCase();
+        var unseen = !!(api && typeof api.isUnseen === 'function' && api.isUnseen(p));
+        if (unseen) hasUnseen = true;
+        var ver = escWn(p.version || '');
+        var title = escWn(p.title || 'Patch Notes');
+        var date = fmtDateWn(p.created_at);
+        var label = escWn(info.label || 'UPDATE');
+        var icon = info.icon || '';
+        return '<button type="button" class="wn-patch" data-wn-patch-index="' + idx + '">' +
+          '<span class="wn-patch-icon ' + escWn(type) + '" aria-hidden="true">' + icon + '</span>' +
+          '<span class="wn-patch-meta">' +
+            '<span class="wn-patch-title">' + title + '</span>' +
+            '<span class="wn-patch-sub"><span class="wn-patch-ver">' + ver + '</span><span>' + escWn(date) + '</span><span>' + label + '</span></span>' +
+          '</span>' +
+          (unseen ? '<span class="wn-patch-new">Baru</span>' : '') +
+        '</button>';
+      }).join('');
+      var dot = document.getElementById('wn-patch-dot');
+      if (dot) dot.style.display = hasUnseen ? '' : 'none';
+    }
+
+    function openWhatsNew(tab) {
+      renderMusic();
+      renderPatches();
+      setTab(tab || 'music');
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+      if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
+      try {
+        var api = window.__chirootPatchNotes;
+        if (api && typeof api.markSeen === 'function') api.markSeen();
+      } catch (e) {}
+    }
+    function closeWhatsNew() {
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
+      if (openBtn) openBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    window.__chirootOpenWhatsNew = function (tab) { openWhatsNew(tab); };
+    window.__chirootCloseWhatsNew = closeWhatsNew;
+
+    if (closeBtn) closeBtn.addEventListener('click', closeWhatsNew);
+    modal.addEventListener('click', function (e) { if (e.target === modal) closeWhatsNew(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modal.classList.contains('open')) closeWhatsNew();
+    });
+
+    modal.querySelectorAll('[data-wn-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var tab = btn.getAttribute('data-wn-tab') || 'music';
+        setTab(tab);
+        if (tab === 'patches') {
+          try {
+            var api = window.__chirootPatchNotes;
+            if (api && typeof api.markSeen === 'function') api.markSeen();
+          } catch (e) {}
+        }
+      });
+    });
+
+    modal.addEventListener('click', function (e) {
+      var songBtn = e.target.closest('[data-wn-play-id]');
+      if (songBtn) {
+        var id = songBtn.getAttribute('data-wn-play-id');
+        if (!id) return;
+        var pool = [];
+        if (typeof discState !== 'undefined' && discState) {
+          if (discState.items && discState.items.length) pool = pool.concat(discState.items);
+          if (discState.home && discState.home.length) pool = pool.concat(discState.home);
+        }
+        if (lastMusicItems && lastMusicItems.length) pool = pool.concat(lastMusicItems);
+        var song = pool.filter(function (s) { return s && String(s.id) === String(id); })[0];
+        closeWhatsNew();
+        if (song) {
+          try { playSong(song); }
+          catch (err) { try { if (typeof playSongById === 'function') playSongById(id); } catch (e2) {} }
+        } else {
+          try { if (typeof playSongById === 'function') playSongById(id); } catch (err) {}
+        }
+        return;
+      }
+      var patchBtn = e.target.closest('[data-wn-patch-index]');
+      if (patchBtn) {
+        var idx = parseInt(patchBtn.getAttribute('data-wn-patch-index'), 10);
+        if (isNaN(idx)) return;
+        closeWhatsNew();
+        var api = window.__chirootPatchNotes;
+        if (api && typeof api.open === 'function') api.open(idx);
+      }
+    });
+
+    // If patch notes data arrives after initial load, keep the panel in sync.
+    document.addEventListener('chiroot:patchnotes-loaded', function () {
+      if (modal.classList.contains('open')) {
+        renderPatches();
+        try {
+          var api = window.__chirootPatchNotes;
+          if (api && typeof api.markSeen === 'function') api.markSeen();
+        } catch (e) {}
+      }
+    });
   })();
 })();
