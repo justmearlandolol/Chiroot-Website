@@ -358,7 +358,6 @@
 const CFG = window.CHIROOT_CONFIG || {};
 const SUPABASE_URL = String(CFG.SUPABASE_URL || 'https://astuagdezahmuuwjoghf.supabase.co').trim().replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = String(CFG.SUPABASE_ANON_KEY || 'sb_publishable_NXhR-MquEMwYDrCBPAOgAQ_MZ4BXQlT').trim();
-const CFG_ADMIN_EMAILS = (Array.isArray(CFG.ADMIN_EMAILS) ? CFG.ADMIN_EMAILS : []).map(normMail).filter(Boolean);
 // Keep this admin-only session and its PKCE verifier separate from the
 // player account registry and legacy OAuth fallback on the same origin.
 const AUTH_KEY = 'chiroot_admin_auth_v1';
@@ -700,22 +699,9 @@ async function totpVerify(factorId, challengeId, code){
   return data;
 }
 async function loadAdminMembership(){
-  const sess = await ensureFresh(false);
-  const email = normMail(sess.user.email);
-  const res = await fetch(SUPABASE_URL + '/rest/v1/chiroot_admins?select=role&email=eq.' + encodeURIComponent(email), {
-    headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + sess.access_token }
-  });
-  if (res.status === 404){
-    const e = new Error('Tabel chiroot_admins belum ada. Jalankan supabase-setup.sql di Supabase SQL Editor dulu.');
-    e.kind = 'setup';
-    throw e;
-  }
-  if (res.status === 401 || res.status === 403) return CFG_ADMIN_EMAILS.indexOf(email) !== -1 ? 'Developer' : '';
-  if (!res.ok) throw new Error('Gagal memeriksa akses akun (HTTP ' + res.status + ').');
-  const rows = await res.json().catch(function(){ return []; });
-  const dbRole = (Array.isArray(rows) && rows.length && rows[0].role) ? String(rows[0].role) : '';
-  if (dbRole) return dbRole;
-  return CFG_ADMIN_EMAILS.indexOf(email) !== -1 ? 'Developer' : '';
+  await ensureFresh(false);
+  const member = await apiCall('/rest/v1/rpc/chiroot_admin_membership', 'POST', {});
+  return member === true ? 'Developer' : '';
 }
 async function signOutBestEffort(){
   const sess = state.session;
@@ -2125,6 +2111,9 @@ function renderAll(){
   renderPatchNotes();
 }
 async function openApp(){
+  // Recheck the server-side authorization after 2FA and before exposing data.
+  const authorized = await apiCall('/rest/v1/rpc/chiroot_is_admin', 'POST', {});
+  if (authorized !== true) throw new Error('Akses admin terverifikasi diperlukan.');
   try { await tryLoadProfile(); } catch(e){}
   try {
     await loadAllData();

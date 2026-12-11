@@ -516,13 +516,10 @@
     var card = $('st-studio-card');
     if (!card) return;
     if (!authed()) { card.hidden = true; return; }
-    /* Administrator calls need an AAL2 session. Without the 2FA step-up the
-       server answers false for an address that really is an administrator, so
-       the card would silently vanish — check the elevated token first. */
-    var token = caAdminToken();
-    if (!token) { card.hidden = false; return; }
-    caApiCall('/rest/v1/rpc/chiroot_is_admin', 'POST', {}, { token: token }).then(function (res) {
-      card.hidden = res !== true;
+    card.hidden = true;
+    var userId = ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id;
+    caApiCall('/rest/v1/rpc/chiroot_admin_membership', 'POST', {}).then(function (res) {
+      if (authed() && ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id === userId) card.hidden = res !== true;
     }).catch(function () { card.hidden = true; });
   }
 
@@ -539,19 +536,15 @@
      and only then mount the panel. A refused verification leaves the gate up. */
   function openStudioRoute() {
     if (!$('view-studio')) return;
-    var token = caAdminToken();
-    if (token) { mountStudio(); return; }
-    if (!authed() || !window.__chirootRequest2fa) { mountStudio(); return; }
-    window.__chirootRequest2fa().then(function (ok) {
-      if (ok && caAdminToken()) {
-        /* A fresh AAL2 token: re-mount so the module re-checks the role with it. */
-        studioMounted = false;
+    if (!authed()) { mountStudio(); return; }
+    caApiCall('/rest/v1/rpc/chiroot_admin_membership', 'POST', {}).then(function (member) {
+      if (member !== true) { mountStudio(); return; }
+      var token = caAdminToken();
+      if (token || !window.__chirootRequest2fa) { mountStudio(); return; }
+      return window.__chirootRequest2fa().then(function (ok) {
+        if (ok && caAdminToken()) studioMounted = false;
         mountStudio();
-        return;
-      }
-      /* No elevated session (cancelled, or no authenticator enrolled): still let
-         the module render its own explanation instead of an empty view. */
-      mountStudio();
+      });
     }).catch(function () { mountStudio(); });
   }
 
