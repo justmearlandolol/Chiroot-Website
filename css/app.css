@@ -4468,3 +4468,18 @@ html[data-theme='dark'] .wn-patch-new {
   .wn-title { font-size: 26px; }
   .wn-song-cover, .wn-song-cover-fallback { width: 46px; height: 46px; }
 }
+
+/* Image placeholders do not initiate requests: native lazy loading starts when near view. */
+:is(.disc-feature-art, .disc-quick-art, .disc-card-art, .disc-tile-art, .artist-track-cover, .recent-art, .song-cover):has(img:not(.is-loaded)) {
+  background: linear-gradient(100deg, var(--cr-elevated) 25%, var(--cr-line) 50%, var(--cr-elevated) 75%);
+  background-size: 200% 100%;
+  animation: discShimmer 1.5s linear infinite;
+}
+:is(.disc-feature-art, .disc-quick-art, .disc-card-art, .disc-tile-art, .artist-track-cover, .recent-art, .song-cover) img:not(.is-loaded) { opacity: 0; }
+.disc-loading-card { min-width: 0; padding: 12px; border: 1px solid var(--cr-line); border-radius: 14px; background: var(--cr-surface); }
+.disc-loading-art { width: 100%; aspect-ratio: 1; border-radius: 10px; }
+.disc-loading-title { width: 75%; height: 14px; margin-top: 12px; border-radius: 5px; }
+.disc-loading-artist { width: 50%; height: 11px; margin-top: 8px; border-radius: 5px; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.disc-feature-art, .disc-quick-art, .disc-card-art, .disc-tile-art, .artist-track-cover, .recent-art, .song-cover):has(img:not(.is-loaded)) { animation: none; }
+}

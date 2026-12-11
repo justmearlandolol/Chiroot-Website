@@ -786,7 +786,7 @@
           '</button>' +
         '</div>' +
       '</div>' +
-      '<div class="disc-feature-art">' + (cover ? '<img src="' + esc(cover) + '" alt="" onerror="this.remove()">' : ICONS.note) + '</div>' +
+      '<div class="disc-feature-art">' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" decoding="async" onload="this.classList.add(&quot;is-loaded&quot;)" onerror="this.remove()">' : ICONS.note) + '</div>' +
     '</article>';
     var likeBtn = wrap.querySelector('[data-disc-like]');
     if (likeBtn) likeBtn.classList.toggle('is-on', !!likedIds[top.id]);
@@ -801,7 +801,7 @@
     grid.innerHTML = picks.map(function (s) {
       var cover = songCoverUrl(s);
       return '<button type="button" class="disc-quick-item" data-disc-play="' + esc(s.id) + '">' +
-        '<span class="disc-quick-art">' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : ICONS.note) + '</span>' +
+        '<span class="disc-quick-art">' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" decoding="async" onload="this.classList.add(&quot;is-loaded&quot;)" onerror="this.remove()">' : ICONS.note) + '</span>' +
         '<span class="disc-quick-text"><span class="disc-quick-title">' + esc(s.title) + '</span>' +
         '<span class="disc-quick-sub">' + esc(s.artist || s.owner_name || 'Chiroot') + '</span></span>' +
       '</button>';
@@ -812,7 +812,7 @@
     opts = opts || {};
     return cards.map(function (c) {
       return '<button type="button" class="disc-card' + (opts.round ? ' disc-card-round' : '') + '" data-' + (c.attr || 'disc-play') + '="' + esc(c.value) + '">' +
-        '<span class="disc-card-art">' + (c.cover ? '<img src="' + esc(c.cover) + '" alt="" loading="lazy" onerror="this.remove()">' : (c.icon || ICONS.note)) +
+        '<span class="disc-card-art">' + (c.cover ? '<img src="' + esc(c.cover) + '" alt="" loading="lazy" decoding="async" onload="this.classList.add(&quot;is-loaded&quot;)" onerror="this.remove()">' : (c.icon || ICONS.note)) +
           (c.attr === 'disc-play' ? '<span class="disc-card-play" aria-hidden="true">' + ICONS.play + '</span>' : '') +
         '</span>' +
         '<span class="disc-card-title">' + esc(c.title) + '</span>' +
@@ -942,7 +942,7 @@
         var added = addedStatus(s.id);
         return '<li class="artist-track' + (isSongPlaying(s.id) ? ' playing' : '') + '" data-artist-song="' + esc(s.id) + '">' +
           '<span class="artist-track-no" aria-hidden="true"></span>' +
-          '<span class="artist-track-cover">' + (songCoverUrl(s) ? '<img src="' + esc(songCoverUrl(s)) + '" alt="" loading="lazy" onerror="this.remove()">' : ICONS.note) + '</span>' +
+          '<span class="artist-track-cover">' + (songCoverUrl(s) ? '<img src="' + esc(songCoverUrl(s)) + '" alt="" loading="lazy" decoding="async" onload="this.classList.add(&quot;is-loaded&quot;)" onerror="this.remove()">' : ICONS.note) + '</span>' +
           '<span class="artist-track-meta">' +
             '<span class="artist-track-title">' + esc(s.title) + '</span>' +
             '<span class="artist-track-sub">' + esc(fmtDur(s.duration_seconds) || '—') + '</span>' +
@@ -1057,6 +1057,7 @@
         res[3].forEach(function (r) { likedIds[r.song_id] = true; });
       }
       if (res[1]) myPlaylists = res[1] || [];
+      discState.home = rows.slice();
       renderFeatured(rows);
       renderQuick(rows.slice(1));
       renderDiscMixes(rows);
@@ -1082,8 +1083,9 @@
     discState.loading = true;
     if (moreBtn) { moreBtn.disabled = true; moreBtn.hidden = true; }
     if (!discState.items.length) {
-      stateEl.innerHTML = '<span class="crd-spin"></span><br>Memuat katalog lagu…';
+      stateEl.innerHTML = '<span class="sr-only">Memuat katalog lagu…</span>';
       stateEl.style.display = 'block';
+      listEl.innerHTML = Array(8).fill('<div class="disc-loading-card" aria-hidden="true"><div class="disc-skeleton disc-loading-art"></div><div class="disc-skeleton disc-loading-title"></div><div class="disc-skeleton disc-loading-artist"></div></div>').join('');
     }
     fetchPublicSongs({ sort: discState.sort, offset: discState.offset })
       .then(function (rows) {
@@ -1100,6 +1102,7 @@
       })
       .catch(function (err) {
         if (request !== discState.request) return;
+        listEl.innerHTML = '';
         stateEl.innerHTML = '<strong>Gagal memuat katalog</strong>' + esc(err && err.message ? err.message : 'Cek koneksi internet kamu.') +
           '<br><button class="song-btn" id="disc-retry" style="margin-top:10px;">↻ Coba lagi</button>';
         stateEl.style.display = 'block';
@@ -1129,7 +1132,7 @@
       var playing = isSongPlaying(s.id) && !audio.paused;
       return '<li class="disc-tile' + (isSongPlaying(s.id) ? ' playing' : '') + (playing ? ' is-live' : '') + '" data-song-idx="' + i + '">' +
         '<button type="button" class="disc-tile-art" data-song-play="' + i + '" aria-label="Putar ' + esc(s.title) + '">' +
-          (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '<span class="disc-tile-fallback">' + ICONS.note + '</span>') +
+          (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" decoding="async" onload="this.classList.add(&quot;is-loaded&quot;)" onerror="this.remove()">' : '<span class="disc-tile-fallback">' + ICONS.note + '</span>') +
           '<span class="disc-tile-veil" aria-hidden="true"></span>' +
           '<span class="disc-tile-play" aria-hidden="true"><span class="disc-eq"><i></i><i></i><i></i><i></i></span>' + ICONS.play + '</span>' +
         '</button>' +
@@ -1146,6 +1149,8 @@
             '<details class="song-menu disc-tile-menu"><summary class="song-btn" aria-label="Aksi lagu">⋯</summary><div class="song-menu-panel">' +
               '<button type="button" data-add-source="discover" data-add-index="' + i + '">＋ Tambah ke playlist</button>' +
               '<button type="button" data-like-source="discover" data-like-index="' + i + '">' + (liked ? '♥ Hapus dari Liked Songs' : '♡ Tambah ke Liked Songs') + '</button>' +
+              '<button type="button" data-disc-queue="' + i + '">＋ Tambah ke antrean</button>' +
+              '<button type="button" data-disc-poster="' + i + '">✦ Bagikan poster</button>' +
               '<button type="button" data-song-share="' + i + '">Salin link</button>' +
             '</div></details>' +
           '</div>' +
@@ -1403,6 +1408,25 @@
 
   /* ---------- DISCOVER interactions --------------------------------- */
   document.addEventListener('click', function (e) {
+    var queueButton = e.target.closest('[data-disc-queue]');
+    if (queueButton) {
+      var queueSong = discState.items[Number(queueButton.getAttribute('data-disc-queue'))];
+      if (typeof closeSongMenus === 'function') closeSongMenus();
+      if (queueSong) {
+        var queueIndex = upsertSongTrack(queueSong);
+        caPersistDynamicSongTracks();
+        renderPlaylist();
+        addToQueue(queueIndex);
+      }
+      return;
+    }
+    var posterButton = e.target.closest('[data-disc-poster]');
+    if (posterButton) {
+      var posterSong = discState.items[Number(posterButton.getAttribute('data-disc-poster'))];
+      if (typeof closeSongMenus === 'function') closeSongMenus();
+      if (posterSong && typeof openShareCard === 'function') openShareCard(songToTrack(posterSong));
+      return;
+    }
     var play = e.target.closest('[data-disc-play]');
     if (play) { playSongById(play.getAttribute('data-disc-play')); return; }
     var like = e.target.closest('[data-disc-like]');
@@ -1567,7 +1591,7 @@
       var status = isSong ? addedStatus(r.song_id) : '';
       return '<li class="recent-row" data-recent-id="' + esc(r.id) + '">' +
         '<button type="button" class="recent-open" ' + openAttr + '>' +
-          '<span class="recent-art">' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : ICONS.note) + '</span>' +
+          '<span class="recent-art">' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" decoding="async" onload="this.classList.add(&quot;is-loaded&quot;)" onerror="this.remove()">' : ICONS.note) + '</span>' +
           '<span class="recent-text"><span class="recent-title">' + esc(title) + '</span>' +
             '<span class="recent-sub"><span class="recent-kind">' + esc(kindLabel) + '</span>' +
             '<span class="recent-sub-text">' + esc(sub) + '</span>' +
@@ -1664,7 +1688,7 @@
   function searchSongRow(s) {
     var cover = songCoverUrl(s);
     return '<li class="song-row' + (isSongPlaying(s.id) ? ' playing' : '') + '">' +
-      '<div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</div>' +
+      '<div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" decoding="async" onload="this.classList.add(&quot;is-loaded&quot;)" onerror="this.remove()">' : '') + '</div>' +
       '<div class="song-meta"><p class="song-title">' + esc(s.title) + '</p>' +
         '<p class="song-sub">' + esc(s.artist || s.owner_name || 'Chiroot') + (s.album ? ' · ' + esc(s.album) : '') +
         (s.duration_seconds ? ' · ' + esc(fmtDur(s.duration_seconds)) : '') + '</p></div>' +
@@ -2078,7 +2102,7 @@
         var isPub = s.visibility === 'public';
         var cover = songCoverUrl(s);
         return '<li class="song-row" data-song-idx="' + i + '">' +
-          '<div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</div>' +
+          '<div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" decoding="async" onload="this.classList.add(&quot;is-loaded&quot;)" onerror="this.remove()">' : '') + '</div>' +
           '<div class="song-meta">' +
             '<p class="song-title">' + esc(s.title) + '</p>' +
             '<p class="song-sub">' + (isPub ? 'Publik' : 'Privat') + (s.created_at ? ' · ' + esc(fmtDate(s.created_at)) : '') + '</p>' +
@@ -2100,7 +2124,7 @@
     if (localOnly.length) {
       crateEl.innerHTML = localOnly.map(function (t, i) {
         return '<li class="song-row" data-crate-idx="' + i + '">' +
-          '<div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (t.cover ? '<img src="' + esc(t.cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</div>' +
+          '<div class="song-cover"><span class="song-cover-fallback">' + ICONS.note + '</span>' + (t.cover ? '<img src="' + esc(t.cover) + '" alt="" loading="lazy" decoding="async" onload="this.classList.add(&quot;is-loaded&quot;)" onerror="this.remove()">' : '') + '</div>' +
           '<div class="song-meta">' +
             '<p class="song-title">' + esc(t.title) + '</p>' +
             '<p class="song-sub">' + esc(t.artist || '') + '</p>' +
