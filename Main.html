@@ -382,7 +382,6 @@
         <div class="playlist-header">
           <h2 class="playlist-title">The Crate <span class="crate-count" id="crate-count">• 0 records</span></h2>
           <div class="playlist-actions">
-          <button class="share-btn sketch-border-soft" id="btn-share" title="Share doodle card">✦ Share</button>
           <button type="button" class="share-btn bluetooth-btn sketch-border-soft" id="btn-bluetooth-open" title="Pilih headset Bluetooth" aria-label="Pilih headset Bluetooth">
             <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"><path d="M7 17L17 7L12 2V22L17 17L7 7" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></g></svg>
             <span>Bluetooth</span>
@@ -1020,7 +1019,7 @@
   <div class="modal-overlay" id="share-modal" aria-hidden="true">
     <div class="modal-card sketch-border" style="max-width:520px;">
       <button class="modal-close sketchy" id="btn-share-close" aria-label="Close">✕</button>
-      <h3 class="modal-title" id="share-modal-title">Share – Now Spinning</h3>
+      <h3 class="modal-title" id="share-modal-title">Bagikan poster lagu</h3>
       <p class="modal-sub"></p>
       <div class="share-preview-wrap sketch-border-soft" style="background:#f6f0e4;padding:10px;">
         <div id="share-svg-wrap" style="max-width:100%;max-height:62dvh;width:auto;margin:0 auto;display:block;border-radius:8px;overflow:hidden;background:#f2ecdf;"></div>
@@ -1032,8 +1031,8 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-secondary sketch-border-soft" id="btn-share-regen">⟳ Redraw</button>
-          <button type="button" class="btn-secondary sketch-border-soft" id="btn-share-copy">Copy</button>
-          <button type="button" class="btn-primary sketch-border-soft" id="btn-share-download">Download SVG</button>
+          <button type="button" class="btn-secondary sketch-border-soft" id="btn-share-copy">Copy PNG</button>
+          <button type="button" class="btn-primary sketch-border-soft" id="btn-share-download">Download PNG</button>
         </div>
       </div>
     </div>
@@ -4823,7 +4822,7 @@ async function triggerChirootEasterEgg() {
     }
 
     const openSm = document.getElementById('share-modal');
-    if (openSm && openSm.classList.contains('open')) {
+    if (openSm && openSm.classList.contains('open') && !openSm._selectedTrack) {
       openSm._activeTrack = eggTrack;
       if (typeof openSm._redrawShare === 'function') setTimeout(() => openSm._redrawShare(), 20);
     }
@@ -5075,7 +5074,7 @@ function loadTrack(index, autoPlay = false, withTransition = true) {
     }
     if (typeof ogRememberPlayedTrack === 'function') ogRememberPlayedTrack(track);
     const openSm = document.getElementById('share-modal');
-    if (openSm && openSm.classList.contains('open')) {
+    if (openSm && openSm.classList.contains('open') && !openSm._selectedTrack) {
       openSm._activeTrack = track;
       if (typeof openSm._redrawShare === 'function') setTimeout(() => openSm._redrawShare(), 20);
     }
@@ -6482,12 +6481,13 @@ async function renderChirootOgPosterSvgAndCanvas(track, opts) {
       externalCoverOnly = track.cover;
     }
   }
+  var modal = document.getElementById('share-modal');
+  if (opts && opts.renderId && modal && modal._renderId !== opts.renderId) return null;
   var previewCover = embeddedCover || externalCoverOnly;
   var domSvg = buildChirootOgPosterSvgSync(track, previewCover, false).replace(/^<\?xml[^>]*>\s*/, '');
   var downloadableSvg = buildChirootOgPosterSvgSync(track, previewCover, true);
   var canvasSafeSvg = buildChirootOgPosterSvgSync(track, embeddedCover, false);
 
-  var modal = document.getElementById('share-modal');
   if (modal) {
     modal._lastOgSvg = downloadableSvg;
   }
@@ -6516,12 +6516,14 @@ async function renderChirootOgPosterSvgAndCanvas(track, opts) {
       var u = URL.createObjectURL(svgBlob);
       im.onload = function () {
         try {
+          if (opts && opts.renderId && modal && modal._renderId !== opts.renderId) return;
           var ctx = canvas.getContext('2d');
           ctx.clearRect(0, 0, 1080, 1440);
           ctx.drawImage(im, 0, 0, 1080, 1440);
-        } catch (e) {}
-        URL.revokeObjectURL(u);
-        resolve();
+        } catch (e) {} finally {
+          URL.revokeObjectURL(u);
+          resolve();
+        }
       };
       im.onerror = function () {
         URL.revokeObjectURL(u);
@@ -6559,16 +6561,19 @@ async function renderShareCard(track, opts = { cover: true }) {
   return renderChirootOgPosterSvgAndCanvas(active || track, opts);
 }
 
-function openShareCard() {
-  const activeTrack = (isEggActive && activeEggTrack) ? activeEggTrack : tracks[currentIndex];
+function openShareCard(selectedTrack) {
+  const activeTrack = selectedTrack || ((isEggActive && activeEggTrack) ? activeEggTrack : tracks[currentIndex]);
   if (!activeTrack) return;
   const modal = document.getElementById('share-modal');
   if (!modal) return;
+  modal._selectedTrack = selectedTrack || null;
   modal._activeTrack = activeTrack;
+  modal._lastOgSvg = null;
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
 
   const getShareTrack = function () {
+    if (modal._selectedTrack) return modal._selectedTrack;
     if (isEggActive && activeEggTrack) return activeEggTrack;
     return tracks[currentIndex] || modal._activeTrack || activeTrack;
   };
@@ -6576,13 +6581,26 @@ function openShareCard() {
   const redraw = async function () {
     var cur = getShareTrack();
     if (!cur) return;
+    var renderId = modal._renderId = (modal._renderId || 0) + 1;
     modal._activeTrack = cur;
+    modal._posterReady = false;
+    ['btn-share-copy', 'btn-share-download', 'btn-share-native'].forEach(function (id) {
+      var button = document.getElementById(id); if (button) button.disabled = true;
+    });
     var coverEl = document.getElementById('share-show-cover');
     var useCover = (coverEl && coverEl.checked !== undefined) ? coverEl.checked : true;
-    if (document.fonts && document.fonts.ready) {
-      try { await document.fonts.ready; } catch (e) {}
+    try {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      if (modal._renderId !== renderId) return;
+      await renderChirootOgPosterSvgAndCanvas(cur, { cover: useCover, renderId: renderId });
+      if (modal._renderId !== renderId) return;
+      modal._posterReady = true;
+      ['btn-share-copy', 'btn-share-download', 'btn-share-native'].forEach(function (id) {
+        var button = document.getElementById(id); if (button) button.disabled = false;
+      });
+    } catch (e) {
+      if (modal._renderId === renderId) showToast('Gagal membuat poster. Coba redraw.');
     }
-    await renderChirootOgPosterSvgAndCanvas(cur, { cover: useCover });
   };
   modal._redrawShare = redraw;
   redraw();
@@ -6595,29 +6613,33 @@ function openShareCard() {
   once('btn-share-regen', () => { if (modal._redrawShare) modal._redrawShare(); });
   once('btn-share-download', async () => {
     const cur = getShareTrack();
-    if (!cur) return;
-    var coverEl = document.getElementById('share-show-cover');
-    var useCover = (coverEl && coverEl.checked !== undefined) ? coverEl.checked : true;
-    const svgOut = modal._lastOgSvg || (await renderChirootOgPosterSvgAndCanvas(cur, { cover: useCover }));
-    if (!svgOut) return;
-    const slug = cur.title ? cur.title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() : '';
-    ogTriggerSvgDownload(svgOut, (slug || 'chiroot') + '-poster.svg');
-    showToast('Poster SVG tersimpan ✦');
+    const canvas = document.getElementById('share-canvas');
+    if (!cur || !canvas) return;
+    canvas.toBlob(function (blob) {
+      if (!blob) { showToast('Download PNG gagal.'); return; }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = (cur.title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'chiroot') + '-poster.png';
+      link.click();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      showToast('Poster PNG tersimpan ✦');
+    }, 'image/png');
   });
   once('btn-share-copy', async () => {
     try {
       const c = document.getElementById('share-canvas');
       c.toBlob(async (blob) => {
-        if (!blob) { showToast('Copy gagal – silakan klik Download SVG.'); return; }
+        if (!blob) { showToast('Copy gagal – silakan klik Download PNG.'); return; }
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
           showToast('Poster disalin ke clipboard!');
         } catch (e) {
-          showToast('Copy gagal – silakan klik Download SVG.');
+          showToast('Copy gagal – silakan klik Download PNG.');
         }
       }, 'image/png');
     } catch (e) {
-      showToast('Clipboard tidak didukung – gunakan Download SVG.');
+      showToast('Clipboard tidak didukung – gunakan Download PNG.');
     }
   });
 
@@ -6637,26 +6659,21 @@ function openShareCard() {
       nativeBtn.className = 'btn-secondary sketch-border-soft';
       nativeBtn.id = 'btn-share-native';
       nativeBtn.textContent = 'Share…';
+      nativeBtn.disabled = !modal._posterReady;
       nativeBtn.onclick = async () => {
         const cur = getShareTrack();
-        const svgOut = modal._lastOgSvg || (cur ? await renderChirootOgPosterSvgAndCanvas(cur, { cover: true }) : '');
-        if (!svgOut) return;
-        const slug = cur && cur.title ? cur.title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() : 'chiroot';
-        const svgFile = new File([svgOut], slug + '-poster.svg', { type: 'image/svg+xml' });
-        try {
-          if (navigator.canShare && navigator.canShare({ files: [svgFile] })) {
-            await navigator.share({ files: [svgFile], title: cur ? cur.title : 'Chiroot', text: cur ? (cur.title + ' – ' + cur.artist + ' • Chiroot') : 'Chiroot' });
-            return;
-          }
-        } catch (e) {}
         const c = document.getElementById('share-canvas');
-        if (c) {
-          c.toBlob(async blob => {
-            if (!blob) return;
-            const pngFile = new File([blob], slug + '-poster.png', { type: 'image/png' });
-            try { await navigator.share({ files: [pngFile], title: cur ? cur.title : 'Chiroot', text: cur ? (cur.title + ' – ' + cur.artist + ' • Chiroot') : 'Chiroot' }); } catch (e) {}
-          }, 'image/png');
-        }
+        if (!cur || !c) return;
+        c.toBlob(async function (blob) {
+          if (!blob) { showToast('Poster belum siap dibagikan.'); return; }
+          const slug = cur.title ? cur.title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() : 'chiroot';
+          const file = new File([blob], (slug || 'chiroot') + '-poster.png', { type: 'image/png' });
+          if (!navigator.canShare || !navigator.canShare({ files: [file] })) {
+            showToast('Berbagi gambar tidak didukung. Gunakan Download PNG.'); return;
+          }
+          try { await navigator.share({ files: [file], title: cur.title, text: cur.title + ' – ' + cur.artist + ' • Chiroot' }); }
+          catch (e) { if (e.name !== 'AbortError') showToast('Gagal membagikan poster. Gunakan Download PNG.'); }
+        }, 'image/png');
       };
       actions.prepend(nativeBtn);
     }
@@ -8741,7 +8758,7 @@ if (btnRefreshLyrics) {
   });
   actShare.addEventListener('click', function () {
     closeExpanded();
-    clickOrig('btn-share');
+    if (typeof openShareCard === 'function') openShareCard();
   });
   actQueue.addEventListener('click', function () {
     try {

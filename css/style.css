@@ -985,7 +985,7 @@ button:focus-visible, input:focus-visible{
   60% { transform: translateY(-3px) rotate(0.4deg); opacity:1;}
   100% { transform: translateY(0) rotate(-0.5deg);}
 }
-.paper-card{ animation: paperBounce .6s cubic-bezier(.2,1.2,.35,1) both; }
+.paper-card{ animation: none; }
 .playlist-wrap::-webkit-scrollbar{ width:8px;}
 .playlist-wrap::-webkit-scrollbar-thumb{ background:#dcc29a; border-radius:6px; border:2px solid #fffcf5;}
 .sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
