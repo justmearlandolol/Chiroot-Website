@@ -104,7 +104,7 @@ function boot(options = {}) {
       }
       if (url.includes('/rest/v1/songs')) {
         if ((init && init.method) === 'DELETE') log.deletes.push(url);
-        return json(options.rows || []);
+        return json(typeof options.rows === 'function' ? options.rows(url) : (options.rows || []));
       }
       if ((init && init.method) === 'DELETE') log.deletes.push(url);
       if (url.includes('youtube-fetch')) {
@@ -427,4 +427,60 @@ test('an invalid YouTube link is rejected without a request', async () => {
   await flush();
   assert.equal(env.log.requests.filter(r => r[0].includes('youtube-fetch')).length, 0);
   assert.ok(env.log.toasts.some(t => /tidak valid/i.test(t[1])));
+});
+
+test('catalog renders compact manageable rows with statuses and safe accessible labels', async () => {
+  const rows = [
+    { id: '1', title: 'A & "B"', artist: 'Artist', visibility: 'public', cover_path: 'cover.png' },
+    { id: '2', title: 'Draft', artist: 'Artist', visibility: 'private' }
+  ];
+  const env = boot({ rows });
+  await env.studio.show(null, session, cfg);
+  await until(() => env.dom.nodes.get('catalog-list').innerHTML.includes('catalog-row'), 'catalog rows');
+  const html = env.dom.nodes.get('catalog-list').innerHTML;
+  assert.match(html, /catalog-cover/);
+  assert.match(html, /catalog-status is-public/);
+  assert.match(html, /catalog-status is-private/);
+  assert.match(html, /aria-label="Edit A &amp; &quot;B&quot;"/);
+  assert.match(html, /aria-label="Hapus Draft"/);
+  assert.equal(env.dom.nodes.get('catalog-more').hidden, true);
+});
+
+test('catalog pagination offers more only after a full page and appends the next page', async () => {
+  const rows = Array.from({ length: 21 }, (_, i) => ({ id: String(i), title: 'Song ' + i, visibility: 'public' }));
+  const env = boot({ rows: url => {
+    const offset = Number(new URL(url).searchParams.get('offset'));
+    return rows.slice(offset, offset + 20);
+  } });
+  await env.studio.show(null, session, cfg);
+  await until(() => env.dom.nodes.get('catalog-list').innerHTML.includes('Song 19'), 'first page');
+  assert.equal(env.dom.nodes.get('catalog-more').hidden, false);
+  env.dom.fire('catalog-more', 'click');
+  await until(() => env.dom.nodes.get('catalog-list').innerHTML.includes('Song 20'), 'second page');
+  assert.equal(env.dom.nodes.get('catalog-more').hidden, true);
+});
+
+test('Studio catalog styles are loaded by Main and constrain covers on desktop and mobile', () => {
+  const html = fs.readFileSync('Main.html', 'utf8');
+  const css = fs.readFileSync('css/app.css', 'utf8');
+  assert.match(html, /href="css\/app\.css"/);
+  assert.match(css, /\.app-view-studio \.catalog-cover\s*\{[^}]*width:\s*56px;[^}]*height:\s*56px/s);
+  assert.match(css, /\.app-view-studio \.catalog-cover img\s*\{[^}]*object-fit:\s*cover/s);
+  assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.app-view-studio \.catalog-cover\s*\{\s*width:\s*48px;\s*height:\s*48px/s);
+});
+
+test('Studio upload modal uses Main page styles and hides native duplicate file controls', async () => {
+  const html = fs.readFileSync('Main.html', 'utf8');
+  const css = fs.readFileSync('css/app.css', 'utf8');
+  assert.match(html, /href="css\/app\.css"/);
+  assert.match(css, /#record-modal \.rec-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,/s);
+  assert.match(css, /#record-modal \.rec-file input\[type='file'\]\s*\{[^}]*clip-path:\s*inset\(50%\)/s);
+  assert.match(css, /#record-modal \.rec-swatch\s*\{[^}]*width:\s*26px;\s*height:\s*26px/s);
+  assert.match(css, /@media \(max-width: 440px\)[\s\S]*?#record-modal \.rec-grid\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(html, /Pilihan warna hanya untuk pratinjau; belum tersimpan di katalog/);
+  assert.match(html, /Cover Image[\s\S]*?wajib untuk lagu baru/);
+  const env = boot({ rows: [] });
+  await env.studio.show(null, session, cfg);
+  env.studio.openNew();
+  assert.equal(env.dom.nodes.get('record-cover-preview').hidden, true, 'empty cover preview does not occupy form space');
 });

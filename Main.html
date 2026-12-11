@@ -793,6 +793,14 @@
         </div>
       </div>
     </div>
+    <section class="st-card st-mobile-account" aria-labelledby="st-mobile-account-title">
+      <h3 class="st-card-title" id="st-mobile-account-title">Akun di perangkat ini</h3>
+      <p class="st-card-desc">Ganti akun atau keluar dari akun yang sedang digunakan.</p>
+      <div class="st-mobile-account-actions">
+        <button type="button" class="song-btn" id="settings-switch-account">⇄ Ganti Akun</button>
+        <button type="button" class="song-btn danger" id="settings-logout">⏻ Log Out</button>
+      </div>
+    </section>
   </section>
   </div>
   </div>
@@ -848,7 +856,7 @@
         </div>
       </div>
 
-      <div class="rec-grid" style="margin-bottom:14px;">
+      <div class="rec-grid rec-meta-grid" style="margin-bottom:14px;">
         <label class="rec-field">Song Title <span class="req">*</span>
           <input type="text" id="record-title" class="sketch-input" maxlength="200" placeholder="e.g. Underdog" autocomplete="off">
         </label>
@@ -860,7 +868,7 @@
         </label>
       </div>
 
-      <div class="rec-grid" style="margin-bottom:14px;">
+      <div class="rec-grid rec-files-grid" style="margin-bottom:14px;">
         <div class="rec-field">MP3 File <span class="req" id="record-audio-required">*</span>
           <div class="rec-file">
             <input type="file" id="record-audio-file" accept=".mp3,audio/mpeg">
@@ -869,7 +877,7 @@
           </div>
           <p class="rec-hint">Choose an .mp3 — maksimal 25 MB.</p>
         </div>
-        <div class="rec-field">Cover Image (opsional)
+        <div class="rec-field">Cover Image <span class="req">*</span> <span class="rec-optional">(wajib untuk lagu baru)</span>
           <div class="rec-file">
             <input type="file" id="record-cover-file" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
             <label class="rec-file-btn" for="record-cover-file">Choose File</label>
@@ -881,7 +889,7 @@
 
       <div class="rec-cover-preview" id="record-cover-preview"></div>
 
-      <div class="rec-grid" style="margin-top:14px;">
+      <div class="rec-options" style="margin-top:14px;">
         <div>
           <p class="rec-field" style="margin:0 0 6px;">Label color</p>
           <div class="rec-swatches" id="record-label-swatches" role="group" aria-label="Warna label"></div>
@@ -897,6 +905,8 @@
           <span><input type="checkbox" id="record-publish" checked> Publikasikan langsung</span>
         </label>
       </div>
+
+      <p class="rec-hint rec-color-note">Pilihan warna hanya untuk pratinjau; belum tersimpan di katalog.</p>
 
       <div class="rec-progress" id="record-progress" hidden style="margin-top:16px;"><span id="record-progress-fill"></span></div>
       <p class="rec-hint" id="record-progress-label"></p>
@@ -1082,9 +1092,9 @@
   </div>
 
 
-  <div class="modal-overlay" id="onboard-modal" aria-hidden="true">
+  <div class="modal-overlay" id="onboard-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
     <div class="modal-card sketch-border" style="max-width:470px;">
-      <h3 class="modal-title">Halo! Buat profil kamu ✦</h3>
+      <h3 class="modal-title" id="onboard-title">Halo! Buat profil kamu ✦</h3>
       <p class="modal-sub" id="onboard-sub">Akun Google baru terdeteksi. Lengkapi profil dulu untuk membuka Chiroot.</p>
       <div class="ob-body">
         <div class="ob-avatar-row">
@@ -1641,8 +1651,7 @@ const CHIROOT_AUTH_KEY = 'chiroot_auth_v1';
   try {
     var qs = new URLSearchParams(window.location.search);
     if (qs.has('code') || qs.has('error')) {
-      var popTs = Number(localStorage.getItem('chiroot_oauth_popup_ts') || 0);
-      if (window.name === 'chiroot_google_login' || (popTs > 0 && Date.now() - popTs < 300000)) {
+      if (window.name === 'chiroot_google_login' && window.opener && !window.opener.closed) {
         window.__CHIROOT_OAUTH_POPUP_RECEIVER__ = true;
       }
     }
@@ -2702,7 +2711,12 @@ async function caHandleAuthCallback() {
   const transaction = transactionId ? ChirootAuthStorage.readOAuthTransaction(transactionId) : null;
   window.__CHIROOT_AUTH_TRANSACTION__ = transaction || null;
   const cleanUrl = function () {
-    try { history.replaceState(null, '', window.location.pathname + window.location.hash); } catch (e) {}
+    try {
+      const safe = new URLSearchParams();
+      ['song', 'qr'].forEach(function (key) { const value = params.get(key); if (value) safe.set(key, value); });
+      const query = safe.toString();
+      history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+    } catch (e) {}
   };
   if (err) {
     cleanUrl();
@@ -2837,7 +2851,7 @@ function caAdminToken() {
   const elevated = caAal2Token(userId);
   if (caAal2TokenValid(elevated, userId)) return elevated;
   /* A session that logged in with AAL2 already (fresh TOTP login) is fine. */
-  return caTokenAal(session.access_token) === 'aal2' ? session.access_token : '';
+  return caAal2TokenValid(session.access_token, userId) ? session.access_token : '';
 }
 
 function caAdminSession() {
@@ -2850,30 +2864,26 @@ function caAdminSession() {
 
 async function caListVerifiedTotpFactors() {
   const session = (window.ChirootAuth && ChirootAuth.session) || null;
-  if (!session || !session.access_token) return [];
-  const res = await fetch(caBase() + '/auth/v1/factors', {
-    method: 'GET',
-    headers: { apikey: caApiKey(), Authorization: 'Bearer ' + session.access_token },
-    credentials: 'omit'
-  });
-  if (!res.ok) {
-    if (res.status === 401 || res.status === 403) return [];
-    throw new Error('Daftar faktor 2FA tidak bisa dimuat (HTTP ' + res.status + ').');
-  }
+  if (!session || !session.access_token) throw new Error('Sesi login tidak ditemukan. Login kembali.');
+  // Supabase returns the user's MFA factors on GET /user. GET /factors is
+  // not the factor-list API and can fail even when TOTP is enrolled.
+  const res = await caFetch(caBase() + '/auth/v1/user', { method: 'GET', credentials: 'omit' });
   const data = await res.json().catch(() => null);
-  const all = Array.isArray(data) ? data
-    : Array.isArray(data && data.all) ? data.all
-    : Array.isArray(data && data.totp) ? data.totp : [];
-  return all.filter(function (f) { return f && String(f.status) === 'verified'; });
+  if (!res.ok) throw new Error(caErrorFrom(data, 'Daftar faktor 2FA tidak bisa dimuat (HTTP ' + res.status + ').'));
+  if (!data || String(data.id || '') !== String(session.user && session.user.id || '')) {
+    throw new Error('Identitas sesi berubah. Login kembali dan coba lagi.');
+  }
+  const all = Array.isArray(data.factors) ? data.factors : [];
+  return all.filter(function (f) { return f && f.factor_type === 'totp' && f.status === 'verified'; });
 }
 
 /* Ask the server for a fresh TOTP challenge on the chosen factor. */
 async function caChallengeTotp(factorId) {
   const session = (window.ChirootAuth && ChirootAuth.session) || null;
   if (!session || !session.access_token) throw new Error('Sesi login tidak ditemukan.');
-  const res = await fetch(caBase() + '/auth/v1/factors/' + encodeURIComponent(String(factorId)) + '/challenge', {
+  const res = await caFetch(caBase() + '/auth/v1/factors/' + encodeURIComponent(String(factorId)) + '/challenge', {
     method: 'POST',
-    headers: { apikey: caApiKey(), Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     body: '{}',
     credentials: 'omit'
   });
@@ -2886,15 +2896,17 @@ async function caChallengeTotp(factorId) {
 async function caVerifyTotp(factorId, challengeId, code) {
   const session = (window.ChirootAuth && ChirootAuth.session) || null;
   if (!session || !session.access_token) throw new Error('Sesi login tidak ditemukan.');
-  const res = await fetch(caBase() + '/auth/v1/factors/' + encodeURIComponent(String(factorId)) + '/verify', {
+  const context = caCaptureAuthContext();
+  const res = await caFetch(caBase() + '/auth/v1/factors/' + encodeURIComponent(String(factorId)) + '/verify', {
     method: 'POST',
-    headers: { apikey: caApiKey(), Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ challenge_id: String(challengeId), code: String(code) })
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data || typeof data.access_token !== 'string') {
     throw new Error(caErrorFrom(data, 'Kode 2FA salah atau sudah kedaluwarsa.'));
   }
+  if (!caAuthContextIsCurrent(context)) throw new Error('Akun aktif berubah. Ulangi verifikasi.');
   const userId = String((session.user && session.user.id) || (data.user && data.user.id) || '');
   if (!caAal2TokenValid(data.access_token, userId)) {
     throw new Error('Server tidak mengembalikan sesi 2FA. Coba kode berikutnya.');
@@ -2905,7 +2917,7 @@ async function caVerifyTotp(factorId, challengeId, code) {
      closed the code is asked for again, which is the point of a second factor. */
   if (typeof data.refresh_token === 'string' && data.refresh_token) {
     try {
-      const updated = Object.assign({}, session, {
+      const updated = Object.assign({}, ChirootAuth.session, {
         access_token: data.access_token,
         refresh_token: data.refresh_token,
         expires_at: caExpireMs(data.expires_at, Date.now() + (Number(data.expires_in) || 3600) * 1000)
@@ -2933,16 +2945,17 @@ function caRender2fa(modal, factors, error) {
    Re-uses the existing reload after a successful step-up. */
 async function caRequest2fa() {
   const modal = document.getElementById('ca-2fa');
-  if (!modal) return false;
+  if (!modal) throw new Error('Dialog 2FA tidak tersedia. Muat ulang halaman.');
   const factors = await caListVerifiedTotpFactors();
-  if (!factors.length) {
-    caShowToast ? caShowToast('Akun ini belum punya Authenticator terverifikasi. Pasang 2FA dulu di pengaturan akun Supabase, lalu coba lagi.') : null;
-    return false;
-  }
+  if (!factors.length) throw new Error('Authenticator belum terdaftar atau belum diverifikasi. Aktifkan 2FA lewat Panel Admin lengkap terlebih dahulu.');
   const form = document.getElementById('ca-2fa-form');
   const input = document.getElementById('ca-2fa-code');
   modal.hidden = false;
+  modal.setAttribute('aria-hidden', 'false');
   modal.classList.add('open');
+  const submit = document.getElementById('ca-2fa-submit');
+  if (submit) { submit.disabled = false; submit.textContent = 'Verifikasi'; }
+  if (input) input.value = '';
   caRender2fa(modal, factors, '');
   let challenge = null;
   const withChallenge = async function () {
@@ -2962,6 +2975,7 @@ async function caRequest2fa() {
       if (settled) return;
       settled = true;
       modal.hidden = true;
+      modal.setAttribute('aria-hidden', 'true');
       modal.classList.remove('open');
       if (closer) closer.removeEventListener('click', onAbort);
       if (cancel) cancel.removeEventListener('click', onAbort);
@@ -3003,7 +3017,13 @@ async function caRequest2fa() {
    reference, so nothing here depends on where in the file it is evaluated. */
 window.__chirootAdminToken = function () { return caAdminToken(); };
 window.__chirootAdminSession = function () { return caAdminSession(); };
-window.__chirootRequest2fa = function () { return caRequest2fa(); };
+let ca2faPending = null;
+window.__chirootRequest2fa = function () {
+  if (!ca2faPending) {
+    ca2faPending = caRequest2fa().finally(function () { ca2faPending = null; });
+  }
+  return ca2faPending;
+};
 
 async function caSignOutSession(session) {
   const valid = caValidateSessionShape(session);
@@ -3064,6 +3084,10 @@ function caGateShow(mode) {
   content.innerHTML = '';
   if (mode === 'checking') {
     content.innerHTML = '<div class="gate-status"><span class="gate-spinner"></span> Memeriksa sesi…</div>';
+    return;
+  }
+  if (mode === 'register') {
+    content.textContent = 'Lengkapi profil untuk mulai menggunakan Chiroot.';
     return;
   }
   const wrap = document.createElement('div');
@@ -3443,6 +3467,7 @@ async function caOnboardingSave() {
     caRenderGreeting();
     caFireHook('onProfileReady');
     caSettled(true);
+    try { if (typeof window.__chirootLandAfterSignIn === 'function') window.__chirootLandAfterSignIn(); } catch (e) {}
     showToast('Selamat datang, ' + name.split(/\s+/)[0] + '! ✦');
   } catch (err) {
     console.error(err);
@@ -3846,7 +3871,9 @@ async function caBoot() {
         window.location.replace('Main.html');
         return;
       }
-      caShowAccountPicker(err && err.message ? err.message : 'Login tidak selesai. Pilih akun atau coba lagi.');
+      const message = err && err.message ? err.message : 'Login tidak selesai. Pilih akun atau coba lagi.';
+      if (caAccountRows().length) caShowAccountPicker(message);
+      else caShowLoginFallback(message);
       return;
     }
     caShowLoginFallback(err && err.message ? err.message : 'Gagal menukar kode OAuth.');

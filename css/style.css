@@ -765,6 +765,8 @@ body{
   backdrop-filter: blur(2px);
 }
 .modal-overlay.open{ display:flex; }
+/* Onboarding must stay above the auth gate, which blocks the app until saved. */
+#onboard-modal { z-index: 301; }
 .modal-card{
   width:100%;
   max-width:480px;

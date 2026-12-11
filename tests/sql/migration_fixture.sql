@@ -31,6 +31,7 @@ create type auth.one_time_token_type as enum (
 create table auth.users (
   id uuid primary key,
   email text,
+  email_confirmed_at timestamptz default now(),
   banned_until timestamptz,
   recovery_token text,
   recovery_sent_at timestamptz,
@@ -185,3 +186,11 @@ create policy recap_shown_insert on public.recap_shown for insert with check (au
 -- The built-in PUBLIC default is left intact so migrations must revoke both
 -- kinds of access. Playlist ACL tests verify the direct grants are removed.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+
+-- Production patch-note table and legacy policies predate repository migrations.
+create table public.chiroot_patch_notes (
+  id uuid primary key default gen_random_uuid(),
+  is_published boolean not null default false
+);
+alter table public.chiroot_patch_notes enable row level security;
+grant all privileges on table public.chiroot_patch_notes to anon, authenticated, service_role;

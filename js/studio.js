@@ -33,6 +33,8 @@
     isAdmin: false,
     list: [],
     offset: 0,
+    catalogRequest: 0,
+    hasMore: false,
     query: '',
     editing: null,
     files: { audio: null, cover: null },
@@ -124,19 +126,27 @@
   /* ------------------------------------------------------ catalog listing */
   function loadCatalog(reset) {
     if (!state.cfg || !state.session) return Promise.resolve();
-    if (reset) { state.offset = 0; state.list = []; }
+    if (reset) { state.offset = 0; state.list = []; state.hasMore = false; }
+    var request = ++state.catalogRequest;
+    var moreButton = $('catalog-more');
+    if (moreButton) moreButton.disabled = true;
     var path = '/rest/v1/songs?select=id,owner_id,owner_name,title,artist,album,duration_seconds,audio_path,cover_path,source_bucket,visibility,published_at,created_at'
       + '&order=created_at.desc&limit=' + PAGE + '&offset=' + state.offset;
     var q = state.query.replace(/[,()*%]/g, ' ').trim();
     if (q) path += '&or=(title.ilike.*' + encodeURIComponent(q) + '*,artist.ilike.*' + encodeURIComponent(q) + '*)';
     return api(path).then(function (rows) {
+      if (request !== state.catalogRequest) return [];
+      state.hasMore = (rows || []).length === PAGE;
       state.list = state.list.concat(rows || []);
       state.offset += (rows || []).length;
       renderCatalog();
       return rows || [];
     }).catch(function (err) {
+      if (request !== state.catalogRequest) return;
       var box = $('catalog-state');
       if (box) { box.hidden = false; box.textContent = friendlyError(err); }
+    }).finally(function () {
+      if (request === state.catalogRequest && moreButton) moreButton.disabled = false;
     });
   }
 
@@ -153,28 +163,32 @@
     if (!list) return;
     if (stateEl) stateEl.hidden = true;
     if (!state.list.length) {
-      list.innerHTML = '<div class="empty-state"><div class="empty-icon">♫</div><div class="empty-title">Belum ada lagu di katalog</div><div>Tekan “+ Tambah lagu” untuk mengunggah record pertama ✦</div></div>';
+      list.innerHTML = state.query.trim()
+        ? '<div class="empty-state"><div class="empty-icon">⌕</div><div class="empty-title">Lagu tidak ditemukan</div><div>Coba kata kunci judul atau artis yang lain.</div></div>'
+        : '<div class="empty-state"><div class="empty-icon">♫</div><div class="empty-title">Belum ada lagu di katalog</div><div>Tekan “+ Tambah lagu” untuk mengunggah record pertama ✦</div></div>';
       if (more) more.hidden = true;
       return;
     }
     list.innerHTML = state.list.map(function (s, i) {
       var cover = coverUrl(s.cover_path);
+      var title = s.title || 'Tanpa judul';
+      var publicSong = s.visibility === 'public';
       return '<div class="catalog-row" data-catalog-row="' + i + '">' +
-        '<div class="catalog-cover">' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '♫') + '</div>' +
-        '<div style="min-width:0;">' +
-          '<p class="catalog-title">' + esc(s.title) + '</p>' +
+        '<div class="catalog-cover" aria-hidden="true"><span>♫</span>' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</div>' +
+        '<div class="catalog-info">' +
+          '<p class="catalog-title" title="' + esc(title) + '">' + esc(title) + '</p>' +
           '<p class="catalog-sub">' + esc(s.artist || 'Tanpa artis') +
             (s.album ? ' · ' + esc(s.album) : '') +
-            (s.duration_seconds ? ' · ' + fmtDur(s.duration_seconds) : '') +
-            (s.visibility === 'public' ? ' · Publik' : ' · Privat') + '</p>' +
+            (s.duration_seconds ? ' · ' + fmtDur(s.duration_seconds) : '') + '</p>' +
+          '<span class="catalog-status ' + (publicSong ? 'is-public' : 'is-private') + '">' + (publicSong ? 'Publik' : 'Privat') + '</span>' +
         '</div>' +
         '<div class="catalog-actions">' +
-          '<button type="button" class="btn-secondary" data-catalog-edit="' + i + '">Edit</button>' +
-          '<button type="button" class="btn-danger" data-catalog-delete="' + i + '">Hapus</button>' +
+          '<button type="button" class="song-btn catalog-edit" data-catalog-edit="' + i + '" aria-label="Edit ' + esc(title) + '">Edit</button>' +
+          '<button type="button" class="song-btn catalog-delete" data-catalog-delete="' + i + '" aria-label="Hapus ' + esc(title) + '">Hapus</button>' +
         '</div>' +
       '</div>';
     }).join('');
-    if (more) more.hidden = state.list.length < state.offset;
+    if (more) more.hidden = !state.hasMore;
   }
 
   function fmtDur(sec) {
@@ -248,6 +262,7 @@
   function renderCoverPreview(url) {
     var box = $('record-cover-preview');
     if (!box) return;
+    box.hidden = !url;
     box.innerHTML = url
       ? '<img src="' + esc(url) + '" alt="Pratinjau cover" onerror="this.parentNode.innerHTML=\'<div class=\\\'rec-cover-placeholder\\\'>♫</div>\'">'
       : '<div class="rec-cover-placeholder">♫</div>';
@@ -701,24 +716,21 @@
     /* A 2FA refusal is recoverable in place: offer the verification prompt
        instead of sending the administrator off to sign in again. */
     var action = opts.retry
-      ? '<button type="button" class="song-btn primary" data-studio-2fa>Verifikasi 2FA →</button>'
+      ? '<button type="button" class="song-btn primary" data-studio-2fa>Verifikasi 2FA →</button> <a class="song-btn" href="panel-gramo-7xk4q.html">Panel Admin lengkap</a>'
       : '<a class="song-btn primary" href="panel-gramo-7xk4q.html">Buka Admin Studio →</a>';
     gate.innerHTML = '<div class="studio-gate-card"><div class="studio-gate-icon">🔒</div>' +
       '<h2>Admin Studio diperlukan</h2><p>' + esc(message) + '</p>' + action + '</div>';
     var retry = gate.querySelector('[data-studio-2fa]');
     if (retry) {
       retry.addEventListener('click', function () {
-        if (typeof window.__chirootRequest2fa !== 'function') return;
+        if (typeof window.__chirootOpenStudioRoute !== 'function') {
+          setGate('Verifikasi belum siap. Muat ulang halaman dan coba lagi.', { retry: true });
+          return;
+        }
         retry.disabled = true;
         retry.textContent = 'Memeriksa…';
-        window.__chirootRequest2fa().then(function (ok) {
-          retry.disabled = false;
-          retry.textContent = 'Verifikasi 2FA →';
-          if (!ok) return;
-          if (typeof window.__chirootReloadStudio === 'function') window.__chirootReloadStudio();
-        }).catch(function () {
-          retry.disabled = false;
-          retry.textContent = 'Verifikasi 2FA →';
+        Promise.resolve(window.__chirootOpenStudioRoute()).catch(function (error) {
+          setGate((error && error.message) || 'Verifikasi gagal. Coba lagi.', { retry: true });
         });
       });
     }
@@ -745,6 +757,7 @@
 
   window.ChirootStudio = {
     show: show,
+    showGateError: function (message) { setGate(message, { retry: true }); },
     hide: hide,
     refresh: function () { return loadCatalog(true); },
     openNew: function () { openModal(null); },

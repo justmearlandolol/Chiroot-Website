@@ -516,13 +516,10 @@
     var card = $('st-studio-card');
     if (!card) return;
     if (!authed()) { card.hidden = true; return; }
-    /* Administrator calls need an AAL2 session. Without the 2FA step-up the
-       server answers false for an address that really is an administrator, so
-       the card would silently vanish — check the elevated token first. */
-    var token = caAdminToken();
-    if (!token) { card.hidden = false; return; }
-    caApiCall('/rest/v1/rpc/chiroot_is_admin', 'POST', {}, { token: token }).then(function (res) {
-      card.hidden = res !== true;
+    card.hidden = true;
+    var userId = ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id;
+    caApiCall('/rest/v1/rpc/chiroot_admin_membership', 'POST', {}).then(function (res) {
+      if (authed() && ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id === userId) card.hidden = res !== true;
     }).catch(function () { card.hidden = true; });
   }
 
@@ -538,22 +535,28 @@
   /* Drive the Studio route: verify 2FA when the session is not elevated yet,
      and only then mount the panel. A refused verification leaves the gate up. */
   function openStudioRoute() {
-    if (!$('view-studio')) return;
-    var token = caAdminToken();
-    if (token) { mountStudio(); return; }
-    if (!authed() || !window.__chirootRequest2fa) { mountStudio(); return; }
-    window.__chirootRequest2fa().then(function (ok) {
-      if (ok && caAdminToken()) {
-        /* A fresh AAL2 token: re-mount so the module re-checks the role with it. */
-        studioMounted = false;
-        mountStudio();
-        return;
-      }
-      /* No elevated session (cancelled, or no authenticator enrolled): still let
-         the module render its own explanation instead of an empty view. */
-      mountStudio();
-    }).catch(function () { mountStudio(); });
+    if (!$('view-studio')) return Promise.resolve(false);
+    if (!authed()) return Promise.resolve(mountStudio());
+    return caApiCall('/rest/v1/rpc/chiroot_admin_membership', 'POST', {}).then(function (member) {
+      studioMounted = false;
+      if (member !== true) return mountStudio();
+      var token = caAdminToken();
+      if (token || !window.__chirootRequest2fa) return mountStudio();
+      return window.__chirootRequest2fa().then(function (ok) {
+        if (ok && caAdminToken()) studioMounted = false;
+        return mountStudio();
+      });
+    }).catch(function (error) {
+      return Promise.resolve(mountStudio()).then(function () {
+        if (window.ChirootStudio && typeof window.ChirootStudio.showGateError === 'function') {
+          window.ChirootStudio.showGateError((error && error.message) || 'Gagal memeriksa akses. Coba lagi.');
+        }
+        return false;
+      });
+    });
   }
+  // Retry always repeats the server-side membership check before any MFA prompt.
+  window.__chirootOpenStudioRoute = function () { studioMounted = false; return openStudioRoute(); };
 
   /* After a successful sign-in the account lands on Discover, not on the
      player. Deep links (?song=, ?qr=, #/playlist/<id>) keep priority so an
@@ -589,7 +592,7 @@
     if (studioMounted || !window.ChirootStudio) return;
     studioMounted = true;
     try {
-      window.ChirootStudio.show(document.getElementById('view-studio'), studioSession(), { url: caBase(), key: caApiKey() });
+      return window.ChirootStudio.show(document.getElementById('view-studio'), studioSession(), { url: caBase(), key: caApiKey() });
     } catch (e) { studioMounted = false; }
   }
   function studioSession() {
@@ -2438,10 +2441,20 @@
   }
   window.__chirootRenderProfileBox = renderProfileBox;
 
+  function settingsSignOut() {
+    if (typeof window.caAskSignOut === 'function') window.caAskSignOut();
+    else showToast('Fitur logout tidak tersedia.');
+  }
+  function settingsSwitchAccount() {
+    if (typeof window.caOpenAccountSwitcher === 'function') window.caOpenAccountSwitcher();
+    else showToast('Fitur ganti akun tidak tersedia.');
+  }
   var _appLogout = $('app-logout');
-  if (_appLogout) _appLogout.addEventListener('click', function () {
-    if (window.caAskSignOut) caAskSignOut();
-  });
+  if (_appLogout) _appLogout.addEventListener('click', settingsSignOut);
+  var settingsLogout = $('settings-logout');
+  if (settingsLogout) settingsLogout.addEventListener('click', settingsSignOut);
+  var settingsSwitch = $('settings-switch-account');
+  if (settingsSwitch) settingsSwitch.addEventListener('click', settingsSwitchAccount);
 
   /* Profil di sidebar: klik -> Edit Profile (modal legacy) */
   var profileBox = document.querySelector('.app-sidebar-footer .app-profile');
@@ -2462,10 +2475,7 @@
   /* Ganti Akun di sidebar -> account switcher legacy */
   var switchBtn = $('app-switch-account');
   if (switchBtn) {
-    switchBtn.addEventListener('click', function () {
-      if (window.caOpenAccountSwitcher) caOpenAccountSwitcher();
-      else showToast('Fitur ganti akun tidak tersedia.');
-    });
+    switchBtn.addEventListener('click', settingsSwitchAccount);
   }
 
   /* wrap hooks legacy supaya profil & settings ikut ter-render */
