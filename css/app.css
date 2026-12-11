@@ -2158,6 +2158,13 @@ html[data-theme='dark'] .queue-item {
   gap: 12px;
 }
 
+.st-mobile-account { display: none; }
+@media (max-width: 900px) {
+  .st-mobile-account { display: flex; margin-top: 16px; }
+  .st-mobile-account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .st-mobile-account-actions .song-btn { flex: 1 1 140px; justify-content: center; min-height: 44px; }
+}
+
 .st-card-qr {
   grid-column: 1 / -1;
   border-color: color-mix(in srgb, var(--cr-accent) 34%, var(--cr-line));
@@ -2696,8 +2703,10 @@ html[data-theme='dark'] .queue-item {
 .disc-quick-art img { width: 100%; height: 100%; object-fit: cover; }
 .disc-quick-art svg { width: 20px; height: 20px; }
 
-.disc-quick-text { min-width: 0; }
+.disc-quick-text { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; }
 .disc-quick-title {
+  flex: 0 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: 13.5px;
   font-weight: 700;
@@ -2706,7 +2715,9 @@ html[data-theme='dark'] .queue-item {
   white-space: nowrap;
 }
 .disc-quick-sub {
-  margin: 2px 0 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
   color: var(--cr-muted);
   font-size: 11.5px;
   overflow: hidden;

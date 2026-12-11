@@ -2441,10 +2441,20 @@
   }
   window.__chirootRenderProfileBox = renderProfileBox;
 
+  function settingsSignOut() {
+    if (typeof window.caAskSignOut === 'function') window.caAskSignOut();
+    else showToast('Fitur logout tidak tersedia.');
+  }
+  function settingsSwitchAccount() {
+    if (typeof window.caOpenAccountSwitcher === 'function') window.caOpenAccountSwitcher();
+    else showToast('Fitur ganti akun tidak tersedia.');
+  }
   var _appLogout = $('app-logout');
-  if (_appLogout) _appLogout.addEventListener('click', function () {
-    if (window.caAskSignOut) caAskSignOut();
-  });
+  if (_appLogout) _appLogout.addEventListener('click', settingsSignOut);
+  var settingsLogout = $('settings-logout');
+  if (settingsLogout) settingsLogout.addEventListener('click', settingsSignOut);
+  var settingsSwitch = $('settings-switch-account');
+  if (settingsSwitch) settingsSwitch.addEventListener('click', settingsSwitchAccount);
 
   /* Profil di sidebar: klik -> Edit Profile (modal legacy) */
   var profileBox = document.querySelector('.app-sidebar-footer .app-profile');
@@ -2465,10 +2475,7 @@
   /* Ganti Akun di sidebar -> account switcher legacy */
   var switchBtn = $('app-switch-account');
   if (switchBtn) {
-    switchBtn.addEventListener('click', function () {
-      if (window.caOpenAccountSwitcher) caOpenAccountSwitcher();
-      else showToast('Fitur ganti akun tidak tersedia.');
-    });
+    switchBtn.addEventListener('click', settingsSwitchAccount);
   }
 
   /* wrap hooks legacy supaya profil & settings ikut ter-render */
