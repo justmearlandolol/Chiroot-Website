@@ -1082,9 +1082,9 @@
   </div>
 
 
-  <div class="modal-overlay" id="onboard-modal" aria-hidden="true">
+  <div class="modal-overlay" id="onboard-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
     <div class="modal-card sketch-border" style="max-width:470px;">
-      <h3 class="modal-title">Halo! Buat profil kamu ✦</h3>
+      <h3 class="modal-title" id="onboard-title">Halo! Buat profil kamu ✦</h3>
       <p class="modal-sub" id="onboard-sub">Akun Google baru terdeteksi. Lengkapi profil dulu untuk membuka Chiroot.</p>
       <div class="ob-body">
         <div class="ob-avatar-row">
@@ -1641,8 +1641,7 @@ const CHIROOT_AUTH_KEY = 'chiroot_auth_v1';
   try {
     var qs = new URLSearchParams(window.location.search);
     if (qs.has('code') || qs.has('error')) {
-      var popTs = Number(localStorage.getItem('chiroot_oauth_popup_ts') || 0);
-      if (window.name === 'chiroot_google_login' || (popTs > 0 && Date.now() - popTs < 300000)) {
+      if (window.name === 'chiroot_google_login' && window.opener && !window.opener.closed) {
         window.__CHIROOT_OAUTH_POPUP_RECEIVER__ = true;
       }
     }
@@ -2702,7 +2701,12 @@ async function caHandleAuthCallback() {
   const transaction = transactionId ? ChirootAuthStorage.readOAuthTransaction(transactionId) : null;
   window.__CHIROOT_AUTH_TRANSACTION__ = transaction || null;
   const cleanUrl = function () {
-    try { history.replaceState(null, '', window.location.pathname + window.location.hash); } catch (e) {}
+    try {
+      const safe = new URLSearchParams();
+      ['song', 'qr'].forEach(function (key) { const value = params.get(key); if (value) safe.set(key, value); });
+      const query = safe.toString();
+      history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+    } catch (e) {}
   };
   if (err) {
     cleanUrl();
@@ -3064,6 +3068,10 @@ function caGateShow(mode) {
   content.innerHTML = '';
   if (mode === 'checking') {
     content.innerHTML = '<div class="gate-status"><span class="gate-spinner"></span> Memeriksa sesi…</div>';
+    return;
+  }
+  if (mode === 'register') {
+    content.textContent = 'Lengkapi profil untuk mulai menggunakan Chiroot.';
     return;
   }
   const wrap = document.createElement('div');
@@ -3443,6 +3451,7 @@ async function caOnboardingSave() {
     caRenderGreeting();
     caFireHook('onProfileReady');
     caSettled(true);
+    try { if (typeof window.__chirootLandAfterSignIn === 'function') window.__chirootLandAfterSignIn(); } catch (e) {}
     showToast('Selamat datang, ' + name.split(/\s+/)[0] + '! ✦');
   } catch (err) {
     console.error(err);
@@ -3846,7 +3855,9 @@ async function caBoot() {
         window.location.replace('Main.html');
         return;
       }
-      caShowAccountPicker(err && err.message ? err.message : 'Login tidak selesai. Pilih akun atau coba lagi.');
+      const message = err && err.message ? err.message : 'Login tidak selesai. Pilih akun atau coba lagi.';
+      if (caAccountRows().length) caShowAccountPicker(message);
+      else caShowLoginFallback(message);
       return;
     }
     caShowLoginFallback(err && err.message ? err.message : 'Gagal menukar kode OAuth.');
