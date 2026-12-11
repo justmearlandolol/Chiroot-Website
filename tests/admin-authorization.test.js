@@ -37,3 +37,23 @@ test('panel requires both server membership and server AAL2 with no local email 
   assert.match(open, /rpc\/chiroot_is_admin/);
   assert.match(open, /authorized !== true/);
 });
+
+test('membership and authenticator failures are shown in the Studio gate', async () => {
+  for (const mode of ['membership', 'mfa']) {
+    const t = setup(true);
+    let message = '';
+    t.ctx.window.ChirootStudio = { showGateError: text => { message = text; } };
+    t.ctx.caApiCall = async () => { if (mode === 'membership') throw Error('Koneksi gagal'); return true; };
+    t.ctx.window.__chirootRequest2fa = async () => { throw Error('Authenticator belum terdaftar'); };
+    await t.ctx.openStudioRoute();
+    assert.match(message, mode === 'membership' ? /Koneksi gagal/ : /Authenticator belum terdaftar/);
+  }
+});
+
+test('Studio retry uses the membership-gated route instead of calling MFA directly', () => {
+  const studio = fs.readFileSync('js/studio.js', 'utf8');
+  const gate = studio.slice(studio.indexOf('  function setGate('), studio.indexOf('  function hide()'));
+  assert.match(gate, /__chirootOpenStudioRoute/);
+  assert.doesNotMatch(gate, /__chirootRequest2fa/);
+  assert.match(gate, /Panel Admin lengkap/);
+});

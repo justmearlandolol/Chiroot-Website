@@ -701,24 +701,21 @@
     /* A 2FA refusal is recoverable in place: offer the verification prompt
        instead of sending the administrator off to sign in again. */
     var action = opts.retry
-      ? '<button type="button" class="song-btn primary" data-studio-2fa>Verifikasi 2FA →</button>'
+      ? '<button type="button" class="song-btn primary" data-studio-2fa>Verifikasi 2FA →</button> <a class="song-btn" href="panel-gramo-7xk4q.html">Panel Admin lengkap</a>'
       : '<a class="song-btn primary" href="panel-gramo-7xk4q.html">Buka Admin Studio →</a>';
     gate.innerHTML = '<div class="studio-gate-card"><div class="studio-gate-icon">🔒</div>' +
       '<h2>Admin Studio diperlukan</h2><p>' + esc(message) + '</p>' + action + '</div>';
     var retry = gate.querySelector('[data-studio-2fa]');
     if (retry) {
       retry.addEventListener('click', function () {
-        if (typeof window.__chirootRequest2fa !== 'function') return;
+        if (typeof window.__chirootOpenStudioRoute !== 'function') {
+          setGate('Verifikasi belum siap. Muat ulang halaman dan coba lagi.', { retry: true });
+          return;
+        }
         retry.disabled = true;
         retry.textContent = 'Memeriksa…';
-        window.__chirootRequest2fa().then(function (ok) {
-          retry.disabled = false;
-          retry.textContent = 'Verifikasi 2FA →';
-          if (!ok) return;
-          if (typeof window.__chirootReloadStudio === 'function') window.__chirootReloadStudio();
-        }).catch(function () {
-          retry.disabled = false;
-          retry.textContent = 'Verifikasi 2FA →';
+        Promise.resolve(window.__chirootOpenStudioRoute()).catch(function (error) {
+          setGate((error && error.message) || 'Verifikasi gagal. Coba lagi.', { retry: true });
         });
       });
     }
@@ -745,6 +742,7 @@
 
   window.ChirootStudio = {
     show: show,
+    showGateError: function (message) { setGate(message, { retry: true }); },
     hide: hide,
     refresh: function () { return loadCatalog(true); },
     openNew: function () { openModal(null); },

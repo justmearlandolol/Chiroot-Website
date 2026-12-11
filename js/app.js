@@ -535,18 +535,28 @@
   /* Drive the Studio route: verify 2FA when the session is not elevated yet,
      and only then mount the panel. A refused verification leaves the gate up. */
   function openStudioRoute() {
-    if (!$('view-studio')) return;
-    if (!authed()) { mountStudio(); return; }
-    caApiCall('/rest/v1/rpc/chiroot_admin_membership', 'POST', {}).then(function (member) {
-      if (member !== true) { mountStudio(); return; }
+    if (!$('view-studio')) return Promise.resolve(false);
+    if (!authed()) return Promise.resolve(mountStudio());
+    return caApiCall('/rest/v1/rpc/chiroot_admin_membership', 'POST', {}).then(function (member) {
+      studioMounted = false;
+      if (member !== true) return mountStudio();
       var token = caAdminToken();
-      if (token || !window.__chirootRequest2fa) { mountStudio(); return; }
+      if (token || !window.__chirootRequest2fa) return mountStudio();
       return window.__chirootRequest2fa().then(function (ok) {
         if (ok && caAdminToken()) studioMounted = false;
-        mountStudio();
+        return mountStudio();
       });
-    }).catch(function () { mountStudio(); });
+    }).catch(function (error) {
+      return Promise.resolve(mountStudio()).then(function () {
+        if (window.ChirootStudio && typeof window.ChirootStudio.showGateError === 'function') {
+          window.ChirootStudio.showGateError((error && error.message) || 'Gagal memeriksa akses. Coba lagi.');
+        }
+        return false;
+      });
+    });
   }
+  // Retry always repeats the server-side membership check before any MFA prompt.
+  window.__chirootOpenStudioRoute = function () { studioMounted = false; return openStudioRoute(); };
 
   /* After a successful sign-in the account lands on Discover, not on the
      player. Deep links (?song=, ?qr=, #/playlist/<id>) keep priority so an
@@ -582,7 +592,7 @@
     if (studioMounted || !window.ChirootStudio) return;
     studioMounted = true;
     try {
-      window.ChirootStudio.show(document.getElementById('view-studio'), studioSession(), { url: caBase(), key: caApiKey() });
+      return window.ChirootStudio.show(document.getElementById('view-studio'), studioSession(), { url: caBase(), key: caApiKey() });
     } catch (e) { studioMounted = false; }
   }
   function studioSession() {

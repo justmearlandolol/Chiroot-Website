@@ -19,7 +19,7 @@ function makeDoc() {
   const el = id => {
     const listeners = Object.create(null);
     return {
-      id, hidden: true, disabled: false, value: '', textContent: '', innerHTML: '',
+      id, hidden: true, disabled: false, setAttribute() {}, value: '', textContent: '', innerHTML: '',
       classList: {
         set: new Set(),
         add(c) { this.set.add(c); },
@@ -74,6 +74,9 @@ function setup(options = {}) {
     caErrorFrom: (data, fallback) => (data && (data.msg || data.message || data.error_description)) || fallback,
     caExpireMs: (value, fallback) => Number(value) || fallback,
     caSaveSession: (s) => { ctx.saved = s; return true; },
+    caCaptureAuthContext: () => ({ id: ctx.ChirootAuth.session.user.id }),
+    caAuthContextIsCurrent: context => ctx.ChirootAuth.session.user.id === context.id,
+    caFetch: (...args) => ctx.fetch(...args),
     ChirootAuth: {
       session: {
         access_token: options.accessToken || token({ sub: 'u1', aal: 'aal1' }),
@@ -86,10 +89,11 @@ function setup(options = {}) {
     caShowToast: null,
     fetch: async (url, init) => {
       calls.push({ url, init });
-      if (url.endsWith('/auth/v1/factors')) {
-        return { ok: true, status: 200, json: async () => (options.factors || [
-          { id: 'f1', status: 'verified', friendly_name: 'iPhone' }
-        ]) };
+      if (url.endsWith('/auth/v1/user')) {
+        if (options.userFailure) return { ok: false, status: 401, json: async () => ({ message: 'Session expired' }) };
+        return { ok: true, status: 200, json: async () => ({ id: options.userId || 'u1', factors: options.factors || [
+          { id: 'f1', factor_type: 'totp', status: 'verified', friendly_name: 'iPhone' }
+        ] }) };
       }
       if (url.endsWith('/challenge')) {
         return { ok: true, status: 200, json: async () => ({ id: 'ch1' }) };
@@ -189,8 +193,7 @@ test('a code must be six digits before anything is sent', async () => {
 
 test('an account with no enrolled authenticator is told so instead of a dead prompt', async () => {
   const { api, doc, calls } = setup({ factors: [] });
-  const ok = await api.caRequest2fa();
-  assert.equal(ok, false);
+  await assert.rejects(api.caRequest2fa(), /Authenticator belum terdaftar/);
   assert.equal(doc.getElementById('ca-2fa').hidden, true, 'the prompt never opens');
   assert.equal(calls.filter(c => c.url.endsWith('/challenge')).length, 0);
 });
@@ -248,4 +251,35 @@ test('a caller-supplied Authorization header beats the refreshed session token',
   assert.match(fetchFn, /if \(!headers\['Authorization'\]\)/, 'the elevated token is not overwritten');
   const api = cut(html, 'async function caApiCall(path, method, body, options) {', 'function caBustUrl(url)');
   assert.match(api, /opts\.token/, 'caApiCall accepts an explicit token');
+});
+
+test('factors come from the authenticated user endpoint and only verified TOTP is accepted', async () => {
+  const { api, calls } = setup({ factors: [
+    { id: 'phone', factor_type: 'phone', status: 'verified' },
+    { id: 'pending', factor_type: 'totp', status: 'unverified' }
+  ] });
+  await assert.rejects(api.caRequest2fa(), /Authenticator belum terdaftar/);
+  assert.ok(calls.some(c => c.url.endsWith('/auth/v1/user')));
+  assert.ok(!calls.some(c => c.url.endsWith('/auth/v1/factors')));
+});
+
+test('expired sessions and mismatched identities produce actionable errors', async () => {
+  await assert.rejects(setup({ userFailure: true }).api.caRequest2fa(), /Session expired/);
+  await assert.rejects(setup({ userId: 'someone-else' }).api.caRequest2fa(), /Identitas sesi berubah/);
+});
+
+test('the submit button works when opening the prompt again after success', async () => {
+  const { api, doc } = setup();
+  const first = api.caRequest2fa();
+  await new Promise(r => setTimeout(r, 10));
+  doc.getElementById('ca-2fa-code').value = '123456';
+  doc.getElementById('ca-2fa-form').fire('submit');
+  assert.equal(await first, true);
+  assert.equal(doc.getElementById('ca-2fa-submit').disabled, true);
+  const second = api.caRequest2fa();
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(doc.getElementById('ca-2fa-submit').disabled, false);
+  assert.equal(doc.getElementById('ca-2fa-submit').textContent, 'Verifikasi');
+  doc.getElementById('ca-2fa-cancel').fire('click');
+  assert.equal(await second, false);
 });
