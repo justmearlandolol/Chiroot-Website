@@ -275,7 +275,10 @@ function caSetSwitcherBusy(busy) {
   if (modal) modal.querySelectorAll('button').forEach(function (button) { button.disabled = !!busy; });
   const hint = document.getElementById('acct-hint');
   if (hint && busy) hint.textContent = 'Memvalidasi sesi akun…';
-  if (!busy) caRenderAccountList();
+  if (!busy) {
+    if (modal) modal.querySelectorAll('button').forEach(function (button) { button.disabled = false; });
+    caRenderAccountList();
+  }
 }
 
 function caStopPlaybackForSwitch() {
@@ -429,7 +432,6 @@ function caRenderAccountList() {
   const checkbox = document.getElementById('acct-remember-choice');
   if (checkbox) checkbox.checked = caRememberChoice();
   if (rows.length >= CHIROOT_ACCOUNTS_MAX) caAccountsFullNoticed = false;
-  if (!caSwitchBusy && rows.length < CHIROOT_ACCOUNTS_MAX) caSetAccountHint('');
 }
 
 function caOpenAccountSwitcher(options) {
@@ -529,7 +531,17 @@ async function caValidateRememberedAccount(userId, seed) {
   if (!result.response.ok) {
     throw new Error(caErrorFrom(rows, 'Sesi akun tidak dapat divalidasi (HTTP ' + result.response.status + ').'));
   }
-  if (!Array.isArray(rows) || !rows.length) throw new Error('Profil akun belum tersedia. Login kembali untuk melanjutkan.');
+  if (!Array.isArray(rows)) throw new Error('Respons profil tidak valid. Coba lagi.');
+  if (!rows.length) {
+    // An incomplete signup has no profile yet. Verify the actual Auth identity
+    // before activating it; the next boot will resume mandatory onboarding.
+    const auth = await caFetchAsAccount(id, result.session, caBase() + '/auth/v1/user', { method: 'GET' }, false);
+    let user = null;
+    try { user = await auth.response.json(); } catch (e) {}
+    if (!auth.response.ok) throw new Error('Sesi akun tidak dapat divalidasi (HTTP ' + auth.response.status + ').');
+    if (!user || String(user.id || '') !== id) throw new Error('Identitas akun tidak cocok. Login kembali.');
+    return { session: auth.session, profile: null };
+  }
   return { session: result.session, profile: caSanitizeProfile(rows[0], id) || rows[0] };
 }
 
@@ -560,12 +572,13 @@ async function caAccountActivate(userId) {
   try {
     const checked = await caValidateRememberedAccount(id, stored);
     caSaveSession(checked.session, { userId: id, activate: false });
+    const profile = checked.profile || {};
     caAccountPutMetadata({
       user_id: id,
-      email: checked.profile.email || row.email || checked.session.user.email,
-      display_name: checked.profile.display_name || row.display_name,
-      pfp: checked.profile.pfp || row.pfp,
-      banner_color: checked.profile.banner_color || row.banner_color,
+      email: profile.email || row.email || checked.session.user.email,
+      display_name: profile.display_name || row.display_name,
+      pfp: profile.pfp || row.pfp,
+      banner_color: profile.banner_color || row.banner_color,
       saved_at: Date.now()
     });
     if (ChirootAuth.session && ChirootAuth.session.user) {
