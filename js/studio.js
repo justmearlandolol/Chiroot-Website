@@ -262,6 +262,7 @@
   function renderCoverPreview(url) {
     var box = $('record-cover-preview');
     if (!box) return;
+    box.hidden = !url;
     box.innerHTML = url
       ? '<img src="' + esc(url) + '" alt="Pratinjau cover" onerror="this.parentNode.innerHTML=\'<div class=\\\'rec-cover-placeholder\\\'>♫</div>\'">'
       : '<div class="rec-cover-placeholder">♫</div>';

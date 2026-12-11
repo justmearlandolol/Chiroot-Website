@@ -848,7 +848,7 @@
         </div>
       </div>
 
-      <div class="rec-grid" style="margin-bottom:14px;">
+      <div class="rec-grid rec-meta-grid" style="margin-bottom:14px;">
         <label class="rec-field">Song Title <span class="req">*</span>
           <input type="text" id="record-title" class="sketch-input" maxlength="200" placeholder="e.g. Underdog" autocomplete="off">
         </label>
@@ -860,7 +860,7 @@
         </label>
       </div>
 
-      <div class="rec-grid" style="margin-bottom:14px;">
+      <div class="rec-grid rec-files-grid" style="margin-bottom:14px;">
         <div class="rec-field">MP3 File <span class="req" id="record-audio-required">*</span>
           <div class="rec-file">
             <input type="file" id="record-audio-file" accept=".mp3,audio/mpeg">
@@ -869,7 +869,7 @@
           </div>
           <p class="rec-hint">Choose an .mp3 — maksimal 25 MB.</p>
         </div>
-        <div class="rec-field">Cover Image (opsional)
+        <div class="rec-field">Cover Image <span class="req">*</span> <span class="rec-optional">(wajib untuk lagu baru)</span>
           <div class="rec-file">
             <input type="file" id="record-cover-file" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
             <label class="rec-file-btn" for="record-cover-file">Choose File</label>
@@ -881,7 +881,7 @@
 
       <div class="rec-cover-preview" id="record-cover-preview"></div>
 
-      <div class="rec-grid" style="margin-top:14px;">
+      <div class="rec-options" style="margin-top:14px;">
         <div>
           <p class="rec-field" style="margin:0 0 6px;">Label color</p>
           <div class="rec-swatches" id="record-label-swatches" role="group" aria-label="Warna label"></div>
@@ -897,6 +897,8 @@
           <span><input type="checkbox" id="record-publish" checked> Publikasikan langsung</span>
         </label>
       </div>
+
+      <p class="rec-hint rec-color-note">Pilihan warna hanya untuk pratinjau; belum tersimpan di katalog.</p>
 
       <div class="rec-progress" id="record-progress" hidden style="margin-top:16px;"><span id="record-progress-fill"></span></div>
       <p class="rec-hint" id="record-progress-label"></p>
