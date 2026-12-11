@@ -3324,6 +3324,56 @@ html[data-theme='dark'] .queue-item {
 .rec-modal .gate-error[hidden] { display: none; }
 .rec-file input[type='file']:focus-visible + .rec-file-btn { outline: 2px solid var(--cr-accent); outline-offset: 2px; }
 
+/* Studio's record form is rendered inside Main.html; keep its complete styles
+   here rather than relying on admin.css, which belongs to a different page. */
+#record-modal .rec-modal {
+  width: min(540px, 100%);
+  max-width: 540px;
+  padding: 22px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+#record-modal .rec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#record-modal .rec-meta-grid > :last-child { grid-column: 1 / -1; }
+#record-modal .rec-field { display: grid; gap: 6px; min-width: 0; color: var(--cr-text); font-size: 12px; font-weight: 700; }
+#record-modal .rec-field .req { color: var(--cr-accent); }
+#record-modal .rec-optional { color: var(--cr-muted); font-size: 11px; font-weight: 500; }
+#record-modal .rec-field input[type='text'],
+#record-modal .rec-field input[type='url'] { width: 100%; min-width: 0; box-sizing: border-box; }
+#record-modal .rec-youtube { padding: 14px 16px; border: 1px solid var(--cr-line); border-radius: 12px; background: var(--cr-elevated); }
+#record-modal #record-youtube-url { min-width: 0 !important; flex: 1 1 180px !important; }
+#record-modal .rec-hint { margin: 6px 0 0; color: var(--cr-muted); font-size: 11px; line-height: 1.5; }
+#record-modal .rec-file { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#record-modal .rec-file input[type='file'] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#record-modal .rec-file-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 34px; padding: 0 10px; border: 1px solid var(--cr-line); border-radius: 8px; background: var(--cr-elevated); color: var(--cr-text); font: 700 11px 'Plus Jakarta Sans', system-ui, sans-serif; cursor: pointer; }
+#record-modal .rec-file-btn:hover { border-color: var(--cr-accent); }
+#record-modal .rec-file-name { min-width: 0; overflow: hidden; color: var(--cr-muted); font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+#record-modal .rec-cover-preview { margin-top: 10px; }
+#record-modal .rec-cover-preview[hidden] { display: none; }
+#record-modal .rec-cover-preview img, #record-modal .rec-cover-placeholder { width: 64px; height: 64px; border: 1px solid var(--cr-line); border-radius: 9px; object-fit: cover; }
+#record-modal .rec-options { display: grid; gap: 10px; }
+#record-modal .rec-swatches { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#record-modal .rec-swatch { width: 26px; height: 26px; padding: 0; border: 1px solid var(--cr-line); border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); cursor: pointer; }
+#record-modal .rec-swatch[aria-pressed='true'] { outline: 2px solid var(--cr-accent); outline-offset: 2px; }
+#record-modal .rec-swatch:focus-visible { outline: 2px solid var(--cr-accent); outline-offset: 3px; }
+#record-modal .rec-swatch-custom { display: grid; place-items: center; background: conic-gradient(#ff5d5d, #f5b73e, #4cd787, #5b6ee1, #b65a9a, #ff5d5d); color: #101014; font-weight: 800; }
+#record-modal .rec-progress { height: 6px; overflow: hidden; border-radius: 999px; background: var(--cr-elevated); }
+#record-modal .rec-progress[hidden] { display: none; }
+#record-modal .rec-progress span { display: block; height: 100%; width: 0; background: var(--cr-accent); transition: width .2s ease; }
+#record-modal .rec-state-rows { display: grid; gap: 5px; margin: 12px 0 0; padding: 0; list-style: none; }
+#record-modal .rec-state-row { display: flex; align-items: center; gap: 8px; color: var(--cr-muted); font-size: 11px; }
+#record-modal .rec-state-row.is-active { color: var(--cr-text); }
+#record-modal .rec-state-row.is-done { color: var(--cr-success); }
+#record-modal .rec-state-row.is-failed { color: var(--cr-danger); }
+#record-modal .rec-state-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; }
+#record-modal .rec-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+@media (max-width: 440px) {
+  #record-modal .rec-modal { padding: 18px 15px; }
+  #record-modal .rec-grid { grid-template-columns: minmax(0, 1fr); }
+  #record-modal .rec-meta-grid > :last-child { grid-column: auto; }
+  #record-modal .rec-modal-actions > button { flex: 1; justify-content: center; }
+}
+
 @media (max-width: 760px) {
   .disc-feature { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .disc-feature-art { justify-self: start; max-width: 132px; order: -1; }
