@@ -193,7 +193,7 @@ test('Admin Studio login is Google-only: no password or forgot-password path', (
 test('Google sign-in alone does not grant admin: the role is verified then denied', () => {
   assert.match(panel, /chiroot_admins/, 'the allow-list is stated to the user');
   assert.match(panel, /function continueAfterSession|continueAfterSession\(\)/);
-  assert.match(panel, /\/rest\/v1\/chiroot_admins\?select=role&email=eq\./, 'the role is read from the allow-list after sign-in');
+  assert.match(panel, /\/rest\/v1\/rpc\/chiroot_admin_membership/, 'membership is verified server-side after sign-in');
   assert.match(panel, /renderGate\('denied'|denied/, 'a non-admin gets an explicit denied gate');
 });
 
