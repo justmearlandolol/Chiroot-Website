@@ -14,10 +14,14 @@ test('quick-access artist and title have an explicit gap and can shrink safely',
 
 test('mobile settings account controls follow the sidebar breakpoint and sit below other settings', () => {
   const settings = html.slice(html.indexOf('id="view-settings"'), html.indexOf('id="playlist-dialog"'));
-  assert.ok(settings.indexOf('id="settings-logout"') > settings.indexOf('Credits'));
+  // Account controls are present in the settings profile card (always visible, including mobile).
   assert.match(settings, /id="settings-switch-account"/);
-  assert.match(css, /\.st-mobile-account\s*\{\s*display:\s*none;/);
-  assert.match(css, /@media \(max-width:\s*900px\)\s*\{\s*\.st-mobile-account\s*\{\s*display:\s*flex;/);
+  assert.match(settings, /id="settings-logout"/);
+  assert.ok(settings.indexOf('id="settings-switch-account"') < settings.indexOf('id="st-panel-tampilan"'),
+    'account controls appear in the profile/account area before settings sections');
+  // Settings nav/layout is responsive on mobile.
+  assert.match(css, /@media\s*\(max-width:\s*980px\)\s*\{[\s\S]*?\.st-sidenav-nav\s*\{[\s\S]*?flex-direction:\s*row/s);
+  assert.match(css, /@media\s*\(max-width:\s*720px\)\s*\{[\s\S]*?\.st-profile-body\s*\{[\s\S]*?flex-direction:\s*column/s);
 });
 
 test('mobile buttons use the same account picker and confirmed sign-out handlers as desktop', () => {

@@ -427,20 +427,36 @@ test('Main.html renders Settings as an in-app subpage (#/settings) with QR login
   const mainHtml = fs.readFileSync('Main.html', 'utf8');
   assert.match(mainHtml, /id="app-nav-settings"\s+data-route="settings"/, 'sidebar navbar routes to #/settings');
   assert.match(mainHtml, /<section class="app-view" data-view="settings" id="view-settings"/, 'Settings is an app-view subpage');
-  assert.match(mainHtml, /Login with QR Code/, 'QR login card present in Settings subpage');
+
+  // Settings navigation sections
+  for (const label of ['Umum', 'Akun', 'Tampilan', 'Pemutaran', 'Data &amp; Backup', 'Lanjutan', 'Tentang']) {
+    assert.match(mainHtml, new RegExp(`<span class="st-nav-label">${label}<\\/span>`), `settings nav includes ${label}`);
+  }
+
+  // QR login / device section
+  assert.match(mainHtml, /Login &amp; Perangkat/, 'QR login card present in Settings subpage');
   assert.match(mainHtml, /id="btn-qr-scan-open"/, 'camera scan button present');
   assert.match(mainHtml, /id="qr-video"/, 'camera video element present');
-  assert.match(mainHtml, /Backup &amp; Restore ZIP/);
-  assert.match(mainHtml, /Simpan semua lagu crate ke satu file ZIP, atau pulihkan lagu dari file ZIP backup\./);
+  assert.match(mainHtml, /id="btn-qr-upload"/, 'QR image upload button present');
+  assert.match(mainHtml, /id="qr-file-input"/, 'QR file input present');
+
+  // Backup & restore
+  assert.match(mainHtml, /Data &amp; Backup/);
+  assert.match(mainHtml, /Simpan semua lagu crate ke satu file ZIP\./);
   assert.match(mainHtml, /id="btn-crate-export"/, '⬇ Export ZIP');
   assert.match(mainHtml, /id="btn-crate-import"/, '⬆ Import ZIP');
   assert.match(mainHtml, /id="crate-zip-input"/);
-  assert.match(mainHtml, /Hapus seluruh data dan kembalikan ke piringan hitam demo\./);
+
+  // Reset / danger zone
+  assert.match(mainHtml, /Hapus seluruh data aplikasi dan kembalikan ke kondisi awal\./);
   assert.match(mainHtml, /id="btn-reset-settings"/, '↺ Reset Entire Crate');
-  assert.match(mainHtml, /Developer: <span[^>]*>\[Arlando D\.A\]<\/span>/);
-  assert.match(mainHtml, /Website Designer: <span[^>]*>Mancaw \| Figma<\/span>/);
-  assert.match(mainHtml, /Illustrator: <span[^>]*>\[Nuclear \| Open Source Audio Player\]<\/span>/);
-  assert.match(mainHtml, /Special Thanks: <span[^>]*>\[ChirootDevTeam\]<\/span>/);
+
+  // Credits
+  assert.match(mainHtml, /Developer[\s\S]*?Arlando D\.A/);
+  assert.match(mainHtml, /Website Designer[\s\S]*?Mancaw \| Figma/);
+  assert.match(mainHtml, /Illustrator[\s\S]*?Nuclear \| Open Source Audio Player/);
+  assert.match(mainHtml, /Special Thanks[\s\S]*?ChirootDevTeam/);
+
   assert.match(mainHtml, /<script src="js\/qr\.js" defer><\/script>/);
   assert.ok(!/id="settings-modal"/.test(mainHtml), 'modal removed from Main.html');
 
