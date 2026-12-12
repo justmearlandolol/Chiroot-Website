@@ -665,141 +665,437 @@
     </div>
   </section>
 
-  <section class="app-view" data-view="settings" id="view-settings" aria-label="Settings">
-    <div class="app-view-head">
-      <div>
-        <h2 class="app-view-title">Settings</h2>
-        <p class="app-view-sub">Kelola crate, tampilan, dan login perangkat lain seperti Chiroot TV tanpa menghentikan musik.</p>
+  <section class="app-view" data-view="settings" id="view-settings" aria-label="Pengaturan">
+    <div class="st-page-head">
+      <div class="st-page-head-copy">
+        <p class="st-page-kicker">Pusat kendali</p>
+        <h2 class="st-page-title">Pengaturan</h2>
+        <p class="st-page-sub">Atur preferensi, tampilan, pemutaran, dan data Chiroot sesuai dengan kebutuhanmu.</p>
       </div>
-      <span class="st-account-pill" id="st-account"></span>
+      <span class="st-account-pill sr-only" id="st-account" aria-hidden="true"></span>
     </div>
 
-    <div class="st-grid">
-      <div class="st-card st-card-qr">
-        <div class="st-card-head">
-          <div class="st-card-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h.01"/></svg>
-          </div>
-          <div>
-            <h3 class="st-card-title">Login with QR Code</h3>
-            <p class="st-card-desc">Masuk ke Chiroot TV, komputer, atau perangkat lain secara instan. Buka halaman login di perangkat tujuan, pilih <strong>Masuk dengan QR Code</strong>, lalu buka kamera di sini untuk memindai.</p>
-          </div>
-        </div>
+    <div class="st-layout">
+      <aside class="st-sidenav" aria-label="Navigasi pengaturan">
+        <p class="st-sidenav-label">Pengaturan</p>
+        <nav class="st-sidenav-nav" id="st-sidenav-nav">
+          <button type="button" class="st-nav-item is-active" data-st-target="st-overview">
+            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 1-2.1-.08l-.15-.09a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.2a2 2 0 0 1-1 1.74l-.15.08a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2.1-.08l.15.08a2 2 0 0 1 1 1.74V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 1 2.1.09l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.2a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2.1.08l-.15-.09a2 2 0 0 1-1-1.74V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+            <span class="st-nav-label">Umum</span>
+          </button>
+          <button type="button" class="st-nav-item" data-st-target="st-panel-account">
+            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+            <span class="st-nav-label">Akun</span>
+          </button>
+          <button type="button" class="st-nav-item" data-st-target="st-panel-tampilan">
+            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/></svg></span>
+            <span class="st-nav-label">Tampilan</span>
+          </button>
+          <button type="button" class="st-nav-item" data-st-target="st-panel-pemutaran">
+            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
+            <span class="st-nav-label">Pemutaran</span>
+          </button>
+          <button type="button" class="st-nav-item" data-st-target="st-panel-data">
+            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg></span>
+            <span class="st-nav-label">Data &amp; Backup</span>
+          </button>
+          <button type="button" class="st-nav-item" data-st-target="st-panel-lanjutan">
+            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg></span>
+            <span class="st-nav-label">Lanjutan</span>
+          </button>
+          <button type="button" class="st-nav-item" data-st-target="st-panel-tentang">
+            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span>
+            <span class="st-nav-label">Tentang</span>
+          </button>
+        </nav>
+      </aside>
 
-        <div class="st-qr-controls">
-          <button type="button" class="song-btn primary" id="btn-qr-scan-open">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
-            <span id="btn-qr-scan-label">Buka Kamera untuk Scan</span>
-          </button>
-          <button type="button" class="song-btn" id="btn-qr-switch-cam" hidden>
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg>
-            <span>Ganti Kamera</span>
-          </button>
-          <button type="button" class="song-btn" id="btn-qr-upload">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
-            <span>Pilih Gambar QR</span>
-          </button>
-          <input type="file" id="qr-file-input" accept="image/*" hidden>
-        </div>
+      <div class="st-main" id="st-main">
+        <div class="st-overview" id="st-overview">
 
-        <div class="st-qr-scanner" id="qr-scanner-panel" hidden>
-          <div class="st-qr-viewport">
-            <video id="qr-video" playsinline muted autoplay></video>
-            <div class="st-qr-reticle" aria-hidden="true">
-              <span class="st-qr-corner tl"></span>
-              <span class="st-qr-corner tr"></span>
-              <span class="st-qr-corner bl"></span>
-              <span class="st-qr-corner br"></span>
-              <span class="st-qr-laser"></span>
+          <!-- AKUN / PROFILE -->
+          <section class="st-panel st-panel-account" id="st-panel-account" aria-labelledby="st-account-title">
+            <div class="st-profile-card">
+              <div class="st-profile-banner" aria-hidden="true">
+                <div class="st-profile-banner-art"></div>
+                <div class="st-profile-banner-overlay"></div>
+              </div>
+              <div class="st-profile-body">
+                <div class="st-profile-avatar-wrap">
+                  <div class="st-profile-avatar" id="st-profile-avatar" aria-hidden="true">?</div>
+                </div>
+                <div class="st-profile-identity">
+                  <p class="st-profile-eyebrow">Akun kamu</p>
+                  <h3 class="st-profile-name" id="st-profile-name">Pengguna Chiroot</h3>
+                  <p class="st-profile-email" id="st-profile-email">—</p>
+                  <div class="st-profile-meta">
+                    <span class="st-profile-badge" id="st-profile-role">User</span>
+                    <span class="st-profile-badge st-profile-badge-soft">Chiroot Account</span>
+                  </div>
+                </div>
+                <div class="st-profile-actions">
+                  <button type="button" class="st-btn st-btn-secondary" id="settings-switch-account">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15 21 21"/><path d="M4 4l5 5"/></svg>
+                    <span>Ganti Akun</span>
+                  </button>
+                  <button type="button" class="st-btn st-btn-ghost-danger" id="settings-logout">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+                    <span>Log Out</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="st-content-grid">
+            <div class="st-content-col">
+
+              <!-- TAMPILAN -->
+              <section class="st-panel st-card" id="st-panel-tampilan" aria-labelledby="st-tampilan-title">
+                <div class="st-card-head">
+                  <div class="st-card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+                  </div>
+                  <div>
+                    <p class="st-card-kicker">Personalisasi</p>
+                    <h3 class="st-card-title" id="st-tampilan-title">Tampilan</h3>
+                    <p class="st-card-desc">Atur tema warna dan tampilan antarmuka.</p>
+                  </div>
+                </div>
+
+                <div class="st-setting-block">
+                  <div class="st-setting-block-top">
+                    <span class="st-setting-label">Tema Aplikasi</span>
+                  </div>
+                  <div class="st-theme-cards" id="st-theme-seg" role="radiogroup" aria-label="Tema aplikasi">
+                    <button type="button" class="st-theme-card" data-value="dark" role="radio" aria-checked="false" aria-label="Tema gelap">
+                      <span class="st-theme-preview st-theme-preview-dark" aria-hidden="true">
+                        <span class="st-theme-preview-ui">
+                          <span class="st-tp-side"></span>
+                          <span class="st-tp-main">
+                            <span class="st-tp-bar"></span>
+                            <span class="st-tp-bar short"></span>
+                            <span class="st-tp-cards">
+                              <span class="st-tp-card"></span>
+                              <span class="st-tp-card"></span>
+                            </span>
+                          </span>
+                        </span>
+                      </span>
+                      <span class="st-theme-card-foot">
+                        <span class="st-theme-name">Gelap</span>
+                        <span class="st-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                      </span>
+                    </button>
+                    <button type="button" class="st-theme-card" data-value="light" role="radio" aria-checked="false" aria-label="Tema terang">
+                      <span class="st-theme-preview st-theme-preview-light" aria-hidden="true">
+                        <span class="st-theme-preview-ui">
+                          <span class="st-tp-side"></span>
+                          <span class="st-tp-main">
+                            <span class="st-tp-bar"></span>
+                            <span class="st-tp-bar short"></span>
+                            <span class="st-tp-cards">
+                              <span class="st-tp-card"></span>
+                              <span class="st-tp-card"></span>
+                            </span>
+                          </span>
+                        </span>
+                      </span>
+                      <span class="st-theme-card-foot">
+                        <span class="st-theme-name">Terang</span>
+                        <span class="st-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                      </span>
+                    </button>
+                    <button type="button" class="st-theme-card" data-value="system" role="radio" aria-checked="false" aria-label="Tema sistem">
+                      <span class="st-theme-preview st-theme-preview-system" aria-hidden="true">
+                        <span class="st-theme-preview-split">
+                          <span class="st-theme-preview-ui st-tp-dark-half">
+                            <span class="st-tp-side"></span>
+                            <span class="st-tp-main">
+                              <span class="st-tp-bar"></span>
+                              <span class="st-tp-bar short"></span>
+                            </span>
+                          </span>
+                          <span class="st-theme-preview-ui st-tp-light-half">
+                            <span class="st-tp-side"></span>
+                            <span class="st-tp-main">
+                              <span class="st-tp-bar"></span>
+                              <span class="st-tp-bar short"></span>
+                            </span>
+                          </span>
+                        </span>
+                      </span>
+                      <span class="st-theme-card-foot">
+                        <span class="st-theme-name">Sistem</span>
+                        <span class="st-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="st-divider"></div>
+
+                <div class="st-setting-row" id="st-cover-toggle-row">
+                  <div class="st-setting-row-copy">
+                    <span class="st-setting-label">Cover Art di Pemutar</span>
+                    <span class="st-setting-desc">Tampilkan sampul lagu di tampilan pemutar.</span>
+                  </div>
+                  <label class="st-switch">
+                    <input type="checkbox" id="st-cover-toggle" class="st-switch-input" aria-label="Tampilkan cover art di pemutar">
+                    <span class="st-switch-ui" aria-hidden="true"></span>
+                  </label>
+                </div>
+              </section>
+
+              <!-- PEMUTARAN -->
+              <section class="st-panel st-card" id="st-panel-pemutaran" aria-labelledby="st-pemutaran-title">
+                <div class="st-card-head">
+                  <div class="st-card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                  </div>
+                  <div>
+                    <p class="st-card-kicker">Pemutar</p>
+                    <h3 class="st-card-title" id="st-pemutaran-title">Pemutaran</h3>
+                    <p class="st-card-desc">Atur pengalaman mendengarkan musik.</p>
+                  </div>
+                </div>
+
+                <div class="st-setting-block">
+                  <div class="st-setting-block-top">
+                    <span class="st-setting-label">Mode Pemutar</span>
+                    <span class="st-setting-hint" title="Pilih tampilan pemutar utama: gramofon atau cover art." aria-label="Info mode pemutar">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                    </span>
+                  </div>
+                  <div class="st-segmented" id="st-display-seg" role="group" aria-label="Mode tampilan pemutar">
+                    <button type="button" class="st-segmented-btn" data-value="gramophone">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4v2"/></svg>
+                      <span>Gramophone</span>
+                    </button>
+                    <button type="button" class="st-segmented-btn" data-value="cover">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2"/><path d="m21 15-4.5-4.5L5 22"/></svg>
+                      <span>Cover Art</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="st-divider"></div>
+
+                <div class="st-setting-row" id="st-autoplay-toggle-row">
+                  <div class="st-setting-row-copy">
+                    <span class="st-setting-label">Putar Otomatis</span>
+                    <span class="st-setting-desc">Putar lagu berikutnya secara otomatis.</span>
+                  </div>
+                  <label class="st-switch">
+                    <input type="checkbox" id="st-autoplay-toggle" class="st-switch-input" aria-label="Putar lagu berikutnya secara otomatis" checked>
+                    <span class="st-switch-ui" aria-hidden="true"></span>
+                  </label>
+                </div>
+              </section>
+            </div>
+
+            <div class="st-content-col">
+
+              <!-- LOGIN & PERANGKAT -->
+              <section class="st-panel st-card" id="st-panel-device" aria-labelledby="st-device-title">
+                <div class="st-card-head">
+                  <div class="st-card-icon st-card-icon-accent" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h.01"/></svg>
+                  </div>
+                  <div>
+                    <p class="st-card-kicker">Perangkat</p>
+                    <h3 class="st-card-title" id="st-device-title">Login &amp; Perangkat</h3>
+                    <p class="st-card-desc">Masuk ke perangkat lain dengan QR Code.</p>
+                  </div>
+                </div>
+
+                <div class="st-qr-controls">
+                  <button type="button" class="st-btn st-btn-primary" id="btn-qr-scan-open">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+                    <span id="btn-qr-scan-label">Buka Kamera untuk Scan</span>
+                  </button>
+                  <button type="button" class="st-btn st-btn-secondary" id="btn-qr-switch-cam" hidden>
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg>
+                    <span>Ganti Kamera</span>
+                  </button>
+                  <button type="button" class="st-btn st-btn-secondary" id="btn-qr-upload">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                    <span>Pilih Gambar QR</span>
+                  </button>
+                  <input type="file" id="qr-file-input" accept="image/*" hidden>
+                </div>
+
+                <p class="st-card-note">Buka halaman login di perangkat tujuan, pilih <strong>Masuk dengan QR Code</strong>, lalu scan dari sini.</p>
+
+                <div class="st-qr-scanner" id="qr-scanner-panel" hidden>
+                  <div class="st-qr-viewport">
+                    <video id="qr-video" playsinline muted autoplay></video>
+                    <div class="st-qr-reticle" aria-hidden="true">
+                      <span class="st-qr-corner tl"></span>
+                      <span class="st-qr-corner tr"></span>
+                      <span class="st-qr-corner bl"></span>
+                      <span class="st-qr-corner br"></span>
+                      <span class="st-qr-laser"></span>
+                    </div>
+                  </div>
+                  <canvas id="qr-canvas" hidden></canvas>
+                  <p class="crd-note st-qr-hint">Arahkan kamera ke QR Code pada layar Chiroot TV atau perangkat tujuan.</p>
+                </div>
+
+                <div class="st-qr-approve" id="qr-approve-card" hidden>
+                  <div class="st-qr-approve-head">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+                    <span>Konfirmasi Keamanan Login Perangkat</span>
+                  </div>
+                  <div class="st-qr-approve-rows">
+                    <div class="st-qr-row"><span>Perangkat tujuan</span><strong id="qr-approve-device">—</strong></div>
+                    <div class="st-qr-row"><span>Kode keamanan layar</span><strong class="st-pair-code" id="qr-approve-pair">----</strong></div>
+                    <div class="st-qr-row"><span>Akun yang masuk</span><strong id="qr-approve-account">—</strong></div>
+                  </div>
+                  <p class="st-qr-warn">Pastikan Kode Keamanan 4 karakter di atas sama persis dengan yang tampil di layar perangkat tujuan. Jangan setujui jika kamu tidak sedang meminta login sendiri.</p>
+                  <div class="st-qr-approve-actions">
+                    <button type="button" class="st-btn st-btn-ghost-danger" id="btn-qr-reject">Tolak / Batal</button>
+                    <button type="button" class="st-btn st-btn-primary" id="btn-qr-approve">Setujui &amp; Masuk</button>
+                  </div>
+                </div>
+
+                <p class="st-status" id="qr-scan-status" role="status" aria-live="polite"></p>
+              </section>
+
+              <!-- DATA & BACKUP -->
+              <section class="st-panel st-card" id="st-panel-data" aria-labelledby="st-data-title">
+                <div class="st-card-head">
+                  <div class="st-card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
+                  </div>
+                  <div>
+                    <p class="st-card-kicker">Koleksi</p>
+                    <h3 class="st-card-title" id="st-data-title">Data &amp; Backup</h3>
+                    <p class="st-card-desc">Simpan atau pulihkan koleksi lagu (crate) kamu.</p>
+                  </div>
+                </div>
+
+                <div class="st-backup-list">
+                  <div class="st-backup-item">
+                    <div class="st-backup-item-copy">
+                      <span class="st-backup-item-title">Export koleksi</span>
+                      <span class="st-backup-item-desc">Simpan semua lagu crate ke satu file ZIP.</span>
+                    </div>
+                    <button type="button" class="st-btn st-btn-secondary" id="btn-crate-export">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+                      <span>Export ZIP</span>
+                    </button>
+                  </div>
+                  <div class="st-backup-item">
+                    <div class="st-backup-item-copy">
+                      <span class="st-backup-item-title">Import koleksi</span>
+                      <span class="st-backup-item-desc">Pulihkan lagu dari file ZIP backup.</span>
+                    </div>
+                    <button type="button" class="st-btn st-btn-secondary" id="btn-crate-import">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+                      <span>Import ZIP</span>
+                    </button>
+                  </div>
+                </div>
+                <input type="file" id="crate-zip-input" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+                <p class="st-status" id="crate-zip-status" role="status" aria-live="polite"></p>
+              </section>
+
+              <!-- LANJUTAN -->
+              <section class="st-panel st-card st-card-danger" id="st-panel-lanjutan" aria-labelledby="st-lanjutan-title">
+                <div class="st-card-head">
+                  <div class="st-card-icon st-card-icon-danger" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg>
+                  </div>
+                  <div>
+                    <p class="st-card-kicker st-card-kicker-danger">Zona berisiko</p>
+                    <h3 class="st-card-title" id="st-lanjutan-title">Lanjutan</h3>
+                    <p class="st-card-desc">Hapus seluruh data aplikasi dan kembalikan ke kondisi awal.</p>
+                  </div>
+                </div>
+
+                <div class="st-danger-zone">
+                  <div class="st-danger-zone-copy">
+                    <span class="st-danger-zone-title">Danger Zone</span>
+                    <span class="st-danger-zone-desc">Tindakan ini akan menghapus crate lokal dan mengembalikannya ke kondisi awal.</span>
+                  </div>
+                  <button type="button" class="st-btn st-btn-danger" id="btn-reset-settings">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                    <span>Reset Seluruh Crate</span>
+                  </button>
+                </div>
+              </section>
+
+              <!-- TENTANG -->
+              <section class="st-panel st-card" id="st-panel-tentang" aria-labelledby="st-tentang-title">
+                <div class="st-card-head">
+                  <div class="st-card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                  </div>
+                  <div>
+                    <p class="st-card-kicker">Info</p>
+                    <h3 class="st-card-title" id="st-tentang-title">Tentang</h3>
+                    <p class="st-card-desc">Informasi pengembang dan pihak yang berkontribusi.</p>
+                  </div>
+                </div>
+
+                <div class="st-about-layout">
+                  <div class="st-credits">
+                    <div class="st-credit-row">
+                      <span class="st-credit-label">Developer</span>
+                      <span class="st-credit-value is-rose">Arlando D.A</span>
+                    </div>
+                    <div class="st-credit-row">
+                      <span class="st-credit-label">Website Designer</span>
+                      <span class="st-credit-value is-gold">Mancaw | Figma</span>
+                    </div>
+                    <div class="st-credit-row">
+                      <span class="st-credit-label">Illustrator</span>
+                      <span class="st-credit-value is-green">Nuclear | Open Source Audio Player</span>
+                    </div>
+                    <div class="st-credit-row">
+                      <span class="st-credit-label">Special Thanks</span>
+                      <span class="st-credit-value is-pink">ChirootDevTeam</span>
+                    </div>
+                  </div>
+                  <div class="st-about-brand" aria-label="Chiroot v1.0.0">
+                    <div class="st-about-logo">
+                      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" aria-hidden="true">
+                        <path d="M4 7.5C4 5.567 5.567 4 7.5 4h5.2c2.93 0 5.3 2.37 5.3 5.3 0 1.32-.49 2.53-1.3 3.45.98 1.02 1.58 2.41 1.58 3.95 0 3.15-2.55 5.7-5.7 5.7H7.5C5.567 22.4 4 20.833 4 18.9V7.5Z" fill="currentColor" opacity=".9"/>
+                        <path d="M8 8h4.4a2.2 2.2 0 1 1 0 4.4H8V8Zm0 6.1h4.9a2.4 2.4 0 1 1 0 4.8H8v-4.8Z" fill="#0f0f12"/>
+                      </svg>
+                    </div>
+                    <div class="st-about-brand-text">
+                      <span class="st-about-brand-name">Chiroot</span>
+                      <span class="st-about-brand-ver">v1.0.0 (Web)</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
-          <canvas id="qr-canvas" hidden></canvas>
-          <p class="crd-note st-qr-hint">Arahkan kamera ke QR Code pada layar Chiroot TV atau perangkat tujuan.</p>
-        </div>
 
-        <div class="st-qr-approve" id="qr-approve-card" hidden>
-          <div class="st-qr-approve-head">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
-            <span>Konfirmasi Keamanan Login Perangkat</span>
-          </div>
-          <div class="st-qr-approve-rows">
-            <div class="st-qr-row"><span>Perangkat tujuan</span><strong id="qr-approve-device">—</strong></div>
-            <div class="st-qr-row"><span>Kode keamanan layar</span><strong class="st-pair-code" id="qr-approve-pair">----</strong></div>
-            <div class="st-qr-row"><span>Akun yang masuk</span><strong id="qr-approve-account">—</strong></div>
-          </div>
-          <p class="st-qr-warn">Pastikan Kode Keamanan 4 karakter di atas sama persis dengan yang tampil di layar perangkat tujuan. Jangan setujui jika kamu tidak sedang meminta login sendiri (waspada penipuan QR).</p>
-          <div class="st-qr-approve-actions">
-            <button type="button" class="song-btn danger" id="btn-qr-reject">Tolak / Batal</button>
-            <button type="button" class="song-btn primary" id="btn-qr-approve">Setujui &amp; Masuk</button>
-          </div>
-        </div>
+          <!-- ADMIN STUDIO (tetap dipertahankan, tampil hanya untuk admin) -->
+          <section class="st-panel st-card st-card-studio" id="st-studio-card" hidden aria-labelledby="st-studio-title">
+            <div class="st-card-head">
+              <div class="st-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+              </div>
+              <div>
+                <p class="st-card-kicker">Admin</p>
+                <h3 class="st-card-title" id="st-studio-title">Admin Studio</h3>
+                <p class="st-card-desc">Akun ini terdaftar sebagai admin Chiroot. Kelola katalog kanonik: upload lagu baru, edit judul &amp; artis, ganti cover atau MP3. Semua perubahan langsung tampil di Discover dan Search.</p>
+              </div>
+            </div>
+            <div class="st-actions">
+              <button type="button" class="st-btn st-btn-primary" data-route="studio">Buka Studio Katalog →</button>
+              <a class="st-btn st-btn-secondary" href="panel-gramo-7xk4q.html">Panel Admin lengkap</a>
+            </div>
+          </section>
 
-        <p class="st-status" id="qr-scan-status" role="status" aria-live="polite"></p>
-      </div>
-
-      <div class="st-card">
-        <h3 class="st-card-title">Tampilan &amp; Mode Pemutar</h3>
-        <p class="st-card-desc">Sesuaikan tema warna dan mode piringan hitam sesuai seleramu.</p>
-        <div class="st-pref-group">
-          <span class="st-pref-label">Tema Warna</span>
-          <div class="seg" id="st-theme-seg" role="group" aria-label="Tema warna">
-            <button type="button" data-value="dark">Gelap</button>
-            <button type="button" data-value="light">Terang</button>
-            <button type="button" data-value="system">Sistem</button>
-          </div>
-        </div>
-        <div class="st-pref-group">
-          <span class="st-pref-label">Mode Pemutar</span>
-          <div class="seg" id="st-display-seg" role="group" aria-label="Mode tampilan pemutar">
-            <button type="button" data-value="gramophone">Gramophone</button>
-            <button type="button" data-value="cover">Cover Art</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="st-card">
-        <h3 class="st-card-title">Backup &amp; Restore ZIP</h3>
-        <p class="st-card-desc">Simpan semua lagu crate ke satu file ZIP, atau pulihkan lagu dari file ZIP backup.</p>
-        <div class="st-actions">
-          <button type="button" class="song-btn" id="btn-crate-export">⬇ Export ZIP</button>
-          <button type="button" class="song-btn" id="btn-crate-import">⬆ Import ZIP</button>
-        </div>
-        <input type="file" id="crate-zip-input" accept=".zip,application/zip,application/x-zip-compressed" hidden>
-        <p class="st-status" id="crate-zip-status"></p>
-      </div>
-
-      <div class="st-card" id="st-studio-card" hidden>
-        <h3 class="st-card-title">Admin Studio</h3>
-        <p class="st-card-desc">Akun ini terdaftar sebagai admin Chiroot. Kelola katalog kanonik: upload lagu baru, edit judul &amp; artis, ganti cover atau MP3. Semua perubahan langsung tampil di Discover dan Search.</p>
-        <div class="st-pref-group" style="flex-wrap:wrap; gap:10px;">
-          <button type="button" class="song-btn primary" data-route="studio">Buka Studio Katalog →</button>
-          <a class="song-btn" href="panel-gramo-7xk4q.html">Panel Admin lengkap</a>
-        </div>
-      </div>
-      <div class="st-card st-card-danger">
-        <h3 class="st-card-title">Danger Zone</h3>
-        <p class="st-card-desc">Hapus seluruh data dan kembalikan ke piringan hitam demo.</p>
-        <button type="button" class="song-btn danger st-reset-btn" id="btn-reset-settings">↺ Reset Entire Crate</button>
-      </div>
-
-      <div class="st-card">
-        <h3 class="st-card-title">Credits</h3>
-        <div class="st-credits">
-          <div>Developer: <span style="color:#d84a3a;font-weight:700;">[Arlando D.A]</span></div>
-          <div>Website Designer: <span style="color:#c9a227;font-weight:700;">Mancaw | Figma</span></div>
-          <div>Illustrator: <span style="color:#3a8a6a;font-weight:700;">[Nuclear | Open Source Audio Player]</span></div>
-          <div>Special Thanks: <span style="color:#b65a9a;font-weight:700;">[ChirootDevTeam]</span></div>
         </div>
       </div>
     </div>
-    <section class="st-card st-mobile-account" aria-labelledby="st-mobile-account-title">
-      <h3 class="st-card-title" id="st-mobile-account-title">Akun di perangkat ini</h3>
-      <p class="st-card-desc">Ganti akun atau keluar dari akun yang sedang digunakan.</p>
-      <div class="st-mobile-account-actions">
-        <button type="button" class="song-btn" id="settings-switch-account">⇄ Ganti Akun</button>
-        <button type="button" class="song-btn danger" id="settings-logout">⏻ Log Out</button>
-      </div>
-    </section>
   </section>
   </div>
   </div>
@@ -5416,7 +5712,11 @@ function bindEvents(){
       if (tracks && tracks.length > 0) nextTrack();
       else { stop(); if (typeof showEmptyState === 'function') showEmptyState(); }
     }
-    else { nextTrack(); }
+    else {
+      var __autoplayNext = (typeof window.__chirootAutoplayNext === 'function') ? window.__chirootAutoplayNext() : true;
+      if (__autoplayNext) { nextTrack(); }
+      else { isPlaying = false; updatePlayPauseUI(); tonearm.classList.remove('on-record'); document.body.classList.remove('is-playing'); }
+    }
   });
   safeOn(audio,'volumechange', updateVolumeUI);
 
@@ -6759,7 +7059,11 @@ function cbSafeId(id){
 }
 function cbStatus(msg, isErr){
   const el = document.getElementById('crate-zip-status');
-  if (el) { el.textContent = msg || ''; el.style.color = isErr ? '#b42318' : '#5a7a4a'; }
+  if (el) {
+    el.textContent = msg || '';
+    el.style.color = '';
+    el.className = 'st-status' + (isErr ? ' error' : (msg ? ' ok' : ''));
+  }
 }
 async function cbFetchBlob(url){
   const res = await fetch(url);
