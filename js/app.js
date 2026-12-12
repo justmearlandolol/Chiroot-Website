@@ -9,6 +9,7 @@
   var CRATE_BUCKET = 'chiroot-crate';
   var LS_THEME = 'chiroot_theme_v1';
   var LS_DISPLAY = 'chiroot_display_v1';
+  var LS_AUTOPLAY = 'chiroot_autoplay_next_v1';
   var WELCOME_URL = 'welcome.html';
   var PAGE_SIZE = 24;
 
@@ -209,10 +210,11 @@
   document.addEventListener('chiroot:consent-updated', function (event) {
     var detail = event && event.detail || {};
     var allowed = !!(detail.categories && detail.categories.preferences);
-    var keys = ['chiroot_theme_v1', 'chiroot_display_v1', 'chiroot_sidebar_v1'];
+    var keys = ['chiroot_theme_v1', 'chiroot_display_v1', 'chiroot_sidebar_v1', 'chiroot_autoplay_next_v1'];
     if (allowed) {
       applyTheme(currentTheme());
       applyDisplay(currentDisplay());
+      applyAutoplayNext(currentAutoplayNext());
       if (authed()) loadRemoteSettings();
       return;
     }
@@ -229,6 +231,7 @@
     });
     applyTheme('dark');
     applyDisplay('gramophone');
+    applyAutoplayNext(true);
     // The toggle controls device-local preference storage. Account-scoped
     // user_settings remain available and synced as described in the consent UI.
     if (authed()) loadRemoteSettings();
@@ -258,6 +261,7 @@
         var on = b.dataset.value === t;
         b.classList.toggle('active', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
       });
     }
   }
@@ -291,6 +295,7 @@
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
     }
+    syncCoverToggle();
   }
 
   function saveSettingsRemote(patch) {
@@ -328,6 +333,36 @@
     return lsGet(LS_DISPLAY) || 'gramophone';
   }
 
+  function currentAutoplayNext() {
+    var v = lsGet(LS_AUTOPLAY);
+    if (v === '0' || v === 'false' || v === 'off') return false;
+    return true;
+  }
+  window.__chirootAutoplayNext = currentAutoplayNext;
+
+  function syncToggleInput(input, on) {
+    if (!input) return;
+    if (input.type === 'checkbox') input.checked = !!on;
+    input.setAttribute('aria-checked', on ? 'true' : 'false');
+    var wrap = input.closest('.st-toggle');
+    if (wrap) wrap.classList.toggle('is-on', !!on);
+  }
+
+  function syncCoverToggle() {
+    var on = currentDisplay() === 'cover';
+    var t = $('st-cover-toggle');
+    syncToggleInput(t, on);
+    var row = $('st-cover-toggle-row');
+    if (row) row.classList.toggle('is-on', on);
+  }
+
+  function applyAutoplayNext(on) {
+    var v = !!on;
+    syncToggleInput($('st-autoplay-toggle'), v);
+    var row = $('st-autoplay-toggle-row');
+    if (row) row.classList.toggle('is-on', v);
+  }
+
   function bindSeg(seg, onPick) {
     if (!seg) return;
     seg.addEventListener('click', function (e) {
@@ -339,6 +374,7 @@
 
   applyTheme(currentTheme());
   applyDisplay(currentDisplay());
+  applyAutoplayNext(currentAutoplayNext());
   /* Toggle tema sun/moon di sidebar (lihat juga Settings untuk opsi System) */
   var themeToggle = $('app-theme-toggle');
   if (themeToggle) {
@@ -2462,6 +2498,7 @@
       if (avEl) avEl.innerHTML = g;
       if (av2) av2.innerHTML = g;
     }
+    if (typeof refreshSettingsHook === 'function') refreshSettingsHook();
   }
   window.__chirootRenderProfileBox = renderProfileBox;
 
@@ -2526,8 +2563,10 @@
     // account. Re-apply that account's local preferences before remote sync.
     applyTheme(currentTheme());
     applyDisplay(currentDisplay());
+    applyAutoplayNext(currentAutoplayNext());
     loadRemoteSettings();
     renderProfileBox();
+    if (typeof refreshSettingsHook === 'function') refreshSettingsHook();
     refreshLikeStates();
     if (currentRoute() === 'liked') refreshLikes();
     if (currentRoute() === 'playlists') refreshMyPlaylists();
@@ -3747,8 +3786,38 @@
       if (accEl) accEl.textContent = currentAccountText();
       renderThemeToggle();
       applyDisplay(currentDisplay());
+      applyAutoplayNext(currentAutoplayNext());
+      // Update profile card fields
+      var p = profile();
+      var session = window.ChirootAuth && ChirootAuth.session;
+      var email = (session && session.user && session.user.email) || '';
+      var name = (p && p.display_name) || (email ? email.split('@')[0] : 'Pengguna Chiroot');
+      var avatar = (p && p.avatar_url) || '';
+      var nameEl = $('st-profile-name');
+      var emailEl = $('st-profile-email');
+      var avatarEl = $('st-profile-avatar');
+      var roleEl = $('st-profile-role');
+      if (nameEl) nameEl.textContent = name;
+      if (emailEl) emailEl.textContent = email || '—';
+      if (avatarEl) {
+        if (avatar) {
+          avatarEl.style.backgroundImage = 'url("' + String(avatar).replace(/"/g, '\\"') + '")';
+          avatarEl.classList.add('has-image');
+          avatarEl.textContent = '';
+        } else {
+          avatarEl.style.backgroundImage = '';
+          avatarEl.classList.remove('has-image');
+          avatarEl.textContent = (name || '?').charAt(0).toUpperCase();
+        }
+      }
+      if (roleEl) {
+        var role = (p && p.role) || 'user';
+        roleEl.textContent = role === 'admin' ? 'Admin' : 'User';
+        roleEl.className = 'st-profile-badge' + (role === 'admin' ? ' is-admin' : '');
+      }
     }
     refreshSettingsHook = refreshSettingsView;
+    refreshSettingsView();
 
     bindSeg($('st-theme-seg'), function (val) {
       applyTheme(val);
@@ -3761,6 +3830,124 @@
       lsSet(LS_DISPLAY, val);
       saveSettingsRemote({ display_mode: val });
     });
+
+    var coverToggle = $('st-cover-toggle');
+    if (coverToggle) {
+      coverToggle.addEventListener('change', function () {
+        var next = coverToggle.checked ? 'cover' : 'gramophone';
+        applyDisplay(next);
+        lsSet(LS_DISPLAY, next);
+        saveSettingsRemote({ display_mode: next });
+      });
+    }
+
+    var autoplayToggle = $('st-autoplay-toggle');
+    if (autoplayToggle) {
+      autoplayToggle.addEventListener('change', function () {
+        var on = !!autoplayToggle.checked;
+        applyAutoplayNext(on);
+        lsSet(LS_AUTOPLAY, on ? '1' : '0');
+      });
+    }
+
+    /* Settings internal nav (scroll to section + active state) */
+    (function () {
+      var nav = $('st-sidenav-nav');
+      var main = $('st-main');
+      if (!nav) return;
+      var items = Array.prototype.slice.call(nav.querySelectorAll('.st-nav-item[data-st-target]'));
+      if (!items.length) return;
+
+      function setActive(targetId) {
+        items.forEach(function (btn) {
+          var on = btn.getAttribute('data-st-target') === targetId;
+          btn.classList.toggle('is-active', on);
+          if (on) btn.setAttribute('aria-current', 'true');
+          else btn.removeAttribute('aria-current');
+        });
+      }
+
+      function scrollToTarget(id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (id === 'st-overview') {
+          var view = $('view-settings');
+          if (view) view.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+        var container = document.querySelector('.app-main');
+        var canScrollContainer = false;
+        if (container) {
+          var style = window.getComputedStyle(container);
+          var oy = style.overflowY;
+          canScrollContainer = (oy === 'auto' || oy === 'scroll') && container.scrollHeight > container.clientHeight + 20;
+        }
+        if (canScrollContainer) {
+          var cRect = container.getBoundingClientRect();
+          var eRect = el.getBoundingClientRect();
+          var top = container.scrollTop + (eRect.top - cRect.top) - 20;
+          container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        } else {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+
+      var clickLockUntil = 0;
+      items.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.getAttribute('data-st-target');
+          if (!target) return;
+          setActive(target);
+          clickLockUntil = Date.now() + 700;
+          scrollToTarget(target);
+          try { btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } catch (e) {}
+        });
+      });
+
+      // Update active nav on scroll (desktop: .app-main scrolls; mobile: window may scroll)
+      var sectionIds = ['st-panel-account', 'st-panel-tampilan', 'st-panel-pemutaran', 'st-panel-device', 'st-panel-data', 'st-panel-lanjutan', 'st-panel-tentang'];
+      function resolveActiveSection() {
+        var container = document.querySelector('.app-main');
+        var scrollTop = container ? container.scrollTop : (window.pageYOffset || document.documentElement.scrollTop || 0);
+        var containerRect = container ? container.getBoundingClientRect() : { top: 0 };
+        var bestId = 'st-overview';
+        var bestDist = Infinity;
+        sectionIds.forEach(function (id) {
+          var el = document.getElementById(id);
+          if (!el) return;
+          var rect = el.getBoundingClientRect();
+          var dist = Math.abs(rect.top - containerRect.top - 140);
+          if (rect.top - containerRect.top < 260 && dist < bestDist) {
+            bestDist = dist;
+            bestId = id;
+          }
+        });
+        // If we're very close to top, default to overview
+        var topPos = container ? container.scrollTop : scrollTop;
+        if (topPos < 60) bestId = 'st-overview';
+        // Map device card (no sidebar item) to Akun
+        if (bestId === 'st-panel-device') bestId = 'st-panel-account';
+        setActive(bestId);
+      }
+
+      var scrollTicking = false;
+      function onSettingsScroll() {
+        if (scrollTicking) return;
+        scrollTicking = true;
+        window.requestAnimationFrame(function () {
+          scrollTicking = false;
+          if (Date.now() < clickLockUntil) return;
+          var view = $('view-settings');
+          if (view && view.classList.contains('active')) resolveActiveSection();
+        });
+      }
+      window.addEventListener('scroll', onSettingsScroll, { passive: true });
+      var appMain = document.querySelector('.app-main');
+      if (appMain) appMain.addEventListener('scroll', onSettingsScroll, { passive: true });
+
+      // Default
+      setActive('st-overview');
+    })();
 
     function callQrLoginRpc(rpcName, params) {
       return caFetch(caBase() + '/rest/v1/rpc/' + rpcName, {
