@@ -683,9 +683,15 @@
 
     <section class="st-panel" id="st-panel-account" role="tabpanel" tabindex="0" aria-labelledby="st-tab-account">
       <div class="st-profile-card">
-        <div class="st-profile-banner" id="st-profile-banner" aria-hidden="true"></div>
+        <div class="st-profile-banner-wrap">
+          <div class="st-profile-banner" id="st-profile-banner" aria-hidden="true"></div>
+          <button type="button" class="st-banner-edit-trigger" id="settings-edit-banner" aria-haspopup="dialog" aria-label="Edit Banner" title="Edit Banner">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L7 19"/></svg>
+            <span>Edit Banner</span>
+          </button>
+        </div>
         <div class="st-profile-body">
-          <div class="st-profile-avatar" id="st-profile-avatar" aria-hidden="true"></div>
+          <button type="button" class="st-profile-avatar st-avatar-trigger" id="st-profile-avatar" aria-haspopup="dialog" aria-label="Edit Foto Profil" title="Edit Foto Profil"></button>
           <div class="st-profile-identity" data-lang-skip>
             <h3 id="st-profile-name"></h3>
             <p id="st-profile-email"></p>
@@ -1317,9 +1323,15 @@
       </header>
       <div class="pf-scroll">
         <div class="pf-preview">
-          <div class="st-profile-banner" id="pf-preview-banner"></div>
+          <div class="st-profile-banner-wrap">
+            <div class="st-profile-banner" id="pf-preview-banner"></div>
+            <button type="button" class="st-banner-edit-trigger" id="pf-edit-banner-btn" aria-label="Edit Banner" title="Edit Banner">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L7 19"/></svg>
+              <span>Edit Banner</span>
+            </button>
+          </div>
           <div class="pf-preview-author">
-            <div class="st-profile-avatar" id="pf-preview-avatar"></div>
+            <button type="button" class="st-profile-avatar st-avatar-trigger" id="pf-preview-avatar" aria-label="Edit Foto Profil" title="Edit Foto Profil"></button>
             <div data-lang-skip>
               <strong id="pf-preview-name"></strong>
               <small id="pf-preview-since"></small>
@@ -1335,10 +1347,11 @@
             <div class="pf-row">
               <div>
                 <strong>Foto profil</strong>
-                <p class="pf-hint" id="pf-pfp-hint">PNG, JPG, WebP · maks. 5 MB</p>
+                <p class="pf-hint" id="pf-pfp-hint">PNG, JPG, WebP · maks. 5 MB · rasio 1:1 (rekomendasi 1024 × 1024 px)</p>
               </div>
               <div class="pf-controls">
                 <input type="file" id="pf-pfp-input" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
+                <button type="button" class="st-btn st-btn-secondary" data-action="edit" aria-label="Edit ulang foto profil" hidden>Edit</button>
                 <button type="button" class="st-btn st-btn-secondary" data-action="select" aria-label="Pilih foto profil" aria-describedby="pf-pfp-hint"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg> Pilih</button>
                 <button type="button" class="st-btn pf-remove" data-action="remove" aria-label="Hapus foto profil" title="Hapus foto profil" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>
               </div>
@@ -1355,10 +1368,11 @@
             <div class="pf-row">
               <div>
                 <strong>Banner</strong>
-                <p class="pf-hint" id="pf-banner-hint">GIF animasi atau PNG · maks. 15 MB</p>
+                <p class="pf-hint" id="pf-banner-hint">GIF animasi atau PNG · maks. 15 MB · rasio 3:1 (min. 1024 × 341 px setelah dipotong, rekomendasi 1800 × 600 px)</p>
               </div>
               <div class="pf-controls">
                 <input type="file" id="pf-banner-input" accept=".gif,.png,image/gif,image/png" hidden>
+                <button type="button" class="st-btn st-btn-secondary" data-action="edit" aria-label="Edit ulang banner" hidden>Edit</button>
                 <button type="button" class="st-btn st-btn-secondary" data-action="select" aria-label="Pilih banner" aria-describedby="pf-banner-hint"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg> Pilih</button>
                 <button type="button" class="st-btn pf-remove" data-action="remove" aria-label="Hapus banner" title="Hapus banner" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>
               </div>
@@ -1403,6 +1417,148 @@
         <p class="st-status" id="pf-status" role="status"></p>
         <button type="button" class="st-btn st-btn-secondary" id="pf-cancel">Batal</button>
         <button type="submit" class="st-btn st-btn-primary" id="pf-save">Simpan Profil</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="st-dialog pf-media-dialog" id="media-editor-modal" aria-labelledby="me-title">
+    <form id="me-form" novalidate>
+      <header class="pf-heading me-heading">
+        <div>
+          <h2 id="me-title">Edit Foto Profil</h2>
+          <p class="me-subtitle" id="me-subtitle">Rasio 1:1 · Minimum 512 × 512 px · Rekomendasi 1024 × 1024 px</p>
+        </div>
+        <button type="button" id="me-close" aria-label="Tutup editor"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      </header>
+      <div class="pf-scroll me-body">
+        <input type="file" id="me-file-input" hidden>
+        <div class="me-toolbar">
+          <button type="button" class="st-btn st-btn-secondary me-pick-btn" id="me-pick">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+            <span id="me-pick-label">Pilih Gambar</span>
+          </button>
+          <span class="me-file-badge" id="me-file-badge" data-lang-skip hidden></span>
+        </div>
+
+        <div class="me-empty" id="me-empty">
+          <div class="me-empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.8-4.8a1.5 1.5 0 0 0-2.1 0L6 18.3"/></svg>
+          </div>
+          <strong id="me-empty-title">Pilih gambar untuk mulai mengedit</strong>
+          <p id="me-empty-desc">Atur posisi dan perbesaran sebelum disimpan. Tidak ada file yang diunggah sebelum kamu menekan Save Changes.</p>
+          <button type="button" class="st-btn st-btn-primary" id="me-empty-pick">Pilih File</button>
+        </div>
+
+        <div class="me-workspace" id="me-workspace" hidden>
+          <div class="me-stage-col">
+            <div class="me-stage-wrap">
+              <div class="me-stage" id="me-stage" tabindex="0" role="application" aria-label="Kanvas pemotong gambar. Geser dengan mouse/sentuhan atau gunakan tombol panah untuk menggeser dan +/- untuk zoom.">
+                <img id="me-stage-img" alt="" draggable="false">
+                <div class="me-crop-frame" id="me-crop-frame" aria-hidden="true">
+                  <span class="me-grid-line h1"></span>
+                  <span class="me-grid-line h2"></span>
+                  <span class="me-grid-line v1"></span>
+                  <span class="me-grid-line v2"></span>
+                </div>
+              </div>
+              <p class="me-stage-hint">Geser gambar untuk mengatur posisi · Gunakan tombol panah &amp; +/- pada keyboard</p>
+            </div>
+
+            <div class="me-zoom-bar">
+              <label for="me-zoom" class="me-zoom-label">Zoom</label>
+              <button type="button" class="me-step-btn" id="me-zoom-out" aria-label="Perkecil">−</button>
+              <input type="range" id="me-zoom" min="1" max="4" step="0.01" value="1" aria-label="Perbesaran gambar">
+              <button type="button" class="me-step-btn" id="me-zoom-in" aria-label="Perbesar">+</button>
+              <output id="me-zoom-val" for="me-zoom">100%</output>
+            </div>
+
+            <div class="me-warning" id="me-warning" role="alert" hidden></div>
+          </div>
+
+          <div class="me-side-col">
+            <div class="me-preview-header">
+              <span class="me-section-title">Pratinjau Langsung</span>
+              <div class="st-segmented me-device-toggle" id="me-device-toggle" role="group" aria-label="Mode pratinjau perangkat" hidden>
+                <button type="button" class="st-segmented-btn is-active" data-device="desktop" aria-pressed="true">Desktop</button>
+                <button type="button" class="st-segmented-btn" data-device="mobile" aria-pressed="false">Mobile</button>
+              </div>
+            </div>
+
+            <div class="me-live-avatar-card" id="me-live-avatar-card">
+              <div class="me-compare-grid">
+                <div class="me-compare-item">
+                  <span class="me-compare-caption">Asli</span>
+                  <div class="me-orig-thumb" id="me-orig-avatar-wrap">
+                    <img id="me-orig-avatar-img" alt="">
+                  </div>
+                </div>
+                <div class="me-compare-item">
+                  <span class="me-compare-caption">Hasil (1:1 Bulat)</span>
+                  <div class="me-circle-preview" id="me-circle-preview">
+                    <img id="me-edited-avatar-img" alt="">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="me-live-banner-card" id="me-live-banner-card" data-device="desktop" hidden>
+              <div class="me-banner-compare">
+                <div class="me-compare-row">
+                  <span class="me-compare-caption">Asli</span>
+                  <div class="me-orig-banner-wrap">
+                    <img id="me-orig-banner-img" alt="">
+                  </div>
+                </div>
+                <div class="me-compare-row">
+                  <span class="me-compare-caption" id="me-banner-mode-caption">Hasil Pratinjau · Desktop (3:1)</span>
+                  <div class="me-banner-mockup" id="me-banner-mockup">
+                    <div class="me-banner-viewport" id="me-banner-viewport">
+                      <img id="me-edited-banner-img" alt="">
+                    </div>
+                    <div class="me-banner-mock-profile" aria-hidden="true">
+                      <div class="me-banner-mock-avatar" id="me-banner-mock-avatar"></div>
+                      <div class="me-banner-mock-lines">
+                        <strong id="me-banner-mock-name" data-lang-skip></strong>
+                        <span id="me-banner-mock-sub">Akun Chiroot</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <dl class="me-metrics" aria-label="Informasi resolusi dan ukuran file">
+              <div class="me-metric">
+                <dt>Dimensi asli</dt>
+                <dd id="me-meta-orig">—</dd>
+              </div>
+              <div class="me-metric">
+                <dt>Dimensi output</dt>
+                <dd id="me-meta-out">—</dd>
+              </div>
+              <div class="me-metric">
+                <dt>Estimasi ukuran optimal</dt>
+                <dd id="me-meta-size">—</dd>
+              </div>
+              <div class="me-metric" id="me-meta-anim-row" hidden>
+                <dt>Animasi GIF</dt>
+                <dd id="me-meta-anim">—</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="me-processing" id="me-processing" hidden aria-live="polite">
+          <progress id="me-progress" max="100" value="10" aria-label="Progres pemrosesan gambar"></progress>
+          <span id="me-process-text">Memproses gambar…</span>
+        </div>
+      </div>
+
+      <footer class="pf-footer me-footer">
+        <p class="st-status" id="me-status" role="status" aria-live="polite"></p>
+        <button type="button" class="st-btn st-btn-secondary" id="me-reset" disabled>Reset</button>
+        <button type="button" class="st-btn st-btn-secondary" id="me-cancel">Cancel</button>
+        <button type="submit" class="st-btn st-btn-primary" id="me-save" disabled>Save Changes</button>
       </footer>
     </form>
   </dialog>
@@ -2303,7 +2459,7 @@ function caLoadImage(url) {
 }
 
 // Canvas fallback for older browsers without worker image decoding.
-async function caProcessPfpFile(file) {
+async function caProcessPfpFile(file, crop) {
   const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const prefix = String.fromCharCode(...header);
   const valid = file.type === 'image/jpeg' ? header[0] === 255 && header[1] === 216 :
@@ -2317,13 +2473,17 @@ async function caProcessPfpFile(file) {
     const h = img.naturalHeight || img.height;
     const side = Math.min(w, h);
     if (!side || w * h > 24 * 1024 * 1024) throw new Error('Gambar tidak valid atau terlalu besar.');
-    const size = Math.min(side, 256);
+    const sx = crop && Number.isFinite(crop.x) ? Math.max(0, Math.min(w - 1, Math.round(crop.x))) : Math.round((w - side) / 2);
+    const sy = crop && Number.isFinite(crop.y) ? Math.max(0, Math.min(h - 1, Math.round(crop.y))) : Math.round((h - side) / 2);
+    const sw = crop && Number.isFinite(crop.width) ? Math.max(1, Math.min(w - sx, Math.round(crop.width))) : side;
+    const sh = crop && Number.isFinite(crop.height) ? Math.max(1, Math.min(h - sy, Math.round(crop.height))) : side;
+    const size = crop && Number.isFinite(crop.outWidth) ? Math.max(1, Math.min(1024, sw, sh, Math.round(crop.outWidth))) : Math.min(side, 512);
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Browser tidak mendukung canvas.');
-    ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, size, size);
     return new Promise((resolve, reject) => canvas.toBlob(blob => {
       if (blob) resolve(blob);
       else reject(new Error('Gagal menyiapkan foto.'));

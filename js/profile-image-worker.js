@@ -13,6 +13,23 @@ function dimensions(width, height) {
   return { width, height };
 }
 
+function sanitizeCrop(crop, width, height, avatar) {
+  if (!crop || typeof crop !== 'object') return null;
+  const x = Math.max(0, Math.min(width - 1, Math.round(Number(crop.x) || 0)));
+  const y = Math.max(0, Math.min(height - 1, Math.round(Number(crop.y) || 0)));
+  const cw = Math.max(1, Math.min(width - x, Math.round(Number(crop.width) || width)));
+  const ch = Math.max(1, Math.min(height - y, Math.round(Number(crop.height) || height)));
+  if (!avatar && (cw < 1024 || ch < 341)) {
+    throw new Error(`Resolusi banner setelah dipotong (${cw} × ${ch} px) di bawah minimum 1024 × 341 px.`);
+  }
+  const maxW = avatar ? 1024 : 1800;
+  const maxH = avatar ? 1024 : 600;
+  // Never upscale beyond actual cropped source dimensions.
+  const outWidth = Math.max(1, Math.min(maxW, cw, Math.round(Number(crop.outWidth) || cw)));
+  const outHeight = avatar ? outWidth : Math.max(1, Math.min(maxH, ch, Math.round(Number(crop.outHeight) || ch)));
+  return { x, y, width: cw, height: ch, outWidth, outHeight };
+}
+
 // Read dimensions before allocating a bitmap, including for highly compressed input.
 function stillDimensions(bytes, type) {
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -78,7 +95,8 @@ async function runGifsicle(input, options, wasmBinary) {
   // Fresh instance: the standalone CLI has process-global state between runs.
   const cli = await createGifsicle({ wasmBinary, printErr() {} });
   cli.FS.writeFile('/in.gif', input);
-  const args = ['gifsicle', '-O3', '-Okeep-empty', '--no-comments', '--no-names', '--no-extensions', ...options, '-o', '/out.gif', '/in.gif'];
+  // Options (e.g. --crop, --resize) precede -O3 so crop/scale apply across all frames before optimization.
+  const args = ['gifsicle', '--no-comments', '--no-names', '--no-extensions', ...options, '-O3', '-Okeep-empty', '-o', '/out.gif', '/in.gif'];
   const argv = cli._malloc(4 * (args.length + 1));
   const pointers = args.map(arg => cli.stringToNewUTF8(arg));
   try {
@@ -93,26 +111,48 @@ async function runGifsicle(input, options, wasmBinary) {
   }
 }
 
-async function gif(bytes, limit) {
+async function gif(bytes, limit, rawCrop) {
   const original = gifInfo(bytes);
+  const crop = sanitizeCrop(rawCrop, original.width, original.height, false);
   progress(15, 'Menyiapkan animasi…', original.width * original.height * original.delays.length <= 16000000);
-  importScripts('vendor/gifsicle/gifsicle.js');
+  if (typeof createGifsicle !== 'function') importScripts('vendor/gifsicle/gifsicle.js');
   const response = await fetch('vendor/gifsicle/gifsicle.wasm');
   if (!response.ok) throw new Error('Pengoptimal GIF tidak dapat dimuat. Coba lagi.');
   const binary = await response.arrayBuffer();
+
+  const cropFlags = [];
+  let targetW = original.width;
+  let targetH = original.height;
+  if (crop) {
+    if (crop.x !== 0 || crop.y !== 0 || crop.width !== original.width || crop.height !== original.height) {
+      cropFlags.push('--crop', `${crop.x},${crop.y}+${crop.width}x${crop.height}`, '--crop-transparency');
+    }
+    targetW = crop.outWidth;
+    targetH = crop.outHeight;
+  }
+
+  const baseScaleFlags = (targetW !== (crop ? crop.width : original.width) || targetH !== (crop ? crop.height : original.height))
+    ? ['--resize-method', 'mix', '--resize', `${targetW}x${targetH}`]
+    : [];
+
   const palette = ['--colors', '192', '--lossy=24'];
-  const passes = [[], palette];
-  // Only downsize when lossless and palette optimizations both miss the goal.
-  for (const scale of [0.82, 0.66, 0.52]) {
-    const w = Math.round(original.width * scale), h = Math.round(original.height * scale);
-    if (Math.max(w, h) < 640 || Math.min(w, h) < 96) break;
-    passes.push([...palette, '--resize-method', 'mix', '--resize-fit', `${w}x${h}`]);
+  const passes = [
+    [...cropFlags, ...baseScaleFlags],
+    [...cropFlags, ...baseScaleFlags, ...palette]
+  ];
+  // Only downsize further when lossless and palette optimizations both miss the goal,
+  // and never downsize cropped banners below the 1024 × 341 px minimum output floor.
+  for (const scale of [0.85, 0.72, 0.58]) {
+    const w = Math.round(targetW * scale), h = Math.round(targetH * scale);
+    if (crop ? (w < 1024 || h < 341) : (Math.max(w, h) < 600 || Math.min(w, h) < 96)) break;
+    passes.push([...cropFlags, ...palette, '--resize-method', 'mix', '--resize', `${w}x${h}`]);
   }
   let best;
   for (let i = 0; i < passes.length; i++) {
     progress(24 + i * 16, ['Mengoptimalkan frame GIF…', 'Menyesuaikan palet warna…'][i] || 'Menyesuaikan resolusi GIF…');
     const result = await runGifsicle(bytes, passes[i], binary);
     const check = gifInfo(result);
+    if (crop && (check.width < 1024 || check.height < 341 || check.width > crop.width || check.height > crop.height)) continue;
     if (check.loops !== original.loops || check.delays.length !== original.delays.length ||
         check.delays.some((delay, index) => delay !== original.delays[index])) continue;
     if (!best || result.length < best.length) best = result;
@@ -141,10 +181,21 @@ function stripPngMetadata(bytes) {
   throw new Error(invalid);
 }
 
-function draw(bitmap, scale, avatar) {
+function draw(bitmap, scale, avatar, rawCrop) {
   const { width, height } = bitmap;
+  const crop = sanitizeCrop(rawCrop, width, height, avatar);
+  if (crop) {
+    const w = Math.max(1, Math.round(crop.outWidth * scale));
+    const h = avatar ? w : Math.max(1, Math.round(crop.outHeight * scale));
+    const canvas = new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error(tooLarge);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, crop.x, crop.y, crop.width, crop.height, 0, 0, w, h);
+    return canvas;
+  }
   const side = Math.min(width, height);
-  const w = avatar ? Math.min(side, 512) : Math.max(1, Math.round(width * scale));
+  const w = avatar ? Math.min(side, 1024) : Math.max(1, Math.round(width * scale));
   const h = avatar ? w : Math.max(1, Math.round(height * scale));
   const canvas = new OffscreenCanvas(w, h);
   const ctx = canvas.getContext('2d');
@@ -158,8 +209,8 @@ function draw(bitmap, scale, avatar) {
   return canvas;
 }
 
-async function photo(bitmap, type, limit) {
-  const canvas = draw(bitmap, 1, true);
+async function photo(bitmap, type, limit, rawCrop) {
+  let canvas = draw(bitmap, 1, true, rawCrop);
   // Keep alpha in transparent PNG/WebP crops. Use a compact JPEG for opaque
   // photos; the shared bucket already supports both output formats.
   const { width, height } = canvas;
@@ -167,21 +218,61 @@ async function photo(bitmap, type, limit) {
     .data.some((value, i) => i % 4 === 3 && value !== 255);
   if (!transparent) {
     progress(70, 'Mengoptimalkan foto…');
-    const jpeg = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
-    return jpeg.size <= limit ? jpeg : canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+    for (const quality of [0.92, 0.84, 0.74]) {
+      const jpeg = await canvas.convertToBlob({ type: 'image/jpeg', quality });
+      if (jpeg.size <= limit) return jpeg;
+    }
+    if (width > 512) {
+      const smaller = draw(bitmap, 512 / width, true, rawCrop);
+      const jpeg = await smaller.convertToBlob({ type: 'image/jpeg', quality: 0.86 });
+      if (jpeg.size <= limit) return jpeg;
+      return smaller.convertToBlob({ type: 'image/jpeg', quality: 0.76 });
+    }
+    return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.72 });
   }
   const image = await canvas.convertToBlob({ type: 'image/png' });
   if (image.size <= limit) return image;
   return png(new Uint8Array(await image.arrayBuffer()), canvas, limit, 320);
 }
 
-async function png(bytes, size, limit, minEdge = 800) {
+async function png(bytes, size, limit, minEdge = 800, rawCrop = null) {
   const clean = stripPngMetadata(bytes);
-  const { width, height } = size;
-  progress(35, 'Mengoptimalkan PNG…', minEdge === 800 && width * height <= 4000000);
+  const crop = sanitizeCrop(rawCrop, size.width, size.height, false);
+  progress(35, 'Mengoptimalkan PNG…', minEdge === 800 && size.width * size.height <= 4000000);
   const codec = await import('./vendor/oxipng/squoosh_oxipng.js');
   await codec.default();
   const compress = (data, level) => new Blob([codec.optimise(data, level, false, false)], { type: 'image/png' });
+
+  // When a 3:1 crop or resize is requested, render the cropped region onto OffscreenCanvas first, preserving RGBA alpha.
+  if (crop && (crop.x !== 0 || crop.y !== 0 || crop.width !== size.width || crop.height !== size.height || crop.outWidth !== size.width || crop.outHeight !== size.height)) {
+    const bitmap = await createImageBitmap(new Blob([clean], { type: 'image/png' }));
+    try {
+      let best;
+      const initialRaster = await draw(bitmap, 1, false, crop).convertToBlob({ type: 'image/png' });
+      const initialBytes = new Uint8Array(await initialRaster.arrayBuffer());
+      best = compress(initialBytes, 2);
+      if (best.size <= limit) return best;
+      progress(46, 'Mengompresi ulang tanpa mengurangi resolusi…');
+      const tighter = compress(initialBytes, 4);
+      if (tighter.size < best.size) best = tighter;
+      if (best.size <= limit) return best;
+
+      let scale = 1;
+      const floor = Math.min(1, Math.max(1024 / crop.outWidth, 341 / crop.outHeight));
+      for (let i = 0; i < 4; i++) {
+        if (scale <= floor) break;
+        scale = Math.max(floor, scale * Math.min(0.88, Math.sqrt(limit / best.size) * 0.95));
+        progress(58 + i * 10, 'Menyesuaikan resolusi PNG…');
+        const raster = await draw(bitmap, scale, false, crop).convertToBlob({ type: 'image/png' });
+        const output = compress(new Uint8Array(await raster.arrayBuffer()), 2);
+        if (!best || output.size < best.size) best = output;
+        if (best.size <= limit) break;
+      }
+      return best;
+    } finally { bitmap.close(); }
+  }
+
+  const { width, height } = size;
   let best;
   let scale = Math.min(1, 2400 / width, 1600 / height);
   if (scale === 1) {
@@ -210,22 +301,22 @@ async function png(bytes, size, limit, minEdge = 800) {
   } finally { bitmap.close(); }
 }
 
-self.onmessage = async ({ data: { file, kind, limit } }) => {
+self.onmessage = async ({ data: { file, kind, limit, crop } }) => {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (bytes.length < 24) throw new Error(invalid);
     let result;
     if (file.type === 'image/gif') {
-      result = await gif(bytes, limit);
+      result = await gif(bytes, limit, crop);
     } else {
       const size = stillDimensions(bytes, file.type);
       if (kind === 'avatar') {
         progress(30, 'Menyiapkan foto…', size.width * size.height <= 4000000);
         const bitmap = await createImageBitmap(file);
-        try { result = await photo(bitmap, file.type, limit); }
+        try { result = await photo(bitmap, file.type, limit, crop); }
         finally { bitmap.close(); }
       } else {
-        result = await png(bytes, size, limit);
+        result = await png(bytes, size, limit, 800, crop);
       }
     }
     self.postMessage({ result });

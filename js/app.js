@@ -3855,6 +3855,16 @@
       closeScanner();
       window.caOpenProfileModal();
     });
+    on('st-profile-avatar', 'click', function () {
+      closeScanner();
+      if (typeof window.caOpenMediaEditor === 'function') window.caOpenMediaEditor('avatar', 'standalone');
+      else window.caOpenProfileModal();
+    });
+    on('settings-edit-banner', 'click', function () {
+      closeScanner();
+      if (typeof window.caOpenMediaEditor === 'function') window.caOpenMediaEditor('banner', 'standalone');
+      else window.caOpenProfileModal();
+    });
     on('st-preloader-toggle', 'change', function (event) {
       var disable = event.target.checked;
       lsSet(LS_PRELOADER, disable ? '1' : '0');
