@@ -69,7 +69,11 @@ test('client profile reads remain owner-filtered while collaborative playlist RP
   const playlists = read('supabase/migrations/20261201010000_chiroot_collaborative_playlists.sql');
   const legacyPlaylist = read('supabase/migrations/20261128042752_chiroot_playlists.sql');
 
-  assert.match(main, /profiles\?select=id,display_name,email,pfp,banner_color,description,created_at&id=eq\./);
+  const profileQuery = main.slice(main.indexOf('async function caFetchProfile()'), main.indexOf('async function caCreateProfile('));
+  assert.match(profileQuery, /profiles\?select=id,display_name,email,pfp,banner_color,description,created_at/);
+  assert.match(profileQuery, /filter = '&id=eq\.' \+ encodeURIComponent\(uid\)/);
+  assert.match(profileQuery, /caApiCall\(url \+ ',banner_path' \+ filter, 'GET'\)/);
+  assert.match(profileQuery, /caApiCall\(url \+ filter, 'GET'\)/, 'older schemas are still owner-filtered');
   assert.match(accountSwitcher, /profiles\?select=id,display_name,email,pfp,banner_color,description,created_at&id=eq\./);
   assert.match(join, /profiles\?select=display_name,pfp&id=eq\./);
   assert.match(adminPanel, /profiles\?select=id,display_name,pfp&id=eq\./);

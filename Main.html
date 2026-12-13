@@ -20,7 +20,17 @@
   <link rel="stylesheet" href="css/account-switcher.css">
   <link rel="stylesheet" href="css/consent.css">
   <script src="js/auth-storage.js"></script>
-  <script src="js/consent.js" defer></script>
+  <script src="js/consent.js"></script>
+  <script>
+    // Read only the active account's consented preference before first paint.
+    try {
+      const owner = ChirootAuthStorage.activeUserId();
+      if (owner && ChirootConsent.allows('preferences') &&
+          localStorage.getItem('chiroot_disable_preloader_v1:' + encodeURIComponent(owner)) === '1') {
+        document.documentElement.setAttribute('data-skip-preloader', '');
+      }
+    } catch (_) { /* Keep the normal preloader if storage is unavailable. */ }
+  </script>
 </head>
 <body>
 
@@ -91,7 +101,7 @@
   <script>
   (function () {
     var el = document.getElementById('preloader');
-    if (!el) return;
+    if (!el || document.documentElement.hasAttribute('data-skip-preloader')) return;
     var done = false;
     function hide() {
       if (done) return;
@@ -114,7 +124,8 @@
       </span>
     </a>
     <button type="button" class="app-sidebar-toggle" id="app-sidebar-toggle" aria-expanded="true" aria-controls="app-sidebar" title="Tutup sidebar">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/><rect x="3.8" y="4.8" width="5" height="14.4" rx="2" fill="currentColor" stroke="none" opacity="0.16"/></svg><span class="app-logout-label">Tutup sidebar</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/><rect x="3.8" y="4.8" width="5" height="14.4" rx="2" fill="currentColor" stroke="none" opacity="0.16"/></svg>
+      <span class="nav-label">Tutup sidebar</span>
     </button>
     <nav class="app-nav" aria-label="Menu utama">
       <button type="button" class="app-nav-item" data-route="home" title="Home">
@@ -139,28 +150,12 @@
       </button>
     </nav>
     <div class="app-sidebar-footer">
-      <div class="app-theme-toggle" id="app-theme-toggle" role="group" aria-label="Ganti tema">
-        <button type="button" data-theme-value="light" title="Tema terang" aria-label="Tema terang"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
-        <button type="button" data-theme-value="dark" title="Tema gelap" aria-label="Tema gelap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button>
-      </div>
       <div class="app-profile">
         <div class="app-profile-avatar" id="app-profile-avatar">?</div>
-        <div class="app-profile-info">
+        <div class="app-profile-info" data-lang-skip>
           <div class="app-profile-name" id="app-profile-name">—</div>
           <div class="app-profile-mail" id="app-profile-mail"></div>
         </div>
-      </div>
-      <!-- Ganti Akun & Logout digabung satu baris agar footer sidebar pendek,
-           selalu terlihat dan tidak ketutup player bar. -->
-      <div class="app-footer-actions">
-        <button type="button" class="app-logout" id="app-switch-account" title="Ganti Akun">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3.1a4 4 0 0 1 0 7.8"/><path d="M21 21v-2a4 4 0 0 0-3-3.87"/><path d="M13 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/></svg>
-          <span class="app-logout-label">Ganti Akun</span>
-        </button>
-        <button type="button" class="app-logout" id="app-logout" title="Logout">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
-          <span class="app-logout-label">Logout</span>
-        </button>
       </div>
     </div>
   </aside>
@@ -666,436 +661,335 @@
   </section>
 
   <section class="app-view" data-view="settings" id="view-settings" aria-label="Pengaturan">
-    <div class="st-page-head">
-      <div class="st-page-head-copy">
-        <p class="st-page-kicker">Pusat kendali</p>
-        <h2 class="st-page-title">Pengaturan</h2>
-        <p class="st-page-sub">Atur preferensi, tampilan, pemutaran, dan data Chiroot sesuai dengan kebutuhanmu.</p>
+    <h2 class="st-page-title">Pengaturan</h2>
+    <nav id="st-tabs" class="st-tabs" role="tablist" aria-label="Pengaturan">
+      <button type="button" class="st-nav-item is-active" id="st-tab-account" role="tab" aria-selected="true" aria-controls="st-panel-account" tabindex="0">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span class="st-nav-label">Akun</span>
+      </button>
+      <button type="button" class="st-nav-item" id="st-tab-personalization" role="tab" aria-selected="false" aria-controls="st-panel-personalization" tabindex="-1">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 2.4 2.4 0 0 0 2-3.8c-1-1.5.1-3.2 1.9-3.2H18a4 4 0 0 0 4-4C22 6 17.5 2 12 2Z"/><circle cx="7" cy="12" r=".8"/><circle cx="10" cy="7.5" r=".8"/><circle cx="15" cy="7.5" r=".8"/></svg>
+        <span class="st-nav-label">Personalization</span>
+      </button>
+      <button type="button" class="st-nav-item" id="st-tab-data" role="tab" aria-selected="false" aria-controls="st-panel-data" tabindex="-1">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
+        <span class="st-nav-label">Data &amp; Backup</span>
+      </button>
+      <button type="button" class="st-nav-item" id="st-tab-tentang" role="tab" aria-selected="false" aria-controls="st-panel-tentang" tabindex="-1">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4M12 8h.01"/></svg>
+        <span class="st-nav-label">Tentang</span>
+      </button>
+    </nav>
+
+    <section class="st-panel" id="st-panel-account" role="tabpanel" tabindex="0" aria-labelledby="st-tab-account">
+      <div class="st-profile-card">
+        <div class="st-profile-banner" id="st-profile-banner" aria-hidden="true"></div>
+        <div class="st-profile-body">
+          <div class="st-profile-avatar" id="st-profile-avatar" aria-hidden="true"></div>
+          <div class="st-profile-identity" data-lang-skip>
+            <h3 id="st-profile-name"></h3>
+            <p id="st-profile-email"></p>
+          </div>
+          <div class="st-profile-actions">
+            <button type="button" class="st-btn st-btn-primary" id="settings-edit-profile" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M4 15 16 3a2.8 2.8 0 0 1 4 4L8 19l-5 1 1-5ZM14 5l4 4"/></svg>
+              <span>Edit Profil</span>
+            </button>
+            <button type="button" class="st-btn st-btn-secondary" id="settings-switch-account">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15 21 21"/><path d="M4 4l5 5"/></svg>
+              <span>Ganti Akun</span>
+            </button>
+            <button type="button" class="st-btn st-btn-ghost-danger" id="settings-logout">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+              <span>Log Out</span>
+            </button>
+          </div>
+        </div>
+        <p id="st-profile-desc" data-lang-skip hidden></p>
       </div>
-      <span class="st-account-pill sr-only" id="st-account" aria-hidden="true"></span>
-    </div>
 
-    <div class="st-layout">
-      <aside class="st-sidenav" aria-label="Navigasi pengaturan">
-        <p class="st-sidenav-label">Pengaturan</p>
-        <nav class="st-sidenav-nav" id="st-sidenav-nav">
-          <button type="button" class="st-nav-item is-active" data-st-target="st-overview">
-            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 1-2.1-.08l-.15-.09a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.2a2 2 0 0 1-1 1.74l-.15.08a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2.1-.08l.15.08a2 2 0 0 1 1 1.74V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 1 2.1.09l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.2a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2.1.08l-.15-.09a2 2 0 0 1-1-1.74V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg></span>
-            <span class="st-nav-label">Umum</span>
+      <section class="st-card st-device" aria-labelledby="st-device-title">
+        <div class="st-card-head">
+          <span class="st-card-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h4m0-3v.01M14 18v3h3m4 0h.01"/></svg></span>
+          <div>
+            <h3 class="st-card-title" id="st-device-title">Login Perangkat</h3>
+            <p class="st-card-desc">Pindai kode QR dari halaman login Chiroot di perangkat lain.</p>
+          </div>
+        </div>
+        <div class="st-qr-controls">
+          <button type="button" class="st-btn st-btn-primary" id="btn-qr-scan-open">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+            <span id="btn-qr-scan-label">Buka Kamera</span>
           </button>
-          <button type="button" class="st-nav-item" data-st-target="st-panel-account">
-            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
-            <span class="st-nav-label">Akun</span>
+          <button type="button" class="st-btn st-btn-secondary" id="btn-qr-switch-cam" hidden>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg>
+            <span>Ganti Kamera</span>
           </button>
-          <button type="button" class="st-nav-item" data-st-target="st-panel-tampilan">
-            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/></svg></span>
-            <span class="st-nav-label">Tampilan</span>
+          <button type="button" class="st-btn st-btn-secondary" id="btn-qr-upload">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            <span>Pilih Gambar QR</span>
           </button>
-          <button type="button" class="st-nav-item" data-st-target="st-panel-pemutaran">
-            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg></span>
-            <span class="st-nav-label">Pemutaran</span>
-          </button>
-          <button type="button" class="st-nav-item" data-st-target="st-panel-data">
-            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg></span>
-            <span class="st-nav-label">Data &amp; Backup</span>
-          </button>
-          <button type="button" class="st-nav-item" data-st-target="st-panel-lanjutan">
-            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg></span>
-            <span class="st-nav-label">Lanjutan</span>
-          </button>
-          <button type="button" class="st-nav-item" data-st-target="st-panel-tentang">
-            <span class="st-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span>
-            <span class="st-nav-label">Tentang</span>
-          </button>
-        </nav>
-      </aside>
+          <input type="file" id="qr-file-input" accept="image/*" hidden>
+        </div>
 
-      <div class="st-main" id="st-main">
-        <div class="st-overview" id="st-overview">
-
-          <!-- AKUN / PROFILE -->
-          <section class="st-panel st-panel-account" id="st-panel-account" aria-labelledby="st-account-title">
-            <div class="st-profile-card">
-              <div class="st-profile-banner" aria-hidden="true">
-                <div class="st-profile-banner-art"></div>
-                <div class="st-profile-banner-overlay"></div>
-              </div>
-              <div class="st-profile-body">
-                <div class="st-profile-avatar-wrap">
-                  <div class="st-profile-avatar" id="st-profile-avatar" aria-hidden="true">?</div>
-                </div>
-                <div class="st-profile-identity">
-                  <p class="st-profile-eyebrow">Akun kamu</p>
-                  <h3 class="st-profile-name" id="st-profile-name">Pengguna Chiroot</h3>
-                  <p class="st-profile-email" id="st-profile-email">—</p>
-                  <div class="st-profile-meta">
-                    <span class="st-profile-badge" id="st-profile-role">User</span>
-                    <span class="st-profile-badge st-profile-badge-soft">Chiroot Account</span>
-                  </div>
-                </div>
-                <div class="st-profile-actions">
-                  <button type="button" class="st-btn st-btn-secondary" id="settings-switch-account">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15 21 21"/><path d="M4 4l5 5"/></svg>
-                    <span>Ganti Akun</span>
-                  </button>
-                  <button type="button" class="st-btn st-btn-ghost-danger" id="settings-logout">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
-                    <span>Log Out</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <div class="st-content-grid">
-            <div class="st-content-col">
-
-              <!-- TAMPILAN -->
-              <section class="st-panel st-card" id="st-panel-tampilan" aria-labelledby="st-tampilan-title">
-                <div class="st-card-head">
-                  <div class="st-card-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
-                  </div>
-                  <div>
-                    <p class="st-card-kicker">Personalisasi</p>
-                    <h3 class="st-card-title" id="st-tampilan-title">Tampilan</h3>
-                    <p class="st-card-desc">Atur tema warna dan tampilan antarmuka.</p>
-                  </div>
-                </div>
-
-                <div class="st-setting-block">
-                  <div class="st-setting-block-top">
-                    <span class="st-setting-label">Tema Aplikasi</span>
-                  </div>
-                  <div class="st-theme-cards" id="st-theme-seg" role="radiogroup" aria-label="Tema aplikasi">
-                    <button type="button" class="st-theme-card" data-value="dark" role="radio" aria-checked="false" aria-label="Tema gelap">
-                      <span class="st-theme-preview st-theme-preview-dark" aria-hidden="true">
-                        <span class="st-theme-preview-ui">
-                          <span class="st-tp-side"></span>
-                          <span class="st-tp-main">
-                            <span class="st-tp-bar"></span>
-                            <span class="st-tp-bar short"></span>
-                            <span class="st-tp-cards">
-                              <span class="st-tp-card"></span>
-                              <span class="st-tp-card"></span>
-                            </span>
-                          </span>
-                        </span>
-                      </span>
-                      <span class="st-theme-card-foot">
-                        <span class="st-theme-name">Gelap</span>
-                        <span class="st-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                      </span>
-                    </button>
-                    <button type="button" class="st-theme-card" data-value="light" role="radio" aria-checked="false" aria-label="Tema terang">
-                      <span class="st-theme-preview st-theme-preview-light" aria-hidden="true">
-                        <span class="st-theme-preview-ui">
-                          <span class="st-tp-side"></span>
-                          <span class="st-tp-main">
-                            <span class="st-tp-bar"></span>
-                            <span class="st-tp-bar short"></span>
-                            <span class="st-tp-cards">
-                              <span class="st-tp-card"></span>
-                              <span class="st-tp-card"></span>
-                            </span>
-                          </span>
-                        </span>
-                      </span>
-                      <span class="st-theme-card-foot">
-                        <span class="st-theme-name">Terang</span>
-                        <span class="st-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                      </span>
-                    </button>
-                    <button type="button" class="st-theme-card" data-value="system" role="radio" aria-checked="false" aria-label="Tema sistem">
-                      <span class="st-theme-preview st-theme-preview-system" aria-hidden="true">
-                        <span class="st-theme-preview-split">
-                          <span class="st-theme-preview-ui st-tp-dark-half">
-                            <span class="st-tp-side"></span>
-                            <span class="st-tp-main">
-                              <span class="st-tp-bar"></span>
-                              <span class="st-tp-bar short"></span>
-                            </span>
-                          </span>
-                          <span class="st-theme-preview-ui st-tp-light-half">
-                            <span class="st-tp-side"></span>
-                            <span class="st-tp-main">
-                              <span class="st-tp-bar"></span>
-                              <span class="st-tp-bar short"></span>
-                            </span>
-                          </span>
-                        </span>
-                      </span>
-                      <span class="st-theme-card-foot">
-                        <span class="st-theme-name">Sistem</span>
-                        <span class="st-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="st-divider"></div>
-
-                <div class="st-setting-row" id="st-cover-toggle-row">
-                  <div class="st-setting-row-copy">
-                    <span class="st-setting-label">Cover Art di Pemutar</span>
-                    <span class="st-setting-desc">Tampilkan sampul lagu di tampilan pemutar.</span>
-                  </div>
-                  <label class="st-switch">
-                    <input type="checkbox" id="st-cover-toggle" class="st-switch-input" aria-label="Tampilkan cover art di pemutar">
-                    <span class="st-switch-ui" aria-hidden="true"></span>
-                  </label>
-                </div>
-              </section>
-
-              <!-- PEMUTARAN -->
-              <section class="st-panel st-card" id="st-panel-pemutaran" aria-labelledby="st-pemutaran-title">
-                <div class="st-card-head">
-                  <div class="st-card-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-                  </div>
-                  <div>
-                    <p class="st-card-kicker">Pemutar</p>
-                    <h3 class="st-card-title" id="st-pemutaran-title">Pemutaran</h3>
-                    <p class="st-card-desc">Atur pengalaman mendengarkan musik.</p>
-                  </div>
-                </div>
-
-                <div class="st-setting-block">
-                  <div class="st-setting-block-top">
-                    <span class="st-setting-label">Mode Pemutar</span>
-                    <span class="st-setting-hint" title="Pilih tampilan pemutar utama: gramofon atau cover art." aria-label="Info mode pemutar">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-                    </span>
-                  </div>
-                  <div class="st-segmented" id="st-display-seg" role="group" aria-label="Mode tampilan pemutar">
-                    <button type="button" class="st-segmented-btn" data-value="gramophone">
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4v2"/></svg>
-                      <span>Gramophone</span>
-                    </button>
-                    <button type="button" class="st-segmented-btn" data-value="cover">
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2"/><path d="m21 15-4.5-4.5L5 22"/></svg>
-                      <span>Cover Art</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="st-divider"></div>
-
-                <div class="st-setting-row" id="st-autoplay-toggle-row">
-                  <div class="st-setting-row-copy">
-                    <span class="st-setting-label">Putar Otomatis</span>
-                    <span class="st-setting-desc">Putar lagu berikutnya secara otomatis.</span>
-                  </div>
-                  <label class="st-switch">
-                    <input type="checkbox" id="st-autoplay-toggle" class="st-switch-input" aria-label="Putar lagu berikutnya secara otomatis" checked>
-                    <span class="st-switch-ui" aria-hidden="true"></span>
-                  </label>
-                </div>
-              </section>
-            </div>
-
-            <div class="st-content-col">
-
-              <!-- LOGIN & PERANGKAT -->
-              <section class="st-panel st-card" id="st-panel-device" aria-labelledby="st-device-title">
-                <div class="st-card-head">
-                  <div class="st-card-icon st-card-icon-accent" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h.01"/></svg>
-                  </div>
-                  <div>
-                    <p class="st-card-kicker">Perangkat</p>
-                    <h3 class="st-card-title" id="st-device-title">Login &amp; Perangkat</h3>
-                    <p class="st-card-desc">Masuk ke perangkat lain dengan QR Code.</p>
-                  </div>
-                </div>
-
-                <div class="st-qr-controls">
-                  <button type="button" class="st-btn st-btn-primary" id="btn-qr-scan-open">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
-                    <span id="btn-qr-scan-label">Buka Kamera untuk Scan</span>
-                  </button>
-                  <button type="button" class="st-btn st-btn-secondary" id="btn-qr-switch-cam" hidden>
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg>
-                    <span>Ganti Kamera</span>
-                  </button>
-                  <button type="button" class="st-btn st-btn-secondary" id="btn-qr-upload">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
-                    <span>Pilih Gambar QR</span>
-                  </button>
-                  <input type="file" id="qr-file-input" accept="image/*" hidden>
-                </div>
-
-                <p class="st-card-note">Buka halaman login di perangkat tujuan, pilih <strong>Masuk dengan QR Code</strong>, lalu scan dari sini.</p>
-
-                <div class="st-qr-scanner" id="qr-scanner-panel" hidden>
-                  <div class="st-qr-viewport">
-                    <video id="qr-video" playsinline muted autoplay></video>
-                    <div class="st-qr-reticle" aria-hidden="true">
-                      <span class="st-qr-corner tl"></span>
-                      <span class="st-qr-corner tr"></span>
-                      <span class="st-qr-corner bl"></span>
-                      <span class="st-qr-corner br"></span>
-                      <span class="st-qr-laser"></span>
-                    </div>
-                  </div>
-                  <canvas id="qr-canvas" hidden></canvas>
-                  <p class="crd-note st-qr-hint">Arahkan kamera ke QR Code pada layar Chiroot TV atau perangkat tujuan.</p>
-                </div>
-
-                <div class="st-qr-approve" id="qr-approve-card" hidden>
-                  <div class="st-qr-approve-head">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
-                    <span>Konfirmasi Keamanan Login Perangkat</span>
-                  </div>
-                  <div class="st-qr-approve-rows">
-                    <div class="st-qr-row"><span>Perangkat tujuan</span><strong id="qr-approve-device">—</strong></div>
-                    <div class="st-qr-row"><span>Kode keamanan layar</span><strong class="st-pair-code" id="qr-approve-pair">----</strong></div>
-                    <div class="st-qr-row"><span>Akun yang masuk</span><strong id="qr-approve-account">—</strong></div>
-                  </div>
-                  <p class="st-qr-warn">Pastikan Kode Keamanan 4 karakter di atas sama persis dengan yang tampil di layar perangkat tujuan. Jangan setujui jika kamu tidak sedang meminta login sendiri.</p>
-                  <div class="st-qr-approve-actions">
-                    <button type="button" class="st-btn st-btn-ghost-danger" id="btn-qr-reject">Tolak / Batal</button>
-                    <button type="button" class="st-btn st-btn-primary" id="btn-qr-approve">Setujui &amp; Masuk</button>
-                  </div>
-                </div>
-
-                <p class="st-status" id="qr-scan-status" role="status" aria-live="polite"></p>
-              </section>
-
-              <!-- DATA & BACKUP -->
-              <section class="st-panel st-card" id="st-panel-data" aria-labelledby="st-data-title">
-                <div class="st-card-head">
-                  <div class="st-card-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
-                  </div>
-                  <div>
-                    <p class="st-card-kicker">Koleksi</p>
-                    <h3 class="st-card-title" id="st-data-title">Data &amp; Backup</h3>
-                    <p class="st-card-desc">Simpan atau pulihkan koleksi lagu (crate) kamu.</p>
-                  </div>
-                </div>
-
-                <div class="st-backup-list">
-                  <div class="st-backup-item">
-                    <div class="st-backup-item-copy">
-                      <span class="st-backup-item-title">Export koleksi</span>
-                      <span class="st-backup-item-desc">Simpan semua lagu crate ke satu file ZIP.</span>
-                    </div>
-                    <button type="button" class="st-btn st-btn-secondary" id="btn-crate-export">
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
-                      <span>Export ZIP</span>
-                    </button>
-                  </div>
-                  <div class="st-backup-item">
-                    <div class="st-backup-item-copy">
-                      <span class="st-backup-item-title">Import koleksi</span>
-                      <span class="st-backup-item-desc">Pulihkan lagu dari file ZIP backup.</span>
-                    </div>
-                    <button type="button" class="st-btn st-btn-secondary" id="btn-crate-import">
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
-                      <span>Import ZIP</span>
-                    </button>
-                  </div>
-                </div>
-                <input type="file" id="crate-zip-input" accept=".zip,application/zip,application/x-zip-compressed" hidden>
-                <p class="st-status" id="crate-zip-status" role="status" aria-live="polite"></p>
-              </section>
-
-              <!-- LANJUTAN -->
-              <section class="st-panel st-card st-card-danger" id="st-panel-lanjutan" aria-labelledby="st-lanjutan-title">
-                <div class="st-card-head">
-                  <div class="st-card-icon st-card-icon-danger" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg>
-                  </div>
-                  <div>
-                    <p class="st-card-kicker st-card-kicker-danger">Zona berisiko</p>
-                    <h3 class="st-card-title" id="st-lanjutan-title">Lanjutan</h3>
-                    <p class="st-card-desc">Hapus seluruh data aplikasi dan kembalikan ke kondisi awal.</p>
-                  </div>
-                </div>
-
-                <div class="st-danger-zone">
-                  <div class="st-danger-zone-copy">
-                    <span class="st-danger-zone-title">Danger Zone</span>
-                    <span class="st-danger-zone-desc">Tindakan ini akan menghapus crate lokal dan mengembalikannya ke kondisi awal.</span>
-                  </div>
-                  <button type="button" class="st-btn st-btn-danger" id="btn-reset-settings">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                    <span>Reset Seluruh Crate</span>
-                  </button>
-                </div>
-              </section>
-
-              <!-- TENTANG -->
-              <section class="st-panel st-card" id="st-panel-tentang" aria-labelledby="st-tentang-title">
-                <div class="st-card-head">
-                  <div class="st-card-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-                  </div>
-                  <div>
-                    <p class="st-card-kicker">Info</p>
-                    <h3 class="st-card-title" id="st-tentang-title">Tentang</h3>
-                    <p class="st-card-desc">Informasi pengembang dan pihak yang berkontribusi.</p>
-                  </div>
-                </div>
-
-                <div class="st-about-layout">
-                  <div class="st-credits">
-                    <div class="st-credit-row">
-                      <span class="st-credit-label">Developer</span>
-                      <span class="st-credit-value is-rose">Arlando D.A</span>
-                    </div>
-                    <div class="st-credit-row">
-                      <span class="st-credit-label">Website Designer</span>
-                      <span class="st-credit-value is-gold">Mancaw | Figma</span>
-                    </div>
-                    <div class="st-credit-row">
-                      <span class="st-credit-label">Illustrator</span>
-                      <span class="st-credit-value is-green">Nuclear | Open Source Audio Player</span>
-                    </div>
-                    <div class="st-credit-row">
-                      <span class="st-credit-label">Special Thanks</span>
-                      <span class="st-credit-value is-pink">ChirootDevTeam</span>
-                    </div>
-                  </div>
-                  <div class="st-about-brand" aria-label="Chiroot v1.0.0">
-                    <div class="st-about-logo">
-                      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" aria-hidden="true">
-                        <path d="M4 7.5C4 5.567 5.567 4 7.5 4h5.2c2.93 0 5.3 2.37 5.3 5.3 0 1.32-.49 2.53-1.3 3.45.98 1.02 1.58 2.41 1.58 3.95 0 3.15-2.55 5.7-5.7 5.7H7.5C5.567 22.4 4 20.833 4 18.9V7.5Z" fill="currentColor" opacity=".9"/>
-                        <path d="M8 8h4.4a2.2 2.2 0 1 1 0 4.4H8V8Zm0 6.1h4.9a2.4 2.4 0 1 1 0 4.8H8v-4.8Z" fill="#0f0f12"/>
-                      </svg>
-                    </div>
-                    <div class="st-about-brand-text">
-                      <span class="st-about-brand-name">Chiroot</span>
-                      <span class="st-about-brand-ver">v1.0.0 (Web)</span>
-                    </div>
-                  </div>
-                </div>
-              </section>
+        <div class="st-qr-scanner" id="qr-scanner-panel" hidden>
+          <div class="st-qr-viewport">
+            <video id="qr-video" playsinline muted autoplay></video>
+            <div class="st-qr-reticle" aria-hidden="true">
+              <span class="st-qr-corner tl"></span>
+              <span class="st-qr-corner tr"></span>
+              <span class="st-qr-corner bl"></span>
+              <span class="st-qr-corner br"></span>
+              <span class="st-qr-laser"></span>
             </div>
           </div>
-
-          <!-- ADMIN STUDIO (tetap dipertahankan, tampil hanya untuk admin) -->
-          <section class="st-panel st-card st-card-studio" id="st-studio-card" hidden aria-labelledby="st-studio-title">
-            <div class="st-card-head">
-              <div class="st-card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
-              </div>
-              <div>
-                <p class="st-card-kicker">Admin</p>
-                <h3 class="st-card-title" id="st-studio-title">Admin Studio</h3>
-                <p class="st-card-desc">Akun ini terdaftar sebagai admin Chiroot. Kelola katalog kanonik: upload lagu baru, edit judul &amp; artis, ganti cover atau MP3. Semua perubahan langsung tampil di Discover dan Search.</p>
-              </div>
-            </div>
-            <div class="st-actions">
-              <button type="button" class="st-btn st-btn-primary" data-route="studio">Buka Studio Katalog →</button>
-              <a class="st-btn st-btn-secondary" href="panel-gramo-7xk4q.html">Panel Admin lengkap</a>
-            </div>
-          </section>
-
+          <canvas id="qr-canvas" hidden></canvas>
+          <p class="crd-note st-qr-hint">Arahkan kamera ke QR Code pada layar Chiroot TV atau perangkat tujuan.</p>
         </div>
-      </div>
-    </div>
+
+        <div class="st-qr-approve" id="qr-approve-card" hidden>
+          <div class="st-qr-approve-head">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Konfirmasi Keamanan Login Perangkat</span>
+          </div>
+          <div class="st-qr-approve-rows">
+            <div class="st-qr-row"><span>Perangkat tujuan</span><strong id="qr-approve-device">—</strong></div>
+            <div class="st-qr-row"><span>Kode keamanan layar</span><strong class="st-pair-code" id="qr-approve-pair">----</strong></div>
+            <div class="st-qr-row"><span>Akun yang masuk</span><strong id="qr-approve-account">—</strong></div>
+          </div>
+          <p class="st-qr-warn">Pastikan Kode Keamanan 4 karakter di atas sama persis dengan yang tampil di layar perangkat tujuan. Jangan setujui jika kamu tidak sedang meminta login sendiri.</p>
+          <div class="st-qr-approve-actions">
+            <button type="button" class="st-btn st-btn-ghost-danger" id="btn-qr-reject">Tolak / Batal</button>
+            <button type="button" class="st-btn st-btn-primary" id="btn-qr-approve">Setujui &amp; Masuk</button>
+          </div>
+        </div>
+
+        <p class="st-status" id="qr-scan-status" role="status" aria-live="polite"></p>
+      </section>
+    </section>
+
+    <section class="st-panel" id="st-panel-personalization" role="tabpanel" tabindex="0" aria-labelledby="st-tab-personalization" hidden>
+      <section class="st-card" aria-labelledby="st-appearance-title">
+        <div class="st-card-head">
+          <span class="st-card-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 2.4 2.4 0 0 0 2-3.8c-1-1.5.1-3.2 1.9-3.2H18a4 4 0 0 0 4-4C22 6 17.5 2 12 2Z"/><circle cx="7" cy="12" r=".8"/><circle cx="10" cy="7.5" r=".8"/><circle cx="15" cy="7.5" r=".8"/></svg></span>
+          <div>
+            <h3 class="st-card-title" id="st-appearance-title">Latar &amp; Tampilan</h3>
+            <p class="st-card-desc">Pilih tema Chiroot atau ikuti tema perangkatmu.</p>
+          </div>
+        </div>
+        <div class="st-theme-cards" id="st-theme-seg" role="radiogroup" aria-label="Tema aplikasi">
+          <button type="button" class="st-theme-card" data-value="dark" role="radio" aria-checked="false" aria-label="Tema gelap">
+            <span class="st-theme-preview st-theme-preview-dark" aria-hidden="true">
+              <span class="st-theme-preview-ui">
+                <span class="st-tp-side"></span>
+                <span class="st-tp-main">
+                  <span class="st-tp-bar"></span>
+                  <span class="st-tp-bar short"></span>
+                  <span class="st-tp-cards">
+                    <span class="st-tp-card"></span>
+                    <span class="st-tp-card"></span>
+                  </span>
+                </span>
+              </span>
+            </span>
+            <span class="st-theme-card-foot">
+              <span class="st-theme-name">Gelap</span>
+              <span class="st-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+            </span>
+          </button>
+          <button type="button" class="st-theme-card" data-value="light" role="radio" aria-checked="false" aria-label="Tema terang">
+            <span class="st-theme-preview st-theme-preview-light" aria-hidden="true">
+              <span class="st-theme-preview-ui">
+                <span class="st-tp-side"></span>
+                <span class="st-tp-main">
+                  <span class="st-tp-bar"></span>
+                  <span class="st-tp-bar short"></span>
+                  <span class="st-tp-cards">
+                    <span class="st-tp-card"></span>
+                    <span class="st-tp-card"></span>
+                  </span>
+                </span>
+              </span>
+            </span>
+            <span class="st-theme-card-foot">
+              <span class="st-theme-name">Terang</span>
+              <span class="st-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+            </span>
+          </button>
+          <button type="button" class="st-theme-card" data-value="system" role="radio" aria-checked="false" aria-label="Tema sistem">
+            <span class="st-theme-preview st-theme-preview-system" aria-hidden="true">
+              <span class="st-theme-preview-split">
+                <span class="st-theme-preview-ui st-tp-dark-half">
+                  <span class="st-tp-side"></span>
+                  <span class="st-tp-main">
+                    <span class="st-tp-bar"></span>
+                    <span class="st-tp-bar short"></span>
+                  </span>
+                </span>
+                <span class="st-theme-preview-ui st-tp-light-half">
+                  <span class="st-tp-side"></span>
+                  <span class="st-tp-main">
+                    <span class="st-tp-bar"></span>
+                    <span class="st-tp-bar short"></span>
+                  </span>
+                </span>
+              </span>
+            </span>
+            <span class="st-theme-card-foot">
+              <span class="st-theme-name">Sistem</span>
+              <span class="st-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <section class="st-card" aria-labelledby="st-playback-title">
+        <div class="st-card-head">
+          <span class="st-card-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h2m4-6v12m4-16v20m4-15v10m4-6v2"/></svg></span>
+          <h3 class="st-card-title" id="st-playback-title">Pemutaran</h3>
+        </div>
+        <div class="st-setting-row st-mode">
+          <span class="st-setting-label">Mode Pemutar</span>
+          <div class="st-segmented" id="st-display-seg" role="group" aria-label="Mode tampilan pemutar">
+            <button type="button" class="st-segmented-btn" data-value="gramophone">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4v2"/></svg>
+              <span>Gramophone</span>
+            </button>
+            <button type="button" class="st-segmented-btn" data-value="cover">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2"/><path d="m21 15-4.5-4.5L5 22"/></svg>
+              <span>Cover Art</span>
+            </button>
+          </div>
+        </div>
+        <div class="st-setting-row" id="st-cover-toggle-row">
+          <div class="st-setting-row-copy">
+            <span class="st-setting-label">Cover Art di Pemutar</span>
+            <span class="st-setting-desc">Tampilkan sampul lagu di tampilan pemutar.</span>
+          </div>
+          <label class="st-switch">
+            <input type="checkbox" id="st-cover-toggle" class="st-switch-input" aria-label="Tampilkan cover art di pemutar">
+            <span class="st-switch-ui" aria-hidden="true"></span>
+          </label>
+        </div>
+        <div class="st-setting-row" id="st-autoplay-toggle-row">
+          <div class="st-setting-row-copy">
+            <span class="st-setting-label">Putar Otomatis</span>
+            <span class="st-setting-desc">Putar lagu berikutnya secara otomatis.</span>
+          </div>
+          <label class="st-switch">
+            <input type="checkbox" id="st-autoplay-toggle" class="st-switch-input" aria-label="Putar lagu berikutnya secara otomatis" checked>
+            <span class="st-switch-ui" aria-hidden="true"></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="st-card" aria-labelledby="st-loading-title">
+        <div class="st-setting-row">
+          <div class="st-card-head">
+            <span class="st-card-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m13 6-4 7h4l-1 5 4-7h-4z"/></svg></span>
+            <div>
+              <h3 class="st-card-title" id="st-loading-title">Disable Preloader</h3>
+              <p class="st-card-desc" id="st-loading-description">Lewati animasi pembuka agar Chiroot terasa lebih cepat saat dibuka.</p>
+            </div>
+          </div>
+          <label class="st-switch">
+            <input type="checkbox" id="st-preloader-toggle" class="st-switch-input" aria-labelledby="st-loading-title" aria-describedby="st-loading-description">
+            <span class="st-switch-ui" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p id="st-preloader-consent" class="st-status" hidden>Izinkan <button type="button" data-cookie-settings>penyimpanan preferensi</button> agar pilihan ini berlaku sejak awal halaman dimuat.</p>
+      </section>
+      <p class="st-status" id="st-prefs-status" role="status"></p>
+    </section>
+
+    <section class="st-panel" id="st-panel-data" role="tabpanel" tabindex="0" aria-labelledby="st-tab-data" hidden>
+      <section class="st-card" aria-labelledby="st-data-title">
+        <div class="st-card-head">
+          <span class="st-card-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg></span>
+          <h3 class="st-card-title" id="st-data-title">Backup Koleksi</h3>
+        </div>
+        <div class="st-backup-list">
+          <div class="st-backup-item">
+            <div class="st-backup-item-copy">
+              <span class="st-backup-item-title">Export koleksi</span>
+              <span class="st-backup-item-desc">Simpan semua lagu crate ke satu file ZIP.</span>
+            </div>
+            <button type="button" class="st-btn st-btn-secondary" id="btn-crate-export">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+              <span>Export ZIP</span>
+            </button>
+          </div>
+          <div class="st-backup-item">
+            <div class="st-backup-item-copy">
+              <span class="st-backup-item-title">Import koleksi</span>
+              <span class="st-backup-item-desc">Pulihkan lagu dari file ZIP backup.</span>
+            </div>
+            <button type="button" class="st-btn st-btn-secondary" id="btn-crate-import">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+              <span>Import ZIP</span>
+            </button>
+          </div>
+        </div>
+        <input type="file" id="crate-zip-input" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+        <p class="st-status" id="crate-zip-status" role="status" aria-live="polite"></p>
+      </section>
+      <section class="st-card st-danger-zone" aria-labelledby="st-danger-title">
+        <div class="st-card-head">
+          <span class="st-card-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4m0 4h.01"/></svg></span>
+          <div>
+            <h3 class="st-card-title" id="st-danger-title">Danger Zone</h3>
+            <p class="st-card-desc">Hapus semua lagu dari crate akun ini secara permanen. Ekspor backup terlebih dahulu.</p>
+          </div>
+        </div>
+        <button type="button" class="st-btn st-btn-danger" id="btn-reset-settings" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+          <span>Reset Seluruh Crate</span>
+        </button>
+      </section>
+    </section>
+
+    <section class="st-panel" id="st-panel-tentang" role="tabpanel" tabindex="0" aria-labelledby="st-tab-tentang" hidden>
+      <section class="st-card" aria-labelledby="st-tentang-title">
+        <h3 class="st-card-title" id="st-tentang-title">Tentang Chiroot</h3>
+        <div class="st-about-layout">
+          <div class="st-credits">
+            <div class="st-credit-row">
+              <span class="st-credit-label">Developer</span>
+              <span class="st-credit-value">Arlando D.A</span>
+            </div>
+            <div class="st-credit-row">
+              <span class="st-credit-label">Website Designer</span>
+              <span class="st-credit-value">Mancaw | Figma</span>
+            </div>
+            <div class="st-credit-row">
+              <span class="st-credit-label">Illustrator</span>
+              <span class="st-credit-value">Nuclear | Open Source Audio Player</span>
+            </div>
+            <div class="st-credit-row">
+              <span class="st-credit-label">Special Thanks</span>
+              <span class="st-credit-value">ChirootDevTeam</span>
+            </div>
+          </div>
+          <div class="st-about-brand" aria-label="Chiroot v1.0.0">
+            <img src="favicon.svg" alt="" width="48" height="48">
+            <div class="st-about-brand-text">
+              <span class="st-about-brand-name">Chiroot</span>
+              <span class="st-about-brand-ver">v1.0.0 (Web)</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="st-card st-studio" id="st-studio-card" aria-labelledby="st-studio-title" hidden>
+        <div class="st-card-head">
+          <span class="st-card-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M6 12a6 6 0 0 1 6-6"/></svg></span>
+          <h3 class="st-card-title" id="st-studio-title">Admin Studio</h3>
+        </div>
+        <div class="st-actions">
+          <button type="button" class="st-btn st-btn-primary" data-route="studio">Buka Studio Katalog</button>
+          <a class="st-btn st-btn-secondary" href="panel-gramo-7xk4q.html">Panel Admin lengkap</a>
+        </div>
+      </section>
+    </section>
   </section>
   </div>
   </div>
@@ -1415,37 +1309,80 @@
     </div>
   </div>
 
-  <div class="modal-overlay" id="profile-modal" aria-hidden="true">
-    <div class="modal-card profile-modal-card sketch-border">
-      <button class="modal-close sketchy" id="profile-close" aria-label="Close">✕</button>
-      <h3 class="modal-title">Edit Profil</h3>
-      <p class="modal-sub">Ubah nama, foto, deskripsi &amp; warna banner. Preview langsung berubah di sebelah kanan.</p>
-      <div class="profile-grid">
-        <section class="profile-panel" aria-label="Pengaturan profil">
-          <div class="pp-kicker">✦ Pengaturan</div>
-          <div class="pp-avatar-block">
-            <div class="pp-avatar-big" id="pf-avatar">?</div>
-            <div class="pp-avatar-side">
-              <label class="btn-secondary sketch-border-soft" for="pf-pfp-input">Ganti Foto</label>
-              <input type="file" id="pf-pfp-input" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
-              <p class="file-hint" id="pf-pfp-hint">PNG / JPEG / WEBP – max 5 MB</p>
+  <dialog class="st-dialog" id="profile-modal" aria-labelledby="pf-title">
+    <form id="pf-form" novalidate>
+      <header class="pf-heading">
+        <h2 id="pf-title">Edit Profil</h2>
+        <button type="button" id="profile-close" aria-label="Tutup"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      </header>
+      <div class="pf-scroll">
+        <div class="pf-preview">
+          <div class="st-profile-banner" id="pf-preview-banner"></div>
+          <div class="pf-preview-author">
+            <div class="st-profile-avatar" id="pf-preview-avatar"></div>
+            <div data-lang-skip>
+              <strong id="pf-preview-name"></strong>
+              <small id="pf-preview-since"></small>
             </div>
           </div>
-          <label class="field">
-            <span>Display Name</span>
-            <input type="text" id="pf-name" class="sketch-input" maxlength="60" autocomplete="name">
+          <p id="pf-preview-desc" data-lang-skip hidden></p>
+        </div>
+        <fieldset id="pf-fields">
+          <label class="pf-field">Nama tampilan
+            <input type="text" id="pf-name" maxlength="60" autocomplete="nickname" required autofocus>
           </label>
-          <label class="field">
-            <span>Email</span>
-            <input type="email" id="pf-email" class="sketch-input" maxlength="100" autocomplete="email">
-          </label>
-          <label class="field">
-            <span>Description</span>
-            <textarea id="pf-desc" class="sketch-input pf-desc" rows="3" maxlength="300" placeholder="Tulisan kecil yang muncul di profil kamu…"></textarea>
-            <span class="pf-count" id="pf-desc-count">0/300</span>
-          </label>
-          <div class="field">
-            <span>Banner Color</span>
+          <div class="pf-media" data-kind="avatar">
+            <div class="pf-row">
+              <div>
+                <strong>Foto profil</strong>
+                <p class="pf-hint" id="pf-pfp-hint">PNG, JPG, WebP · maks. 5 MB</p>
+              </div>
+              <div class="pf-controls">
+                <input type="file" id="pf-pfp-input" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
+                <button type="button" class="st-btn st-btn-secondary" data-action="select" aria-label="Pilih foto profil" aria-describedby="pf-pfp-hint"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg> Pilih</button>
+                <button type="button" class="st-btn pf-remove" data-action="remove" aria-label="Hapus foto profil" title="Hapus foto profil" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>
+              </div>
+            </div>
+            <div class="pf-job" hidden>
+              <span class="pf-filename" data-lang-skip></span>
+              <span class="pf-sizes"></span>
+              <progress max="100" aria-label="Progres foto profil"></progress>
+              <span class="pf-state" role="status"></span>
+              <button type="button" data-action="cancel">Batalkan</button>
+            </div>
+          </div>
+          <div class="pf-media" data-kind="banner">
+            <div class="pf-row">
+              <div>
+                <strong>Banner</strong>
+                <p class="pf-hint" id="pf-banner-hint">GIF animasi atau PNG · maks. 15 MB</p>
+              </div>
+              <div class="pf-controls">
+                <input type="file" id="pf-banner-input" accept=".gif,.png,image/gif,image/png" hidden>
+                <button type="button" class="st-btn st-btn-secondary" data-action="select" aria-label="Pilih banner" aria-describedby="pf-banner-hint"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg> Pilih</button>
+                <button type="button" class="st-btn pf-remove" data-action="remove" aria-label="Hapus banner" title="Hapus banner" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>
+              </div>
+            </div>
+            <div class="pf-job" hidden>
+              <span class="pf-filename" data-lang-skip></span>
+              <span class="pf-sizes"></span>
+              <progress max="100" aria-label="Progres banner"></progress>
+              <span class="pf-state" role="status"></span>
+              <button type="button" data-action="cancel">Batalkan</button>
+            </div>
+          </div>
+          <p class="pf-hint">Gambar dioptimalkan otomatis. Foto dan banner tersimpan di penyimpanan publik dan bisa dilihat oleh siapa pun yang punya tautannya.</p>
+          <details class="pf-more">
+            <summary>Bio, email profil &amp; warna banner</summary>
+            <label class="pf-field">Bio
+              <textarea id="pf-desc" rows="2" maxlength="300" placeholder="Ceritakan sedikit tentang dirimu…"></textarea>
+              <small id="pf-desc-count">0/300</small>
+            </label>
+            <label class="pf-field">Email profil
+              <input type="email" id="pf-email" maxlength="100" autocomplete="email" required>
+              <small>Tidak mengubah email login Google.</small>
+            </label>
+            <p class="pf-label">Warna latar banner</p>
             <div class="pf-swatches" id="pf-swatches">
               <button type="button" class="pf-swatch" data-color="#d84a3a" style="background:#d84a3a" aria-label="Cherry"></button>
               <button type="button" class="pf-swatch" data-color="#c9a227" style="background:#c9a227" aria-label="Gold"></button>
@@ -1459,31 +1396,25 @@
                 <input type="color" id="pf-banner-custom" value="#d84a3a">
               </label>
             </div>
-          </div>
-          <div class="modal-actions">
-            <button type="button" class="btn-secondary sketch-border-soft" id="pf-cancel">Batal</button>
-            <button type="button" class="btn-primary sketch-border-soft" id="pf-save">Simpan Profil</button>
-          </div>
-        </section>
-        <section class="profile-preview-wrap" aria-label="Preview profil">
-          <div class="pp-card sketch-border-soft" id="pf-preview-card">
-            <div class="pp-banner" id="pf-preview-banner">
-              <button type="button" class="pp-banner-edit" id="pf-banner-edit" title="Ganti warna banner" aria-label="Ganti warna banner"><svg class="doodle-pencil" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 19.6h8"/><path d="M16.9 3.5a2.15 2.15 0 0 1 3.1 3.1L8 18.5l-4 1.4 1.4-4Z"/><path d="M14.7 5.8l3.1 3.1"/></svg></button>
-            </div>
-            <div class="pp-avatar-overlay">
-              <div class="pp-avatar-mid" id="pf-preview-avatar">?</div>
-              <span class="pp-online-dot" title="Online"></span>
-            </div>
-            <div class="pp-meta">
-              <div class="pp-name" id="pf-preview-name">—</div>
-              <div class="pp-since" id="pf-preview-since">Member since —</div>
-              <div class="pf-desc-text" id="pf-preview-desc"></div>
-            </div>
-          </div>
-        </section>
+          </details>
+        </fieldset>
       </div>
-    </div>
-  </div>
+      <footer class="pf-footer">
+        <p class="st-status" id="pf-status" role="status"></p>
+        <button type="button" class="st-btn st-btn-secondary" id="pf-cancel">Batal</button>
+        <button type="submit" class="st-btn st-btn-primary" id="pf-save">Simpan Profil</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="st-reset-dialog" class="st-dialog" aria-labelledby="st-reset-title" aria-describedby="st-reset-desc">
+    <h2 id="st-reset-title">Hapus seluruh crate?</h2>
+    <p id="st-reset-desc">Semua lagu di crate akun ini akan dihapus, termasuk audio dan sampul yang tidak dipakai lagi. Tindakan ini tidak bisa dibatalkan.</p>
+    <form method="dialog" class="st-actions">
+      <button value="cancel" class="st-btn st-btn-secondary" autofocus>Batal</button>
+      <button value="reset" class="st-btn st-btn-danger">Hapus seluruh crate</button>
+    </form>
+  </dialog>
 
   <section class="account-screen" id="acct-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="acct-title" aria-describedby="acct-subtitle">
     <div class="account-screen-inner">
@@ -2228,14 +2159,14 @@ function caSafePathToken(val) {
   return String(val || 't').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 't';
 }
 
-async function caStorageUpload(path, blob, contentType, upsert, strictNoOverwrite) {
+async function caStorageUpload(path, blob, contentType, upsert, strictNoOverwrite, signal) {
   const url = caBase() + '/storage/v1/object/' + CHIROOT_CRATE_BUCKET + '/' + path;
   const wantUpsert = upsert === true;
-  let res = await caFetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': contentType, 'x-upsert': wantUpsert ? 'true' : 'false' },
-    body: blob
-  });
+  const headers = { 'Content-Type': contentType, 'x-upsert': wantUpsert ? 'true' : 'false' };
+  if (strictNoOverwrite && !wantUpsert && path.includes('/profile/')) {
+    headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+  }
+  let res = await caFetch(url, { method: 'POST', headers, body: blob, signal });
   if (!res.ok && strictNoOverwrite && !wantUpsert) {
     // A conflict means this supposedly fresh path already exists. Do not retry
     // with PUT/upsert and do not delete it: the object may still be referenced
@@ -2322,6 +2253,7 @@ function caSanitizeProfile(row, expectedUid) {
     display_name: caCleanText(row.display_name, 60),
     email: caCleanEmail(row.email),
     pfp: caSafePfp(row.pfp),
+    banner_path: row.banner_path ? ChirootProfileMedia.ownPath('banner', row.banner_path, String(expectedUid)) : null,
     description: caCleanText(row.description, 300),
     banner_color: caCleanColor(row.banner_color, '#d84a3a'),
     created_at: (typeof row.created_at === 'string' && row.created_at) ? row.created_at : new Date().toISOString()
@@ -2330,7 +2262,16 @@ function caSanitizeProfile(row, expectedUid) {
 
 async function caFetchProfile() {
   const uid = ChirootAuth.session.user.id;
-  const rows = await caApiCall('/rest/v1/profiles?select=id,display_name,email,pfp,banner_color,description,created_at&id=eq.' + encodeURIComponent(uid) + '&limit=1', 'GET');
+  const url = '/rest/v1/profiles?select=id,display_name,email,pfp,banner_color,description,created_at';
+  const filter = '&id=eq.' + encodeURIComponent(uid) + '&limit=1';
+  let rows;
+  try {
+    rows = await caApiCall(url + ',banner_path' + filter, 'GET');
+  } catch (err) {
+    // A staggered deployment must not lock users out of their existing profiles.
+    if (!/banner_path/i.test(err.message)) throw err;
+    rows = await caApiCall(url + filter, 'GET');
+  }
   if (!Array.isArray(rows) || !rows.length) return null;
   return caSanitizeProfile(rows[0], uid);
 }
@@ -2338,15 +2279,18 @@ async function caFetchProfile() {
 async function caCreateProfile(fields) {
   const uid = ChirootAuth.session.user.id;
   const rows = await caApiCall('/rest/v1/profiles', 'POST', Object.assign({ id: uid }, fields));
-  const row = (Array.isArray(rows) && rows.length) ? rows[0] : Object.assign({ id: uid }, fields);
-  return caSanitizeProfile(row, uid);
+  return caSanitizeProfile(Array.isArray(rows) && rows[0], uid);
 }
 
-async function caUpdateProfile(fields) {
+async function caUpdateProfile(fields, original) {
   const uid = ChirootAuth.session.user.id;
-  const rows = await caApiCall('/rest/v1/profiles?id=eq.' + encodeURIComponent(uid), 'PATCH', fields);
-  const row = (Array.isArray(rows) && rows.length) ? rows[0] : Object.assign({}, ChirootAuth.profile, fields);
-  return caSanitizeProfile(row, uid);
+  let filter = 'id=eq.' + encodeURIComponent(uid);
+  // A stale editor must not overwrite a newer asset from another tab. Never
+  // put a legacy inline data URL in the request URL.
+  if ('banner_path' in fields) filter += '&banner_path=' + (original.banner_path ? 'eq.' + encodeURIComponent(original.banner_path) : 'is.null');
+  if ('pfp' in fields && !original.pfp.startsWith('data:')) filter += '&pfp=eq.' + encodeURIComponent(original.pfp);
+  const rows = await caApiCall('/rest/v1/profiles?' + filter, 'PATCH', fields);
+  return caSanitizeProfile(Array.isArray(rows) && rows[0], uid);
 }
 
 function caLoadImage(url) {
@@ -2358,35 +2302,32 @@ function caLoadImage(url) {
   });
 }
 
-/* Validasi ketat file foto profil: EKSTENSI dan MIME keduanya harus
-   PNG/JPEG/WebP (bukan salah satu saja), ukuran maksimal 5 MB. */
-const CHIROOT_PFP_MAX_BYTES = 5 * 1024 * 1024;
-function caValidateProfileImageFile(file) {
-  if (!file) throw new Error('Pilih file foto dulu.');
-  const typeOk = ['image/png', 'image/jpeg', 'image/webp'].indexOf(String(file.type || '').toLowerCase()) !== -1;
-  const nameOk = /\.(png|jpe?g|webp)$/i.test(String(file.name || ''));
-  if (!typeOk || !nameOk) throw new Error('Format foto harus PNG, JPEG, atau WEBP (ekstensi dan jenis file harus cocok).');
-  if (file.size > CHIROOT_PFP_MAX_BYTES) throw new Error('Foto terlalu besar. Maksimal 5 MB.');
-  return true;
-}
-
+// Canvas fallback for older browsers without worker image decoding.
 async function caProcessPfpFile(file) {
-  caValidateProfileImageFile(file);
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const prefix = String.fromCharCode(...header);
+  const valid = file.type === 'image/jpeg' ? header[0] === 255 && header[1] === 216 :
+    file.type === 'image/png' ? prefix.startsWith('\x89PNG\r\n\x1a\n') :
+    prefix.startsWith('RIFF') && prefix.endsWith('WEBP');
+  if (!valid) throw new Error('Isi gambar tidak sesuai dengan format file.');
   const objectUrl = URL.createObjectURL(file);
   try {
     const img = await caLoadImage(objectUrl);
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
     const side = Math.min(w, h);
-    if (!side) throw new Error('Gambar tidak valid.');
-    const size = 256;
+    if (!side || w * h > 24 * 1024 * 1024) throw new Error('Gambar tidak valid atau terlalu besar.');
+    const size = Math.min(side, 256);
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Browser tidak mendukung canvas.');
     ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
-    return canvas.toDataURL('image/jpeg', 0.86);
+    return new Promise((resolve, reject) => canvas.toBlob(blob => {
+      if (blob) resolve(blob);
+      else reject(new Error('Gagal menyiapkan foto.'));
+    }, file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.9));
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
@@ -2932,7 +2873,11 @@ async function caCrateReset() {
   let usedPaths = null;
   try { usedPaths = {}; (await caSongsReferencedObjectPaths(allPaths)).forEach(function (p) { usedPaths[p] = true; }); } catch (e) { usedPaths = null; }
   for (const t of rows) {
-    try { await caApiCall('/rest/v1/crate_tracks?id=eq.' + encodeURIComponent(t.id), 'DELETE'); } catch (e) {}
+    try { await caApiCall('/rest/v1/crate_tracks?id=eq.' + encodeURIComponent(t.id), 'DELETE'); }
+    catch (err) {
+      if (typeof caFetchCrate.invalidate === 'function') caFetchCrate.invalidate();
+      throw err; // Never delete files for a row that was not removed.
+    }
     const referenced = !usedPaths || usedPaths[t._audioPath] || usedPaths[t._coverPath];
     if (referenced) continue; // aman: jangan hapus objek yang masih dipakai baris songs
     if (t._audioPath) { try { await caStorageDelete(t._audioPath); } catch (e) {} }
@@ -3501,7 +3446,7 @@ function caSetLoginButtonsBusy(busy) {
 
 function caAvatarInner(profile) {
   if (profile && profile.pfp) {
-    return '<img src="' + escapeHtmlAttr(profile.pfp) + '" alt="">';
+    return '<img loading="lazy" decoding="async" src="' + escapeHtmlAttr(profile.pfp) + '" alt="">';
   }
   let name = '';
   if (profile && profile.display_name) name = profile.display_name;
@@ -3578,6 +3523,7 @@ function caRenderTopbar() {
   headTxt.className = 'amh-txt';
   const nameEl = document.createElement('div');
   nameEl.className = 'amh-name';
+  nameEl.setAttribute('data-lang-skip', '');
   nameEl.textContent = (profile && profile.display_name) || caGreetName() || 'Akun Chiroot';
   headTxt.appendChild(nameEl);
   const mail = (profile && profile.email) || (ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.email) || '';
@@ -3688,7 +3634,15 @@ function caRenderGreeting() {
   }
 }
 
-let obPfpDataUrl = '';
+let obPfp = null;
+let obPreviewUrl = '';
+let obJob = null;
+function caClearOnboardingPhoto() {
+  if (obJob) obJob.abort();
+  if (obPreviewUrl) URL.revokeObjectURL(obPreviewUrl);
+  obPfp = obJob = null;
+  obPreviewUrl = '';
+}
 
 function caOpenOnboarding() {
   const modal = document.getElementById('onboard-modal');
@@ -3696,7 +3650,7 @@ function caOpenOnboarding() {
   const email = (ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.email) || '';
   const sub = document.getElementById('onboard-sub');
   if (sub) sub.textContent = 'Akun ' + (email || 'Google') + ' baru di Chiroot. Lengkapi profil dulu untuk mulai.';
-  obPfpDataUrl = '';
+  caClearOnboardingPhoto();
   const preview = document.getElementById('ob-avatar-preview');
   if (preview) preview.textContent = '?';
   const nameEl = document.getElementById('ob-name');
@@ -3713,6 +3667,7 @@ function caOpenOnboarding() {
 }
 
 function caCloseOnboarding() {
+  caClearOnboardingPhoto();
   const modal = document.getElementById('onboard-modal');
   if (modal) {
     modal.classList.remove('open');
@@ -3728,32 +3683,15 @@ async function caOnboardingSave() {
   const email = caCleanEmail(emailEl ? emailEl.value : '');
   if (!name) { showToast('Nama wajib diisi ya.'); if (nameEl) nameEl.focus(); return; }
   if (!email) { showToast('Email tidak valid.'); if (emailEl) emailEl.focus(); return; }
-  if (!obPfpDataUrl) { showToast('Pilih foto profil dulu (PNG / JPEG / WEBP).'); return; }
+  if (!obPfp) { showToast('Pilih foto profil dulu (PNG / JPEG / WEBP).'); return; }
   if (!consumeClientRateLimit('onboardSave', RATE_LIMITS.onboardSave)) return;
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…'; }
   try {
-    // Foto diunggah ke Storage (URL hemat dibanding data URL di DB). Bila upload
-    // gagal, lanjutkan dengan data URL seperti perilaku lama supaya onboarding
-    // tidak terblokir. Bila simpan profil gagal setelah upload, objek dihapus.
-    let pfpValue = obPfpDataUrl;
-    let uploadedPfp = null;
-    if (obPfpDataUrl) {
-      try {
-        uploadedPfp = await caUploadProfilePictureFromDataUrl(obPfpDataUrl, { oldPfp: '' });
-        pfpValue = uploadedPfp.url;
-      } catch (upErr) { console.warn('pfp upload gagal (fallback data URL)', upErr); uploadedPfp = null; }
-    }
-    let profile = null;
-    try {
-      profile = await caCreateProfile({ display_name: name, email: email, pfp: pfpValue, description: '', banner_color: '#d84a3a' });
-    } catch (createErr) {
-      if (uploadedPfp) { try { await caStorageDelete(uploadedPfp.path); } catch (e) {} }
-      throw createErr;
-    }
-    if (!profile) throw new Error('Gagal menyimpan profil.');
-    if (/^https:\/\//i.test(profile.pfp) && typeof caLoadImage === 'function') {
-      try { await caLoadImage(profile.pfp); } catch (e) {}
-    }
+    const profile = await ChirootProfileMedia.save({
+      context: caCaptureAuthContext(), original: null,
+      fields: { display_name: name, email, description: '', banner_color: '#d84a3a' },
+      assets: { avatar: obPfp }, signal: new AbortController().signal
+    });
     ChirootAuth.profile = profile;
     caAccountRemember();
     caCloseOnboarding();
@@ -3770,231 +3708,6 @@ async function caOnboardingSave() {
   } finally {
     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Simpan & Mulai →'; }
   }
-}
-
-let pfDraft = { name: '', email: '', description: '', bannerColor: '#d84a3a', pfp: '' };
-
-function caMemberSince(iso) {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return 'Member since —';
-  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  return 'Member since ' + months[d.getMonth()] + ' ' + d.getFullYear();
-}
-
-function caRenderProfilePreview() {
-  const name = pfDraft.name.trim() || '—';
-  const nameEl = document.getElementById('pf-preview-name');
-  const descEl = document.getElementById('pf-preview-desc');
-  const bannerEl = document.getElementById('pf-preview-banner');
-  const avatarEl = document.getElementById('pf-preview-avatar');
-  const sinceEl = document.getElementById('pf-preview-since');
-  const bigAvatar = document.getElementById('pf-avatar');
-  if (nameEl) nameEl.textContent = name;
-  if (descEl) {
-    const d = pfDraft.description.trim();
-    descEl.textContent = d;
-    descEl.style.display = d ? 'block' : 'none';
-  }
-  if (bannerEl) bannerEl.style.background = pfDraft.bannerColor;
-  const avatarHtml = pfDraft.pfp ? '<img src="' + escapeHtmlAttr(pfDraft.pfp) + '" alt="">' : escapeHtml(initials(name));
-  if (avatarEl) avatarEl.innerHTML = avatarHtml;
-  if (bigAvatar) bigAvatar.innerHTML = avatarHtml;
-  if (sinceEl) sinceEl.textContent = caMemberSince(ChirootAuth.profile ? ChirootAuth.profile.created_at : '');
-}
-
-function caOpenProfileModal() {
-  const modal = document.getElementById('profile-modal');
-  const p = ChirootAuth.profile;
-  if (!modal || !p) return;
-  pfDraft = { name: p.display_name, email: p.email, description: p.description, bannerColor: p.banner_color, pfp: p.pfp };
-  const nameEl = document.getElementById('pf-name');
-  const emailEl = document.getElementById('pf-email');
-  const descEl = document.getElementById('pf-desc');
-  const countEl = document.getElementById('pf-desc-count');
-  const input = document.getElementById('pf-pfp-input');
-  const hint = document.getElementById('pf-pfp-hint');
-  const custom = document.getElementById('pf-banner-custom');
-  if (nameEl) nameEl.value = p.display_name;
-  if (emailEl) emailEl.value = p.email;
-  if (descEl) descEl.value = p.description;
-  if (countEl) countEl.textContent = String(p.description.length) + '/300';
-  if (input) input.value = '';
-  if (hint) { hint.textContent = 'PNG / JPEG / WEBP – max 5 MB'; hint.style.color = ''; }
-  if (custom) custom.value = p.banner_color;
-  let presetMatched = false;
-  document.querySelectorAll('#pf-swatches .pf-swatch').forEach(function (sw) {
-    if (sw.classList.contains('custom')) return;
-    const match = sw.getAttribute('data-color') === p.banner_color;
-    sw.classList.toggle('active', match);
-    if (match) presetMatched = true;
-  });
-  if (custom && custom.closest('.pf-swatch')) custom.closest('.pf-swatch').classList.toggle('active', !presetMatched);
-  caRenderProfilePreview();
-  modal.classList.add('open');
-  modal.setAttribute('aria-hidden', 'false');
-  setTimeout(function () { if (nameEl) nameEl.focus(); }, 60);
-}
-
-function caCloseProfileModal() {
-  const modal = document.getElementById('profile-modal');
-  if (modal) {
-    modal.classList.remove('open');
-    modal.setAttribute('aria-hidden', 'true');
-  }
-}
-
-async function caProfileSave() {
-  const nameEl = document.getElementById('pf-name');
-  const emailEl = document.getElementById('pf-email');
-  const descEl = document.getElementById('pf-desc');
-  const saveBtn = document.getElementById('pf-save');
-  const name = caCleanText(nameEl ? nameEl.value : '', 60);
-  const email = caCleanEmail(emailEl ? emailEl.value : '');
-  if (!name) { showToast('Nama tidak boleh kosong.'); if (nameEl) nameEl.focus(); return; }
-  if (!email) { showToast('Email tidak valid.'); if (emailEl) emailEl.focus(); return; }
-  if (!consumeClientRateLimit('profileSave', RATE_LIMITS.profileSave)) return;
-  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Menyimpan…'; }
-  try {
-    if (caPfpUploadPromise) {
-      try { await caPfpUploadPromise; } catch (e) {}
-    }
-    const updated = await caUpdateProfile({
-      display_name: name,
-      email: email,
-      pfp: pfDraft.pfp || (ChirootAuth.profile ? ChirootAuth.profile.pfp : ''),
-      description: caCleanText(descEl ? descEl.value : '', 300),
-      banner_color: pfDraft.bannerColor
-    });
-    if (!updated) throw new Error('Gagal memperbarui profil.');
-    ChirootAuth.profile = updated;
-    caAccountRemember();
-    caRenderTopbar();
-    caRenderGreeting();
-    caCloseProfileModal();
-    showToast('Profil tersimpan ✦');
-    caFireHook('onProfileUpdated', updated);
-  } catch (err) {
-    console.error(err);
-    showToast('Gagal menyimpan profil: ' + (err && err.message ? err.message : err));
-  } finally {
-    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Simpan Profil'; }
-  }
-}
-
-function caDataUrlToBlob(dataUrl) {
-  const m = /^data:([^;,]+);base64,([\s\S]*)$/.exec(String(dataUrl || ''));
-  if (!m) throw new Error('Foto tidak valid.');
-  const bin = atob(m[2].replace(/\s+/g, ''));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Blob([bytes], { type: m[1] });
-}
-
-function caPfpStoragePath() {
-  const uid = (ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id) || 'anon';
-  return uid + '/profile/avatar-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
-}
-
-function caPfpPublicUrl(path) {
-  return caCratePublicUrl(path);
-}
-
-function caOwnPfpStoragePathFromUrl(url) {
-  const prefix = caBase() + '/storage/v1/object/public/' + CHIROOT_CRATE_BUCKET + '/';
-  const s = String(url || '');
-  if (s.indexOf(prefix) !== 0) return null;
-  const path = decodeURIComponent(s.slice(prefix.length).split('?')[0]);
-  const uid = (ChirootAuth.session && ChirootAuth.session.user && ChirootAuth.session.user.id) || '';
-  if (!uid || path.indexOf(uid + '/') !== 0) return null;
-  return /^[a-zA-Z0-9._/-]+$/.test(path) && path.indexOf('..') === -1 ? path : null;
-}
-
-async function caProfileImageReferenced(url) {
-  try {
-    const rows = await caApiCall('/rest/v1/playlists?select=id&creator_image=eq.' + encodeURIComponent(url) + '&limit=1', 'GET');
-    return Array.isArray(rows) && rows.length > 0;
-  } catch (e) { return true; }
-}
-
-async function caUploadProfilePictureFromDataUrl(dataUrl, opts) {
-  const oldPfp = (opts && opts.oldPfp !== undefined) ? opts.oldPfp : ((ChirootAuth.profile && ChirootAuth.profile.pfp) || '');
-  const blob = caDataUrlToBlob(dataUrl);
-  const path = caPfpStoragePath();
-  await caStorageUpload(path, blob, 'image/jpeg');
-  const url = caPfpPublicUrl(path);
-  try {
-    await caUpdateProfile({ pfp: url });
-  } catch (patchErr) {
-    try { await caStorageDelete(path); } catch (e) {}
-    throw patchErr;
-  }
-  const oldPath = caOwnPfpStoragePathFromUrl(oldPfp);
-  if (oldPath && oldPath !== path && !(await caProfileImageReferenced(oldPfp))) {
-    try { await caStorageDelete(oldPath); } catch (e) {}
-  }
-  return { url: url, path: path };
-}
-
-function caSetAvatarUploading(busy) {
-  ['app-profile-avatar', 'bn-avatar', 'pf-avatar', 'pf-preview-avatar', 'ob-avatar-preview'].forEach(function (id) {
-    const el = document.getElementById(id);
-    if (el) el.classList.toggle('avatar-uploading', !!busy);
-  });
-}
-
-let caPfpUploadBusy = false;
-let caPfpUploadPromise = null;
-
-async function caChangeProfilePictureFromFile(file) {
-  if (caPfpUploadBusy) { showToast('Unggahan foto sedang berjalan, tunggu sebentar.'); return null; }
-  if (!(ChirootAuth.session && ChirootAuth.profile)) { showToast('Login untuk mengganti foto profil.'); return null; }
-  caPfpUploadBusy = true;
-  caSetAvatarUploading(true);
-  const prevProfile = Object.assign({}, ChirootAuth.profile);
-  const prevDraftPfp = pfDraft.pfp;
-  const run = (async function () {
-    let previewApplied = false;
-    try {
-      caValidateProfileImageFile(file);
-      const dataUrl = await caProcessPfpFile(file);
-      ChirootAuth.profile = caSanitizeProfile(Object.assign({}, prevProfile, { pfp: dataUrl }), prevProfile.id) || Object.assign({}, prevProfile, { pfp: dataUrl });
-      pfDraft.pfp = dataUrl;
-      previewApplied = true;
-      caRenderTopbar();
-      caRenderProfilePreview();
-      caFireHook('onProfileUpdated', ChirootAuth.profile);
-      const up = await caUploadProfilePictureFromDataUrl(dataUrl, { oldPfp: prevProfile.pfp || '' });
-      if (typeof caLoadImage === 'function') {
-        try { await caLoadImage(up.url); } catch (e) {}
-      }
-      const currentBase = ChirootAuth.profile || prevProfile;
-      ChirootAuth.profile = caSanitizeProfile(Object.assign({}, currentBase, { pfp: up.url }), prevProfile.id) || Object.assign({}, currentBase, { pfp: up.url });
-      pfDraft.pfp = up.url;
-      caAccountRemember();
-      caRenderTopbar();
-      caRenderGreeting();
-      caRenderProfilePreview();
-      caFireHook('onProfileUpdated', ChirootAuth.profile);
-      showToast('Foto profil diperbarui ✓');
-      return up.url;
-    } catch (err) {
-      if (previewApplied) {
-        ChirootAuth.profile = prevProfile;
-        pfDraft.pfp = prevDraftPfp;
-        caRenderTopbar();
-        caRenderProfilePreview();
-        caFireHook('onProfileUpdated', ChirootAuth.profile);
-      }
-      showToast('Gagal mengganti foto: ' + (err && err.message ? err.message : err));
-      return null;
-    } finally {
-      caPfpUploadBusy = false;
-      caPfpUploadPromise = null;
-      caSetAvatarUploading(false);
-    }
-  })();
-  caPfpUploadPromise = run;
-  return run;
 }
 
 function caAskSignOut() {
@@ -4234,19 +3947,30 @@ async function caBoot() {
 
 document.addEventListener('DOMContentLoaded', function () {
   const obInput = document.getElementById('ob-pfp-input');
-  if (obInput) obInput.addEventListener('change', function () {
-    const f = obInput.files && obInput.files[0];
+  if (obInput) obInput.addEventListener('change', async function () {
+    const file = obInput.files && obInput.files[0];
+    if (!file) return;
+    caClearOnboardingPhoto();
     const hint = document.getElementById('ob-pfp-hint');
     const preview = document.getElementById('ob-avatar-preview');
-    if (!f) return;
-    caProcessPfpFile(f).then(function (dataUrl) {
-      obPfpDataUrl = dataUrl;
-      if (preview) preview.innerHTML = '<img src="' + escapeHtmlAttr(dataUrl) + '" alt="">';
-      if (hint) { hint.textContent = '✓ ' + f.name; hint.style.color = '#2a7a3a'; }
-    }).catch(function (err) {
+    preview.textContent = '?';
+    hint.textContent = 'Mengoptimalkan foto…';
+    const job = obJob = new AbortController();
+    try {
+      const blob = await ChirootProfileMedia.prepare('avatar', file, job.signal);
+      if (job.signal.aborted) return;
+      obPfp = blob;
+      obPreviewUrl = URL.createObjectURL(blob);
+      const img = new Image();
+      img.src = obPreviewUrl;
+      img.alt = '';
+      preview.replaceChildren(img);
+      hint.textContent = file.name + ' · ' + ChirootProfileMedia.formatSize(file.size) + ' → ' + ChirootProfileMedia.formatSize(blob.size);
+    } catch (err) {
+      if (job.signal.aborted) return;
       obInput.value = '';
-      if (hint) { hint.textContent = '❌ ' + (err && err.message ? err.message : 'File tidak valid'); hint.style.color = '#b42318'; }
-    });
+      hint.textContent = err.message || 'File tidak valid.';
+    }
   });
 
   /* Avatar onboarding juga bisa diklik (termasuk foto default) untuk membuka picker. */
@@ -4257,84 +3981,8 @@ document.addEventListener('DOMContentLoaded', function () {
     obPreviewAvatar.addEventListener('click', function () { obInput.click(); });
   }
 
-  const pfInput = document.getElementById('pf-pfp-input');
-  if (pfInput) pfInput.addEventListener('change', function () {
-    const f = pfInput.files && pfInput.files[0];
-    const hint = document.getElementById('pf-pfp-hint');
-    if (!f) return;
-    if (hint) { hint.textContent = '⏳ Mengunggah foto…'; hint.style.color = ''; }
-    caChangeProfilePictureFromFile(f).then(function (url) {
-      pfInput.value = '';
-      if (hint && url) { hint.textContent = '✓ ' + f.name + ' — tersimpan'; hint.style.color = '#2a7a3a'; }
-      else if (hint) { hint.textContent = '❌ Gagal mengunggah foto. Coba lagi.'; hint.style.color = '#b42318'; }
-    });
-  });
-
-  ['app-profile-avatar', 'bn-avatar', 'pf-avatar', 'pf-preview-avatar'].forEach(function (id) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.classList.add('avatar-editable');
-    el.setAttribute('title', 'Klik untuk ganti foto profil');
-    el.addEventListener('click', function (e) {
-      e.stopPropagation();
-      if (!(ChirootAuth.session && ChirootAuth.profile)) { showToast('Login untuk mengganti foto profil.'); return; }
-      const input = document.getElementById('pf-pfp-input');
-      if (input) input.click();
-    });
-  });
-
-  const pfName = document.getElementById('pf-name');
-  if (pfName) pfName.addEventListener('input', function () { pfDraft.name = pfName.value; caRenderProfilePreview(); });
-  const pfEmail = document.getElementById('pf-email');
-  if (pfEmail) pfEmail.addEventListener('input', function () { pfDraft.email = pfEmail.value; });
-  const pfDesc = document.getElementById('pf-desc');
-  if (pfDesc) pfDesc.addEventListener('input', function () {
-    pfDraft.description = pfDesc.value;
-    const c = document.getElementById('pf-desc-count');
-    if (c) c.textContent = String(pfDesc.value.length) + '/300';
-    caRenderProfilePreview();
-  });
-
-  const swatches = document.getElementById('pf-swatches');
-  if (swatches) swatches.addEventListener('click', function (e) {
-    const sw = e.target.closest('.pf-swatch[data-color]');
-    if (!sw || sw.classList.contains('custom')) return;
-    document.querySelectorAll('#pf-swatches .pf-swatch').forEach(function (x) { x.classList.remove('active'); });
-    sw.classList.add('active');
-    pfDraft.bannerColor = sw.getAttribute('data-color');
-    caRenderProfilePreview();
-  });
-
-  const customColor = document.getElementById('pf-banner-custom');
-  if (customColor) customColor.addEventListener('input', function () {
-    pfDraft.bannerColor = customColor.value;
-    document.querySelectorAll('#pf-swatches .pf-swatch').forEach(function (x) { x.classList.remove('active'); });
-    const wrap = customColor.closest('.pf-swatch');
-    if (wrap) wrap.classList.add('active');
-    caRenderProfilePreview();
-  });
-
-  const bannerEdit = document.getElementById('pf-banner-edit');
-  if (bannerEdit) bannerEdit.addEventListener('click', function () {
-    if (customColor) { try { customColor.focus(); } catch (e) {} }
-  });
-
   const obSave = document.getElementById('ob-save');
   if (obSave) obSave.addEventListener('click', caOnboardingSave);
-  const pfSave = document.getElementById('pf-save');
-  if (pfSave) pfSave.addEventListener('click', caProfileSave);
-  const pfClose = document.getElementById('profile-close');
-  if (pfClose) pfClose.addEventListener('click', caCloseProfileModal);
-  const pfCancel = document.getElementById('pf-cancel');
-  if (pfCancel) pfCancel.addEventListener('click', caCloseProfileModal);
-  const pfModal = document.getElementById('profile-modal');
-  if (pfModal) pfModal.addEventListener('click', function (e) { if (e.target === pfModal) caCloseProfileModal(); });
-
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    const pf = document.getElementById('profile-modal');
-    if (pf && pf.classList.contains('open')) caCloseProfileModal();
-  });
 
   setInterval(function () { caRenderGreeting(); }, 30000);
 
@@ -6366,25 +6014,33 @@ function showToast(msg){
   t._to = setTimeout(()=>{ t.style.opacity='0'; t.style.transform='translateX(-50%) translateY(12px)'; }, 2100);
 }
 
-function resetCrate(){
-  showDeleteConfirm({title:'Reset entire crate?', artist:'All custom songs will be removed', isDemo:false}, async ()=>{
-    try{
-      showToast('Menghapus crate…');
-      if (window.ChirootAuth && ChirootAuth.isAuthed()) await caCrateReset();
+function resetCrate() {
+  if (__crateZipBusy) { cbStatus('Tunggu hingga proses koleksi selesai.', true); return; }
+  const dialog = document.getElementById('st-reset-dialog');
+  const owner = caActiveUserId();
+  dialog.returnValue = 'cancel';
+  dialog.addEventListener('close', async () => {
+    if (dialog.returnValue !== 'reset' || owner !== caActiveUserId() || __crateZipBusy) return;
+    __crateZipBusy = true;
+    try {
+      cbStatus('Menghapus crate…');
+      if (ChirootAuth.isAuthed()) await caCrateReset();
       else await caGuestReset();
+      if (owner !== caActiveUserId()) return;
       tracks = [];
       currentIndex = 0;
       clearQueue(false);
       renderPlaylist();
       renderTop10();
       stop();
-      loadTrack(0,false,true);
+      loadTrack(0, false, true);
+      cbStatus('Crate berhasil dikosongkan.');
       showToast('Crate dikosongkan ✦');
-    }catch(err){
-      console.error(err);
-      showToast('Gagal reset crate: ' + (err && err.message ? err.message : err));
-    }
-  });
+    } catch (err) {
+      cbStatus('Crate belum sepenuhnya dihapus. Periksa koneksi dan coba lagi.', true);
+    } finally { __crateZipBusy = false; }
+  }, { once: true });
+  dialog.showModal();
 }
 
 function drawWobblyRect(ctx, x, y, w, h, r=24, wobble=4){
@@ -9179,6 +8835,8 @@ if (btnRefreshLyrics) {
 <script type="module" src="js/normal.js"></script>
 <script src="js/Lang.js" defer></script>
 <script src="js/qr.js" defer></script>
+<script src="js/profile-media.js" defer></script>
+<script src="js/profile-editor.js" defer></script>
 <script src="js/app.js" defer></script>
 <script src="js/studio.js" defer></script>
   <!-- 2FA step-up for administrator work. Hidden until caRequest2fa() opens it:

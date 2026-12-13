@@ -428,13 +428,29 @@ test('Main.html renders Settings as an in-app subpage (#/settings) with QR login
   assert.match(mainHtml, /id="app-nav-settings"\s+data-route="settings"/, 'sidebar navbar routes to #/settings');
   assert.match(mainHtml, /<section class="app-view" data-view="settings" id="view-settings"/, 'Settings is an app-view subpage');
 
-  // Settings navigation sections
-  for (const label of ['Umum', 'Akun', 'Tampilan', 'Pemutaran', 'Data &amp; Backup', 'Lanjutan', 'Tentang']) {
-    assert.match(mainHtml, new RegExp(`<span class="st-nav-label">${label}<\\/span>`), `settings nav includes ${label}`);
+  const settings = mainHtml.slice(mainHtml.indexOf('id="view-settings"'), mainHtml.indexOf('<dialog id="playlist-dialog"'));
+  assert.deepEqual([...settings.matchAll(/<span class="st-nav-label">([^<]+)<\/span>/g)].map(m => m[1]),
+    ['Akun', 'Personalization', 'Data &amp; Backup', 'Tentang']);
+  assert.doesNotMatch(settings, /Umum|Lanjutan|st-overview|data-st-target/);
+  const tabs = [...settings.matchAll(/role="tab" aria-selected="(true|false)" aria-controls="(st-panel-\w+)"/g)];
+  assert.deepEqual(tabs.map(t => t[1]), ['true', 'false', 'false', 'false']);
+  const panels = settings.split('<section class="st-panel"').slice(1);
+  assert.equal(panels.length, 4);
+  panels.forEach((panel, i) => {
+    assert.ok(panel.startsWith(` id="${tabs[i][2]}" role="tabpanel"`));
+    assert.equal(panel.split('>')[0].includes('hidden'), i !== 0);
+  });
+  for (const [i, ids] of [
+    ['settings-edit-profile', 'settings-switch-account', 'settings-logout', 'btn-qr-scan-open'],
+    ['st-theme-seg', 'st-display-seg', 'st-cover-toggle', 'st-autoplay-toggle', 'st-preloader-toggle'],
+    ['btn-crate-export', 'btn-crate-import', 'btn-reset-settings'],
+    ['st-tentang-title', 'st-studio-card']
+  ].entries()) {
+    for (const id of ids) assert.ok(panels[i].includes(`id="${id}"`), `${id} is on the correct page`);
   }
 
   // QR login / device section
-  assert.match(mainHtml, /Login &amp; Perangkat/, 'QR login card present in Settings subpage');
+  assert.match(mainHtml, /Login Perangkat/, 'QR login card present in Settings subpage');
   assert.match(mainHtml, /id="btn-qr-scan-open"/, 'camera scan button present');
   assert.match(mainHtml, /id="qr-video"/, 'camera video element present');
   assert.match(mainHtml, /id="btn-qr-upload"/, 'QR image upload button present');
@@ -448,7 +464,8 @@ test('Main.html renders Settings as an in-app subpage (#/settings) with QR login
   assert.match(mainHtml, /id="crate-zip-input"/);
 
   // Reset / danger zone
-  assert.match(mainHtml, /Hapus seluruh data aplikasi dan kembalikan ke kondisi awal\./);
+  assert.match(panels[2], /Danger Zone[\s\S]*secara permanen/);
+  assert.match(mainHtml, /<dialog id="st-reset-dialog"[\s\S]*value="cancel"[^>]*autofocus[\s\S]*value="reset"/);
   assert.match(mainHtml, /id="btn-reset-settings"/, '↺ Reset Entire Crate');
 
   // Credits

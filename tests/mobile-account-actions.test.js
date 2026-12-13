@@ -12,22 +12,19 @@ test('quick-access artist and title have an explicit gap and can shrink safely',
   assert.match(css, /\.disc-quick-sub\s*\{[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis/s);
 });
 
-test('mobile settings account controls follow the sidebar breakpoint and sit below other settings', () => {
-  const settings = html.slice(html.indexOf('id="view-settings"'), html.indexOf('id="playlist-dialog"'));
-  // Account controls are present in the settings profile card (always visible, including mobile).
-  assert.match(settings, /id="settings-switch-account"/);
-  assert.match(settings, /id="settings-logout"/);
-  assert.ok(settings.indexOf('id="settings-switch-account"') < settings.indexOf('id="st-panel-tampilan"'),
-    'account controls appear in the profile/account area before settings sections');
-  // Settings nav/layout is responsive on mobile.
-  assert.match(css, /@media\s*\(max-width:\s*980px\)\s*\{[\s\S]*?\.st-sidenav-nav\s*\{[\s\S]*?flex-direction:\s*row/s);
-  assert.match(css, /@media\s*\(max-width:\s*720px\)\s*\{[\s\S]*?\.st-profile-body\s*\{[\s\S]*?flex-direction:\s*column/s);
+test('account controls stay in the responsive Settings profile card', () => {
+  const account = html.slice(html.indexOf('id="st-panel-account"'), html.indexOf('id="st-panel-personalization"'));
+  for (const id of ['settings-edit-profile', 'settings-switch-account', 'settings-logout']) {
+    assert.ok(account.includes(`id="${id}"`));
+  }
+  assert.match(css, /@container settings \(max-width: 850px\)[\s\S]*?\.st-profile-actions \{ grid-column: 1 \/ -1;/);
+  assert.match(css, /@container settings \(max-width: 520px\)[\s\S]*?\.st-tabs \{ display: grid;/);
 });
 
-test('mobile buttons use the same account picker and confirmed sign-out handlers as desktop', () => {
+test('Settings opens the account picker and confirmed sign-out without sidebar buttons', () => {
   const handlers = {};
   const elements = {};
-  for (const id of ['app-logout', 'settings-logout', 'settings-switch-account']) {
+  for (const id of ['settings-logout', 'settings-switch-account']) {
     elements[id] = { addEventListener: (event, cb) => { handlers[id] = cb; } };
   }
   let switches = 0, logouts = 0;
@@ -42,8 +39,7 @@ test('mobile buttons use the same account picker and confirmed sign-out handlers
   assert.ok(start >= 0 && end > start);
   vm.runInContext(app.slice(start, end), context);
   handlers['settings-logout']();
-  handlers['app-logout']();
   handlers['settings-switch-account']();
-  assert.equal(logouts, 2);
+  assert.equal(logouts, 1);
   assert.equal(switches, 1);
 });

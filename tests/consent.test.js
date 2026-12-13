@@ -78,6 +78,8 @@ const optionalData = {
   'chiroot_theme_v1:user-a': 'light',
   'chiroot_display_v1:user-b': 'cover',
   'chiroot_sidebar_v1:user-a': 'collapsed',
+  'chiroot_disable_preloader_v1:user-a': '1',
+  'chiroot_autoplay_next_v1:user-b': '0',
   'chiroot_played_tracks_v1:user-a': '[{"title":"Private listening history"}]',
   chiroot_pn_seen_v1: '{"note-1":true}',
   chiroot_audio_output_v1: '{"deviceId":"device-secret","label":"Headset"}',

@@ -14,9 +14,8 @@ const vm = require('node:vm');
 //   Change 8 - patch-note fetching stays single-shot (regression pin only; the
 //              production implementation was already correct).
 //
-// Part 1 deliberately changes NO caching behaviour. The last two tests are
-// tripwires that fail if a future diff starts implementing Part 2
-// (Cache-Control / cacheControl / caBustUrl changes) here.
+// Only new immutable profile keys opt into caching. Crate tracks and playlist
+// covers retain their existing upload policy.
 function cut(source, startMarker, endMarker) {
   const start = source.indexOf(startMarker);
   assert.ok(start !== -1, 'missing start marker: ' + startMarker);
@@ -233,7 +232,7 @@ test('Change 4: a cover-removal RPC with ok:false does not orphan the stored obj
 
 test('Change 4: strict cover upload never falls back to PUT/upsert or deletes on conflict', async () => {
   const source = fs.readFileSync('Main.html', 'utf8');
-  const code = cut(source, 'async function caStorageUpload(path, blob, contentType, upsert, strictNoOverwrite)', 'async function caStorageDelete(path)');
+  const code = cut(source, 'async function caStorageUpload(', 'async function caStorageDelete(path)');
   const calls = [];
   const conflict = {
     ok: false,
@@ -638,24 +637,25 @@ test('Change 8: patch notes are fetched once even when scheduled twice at boot',
   assert.equal(fetches, 1, 'the in-flight guard collapses the duplicate boot schedules');
 });
 
-/* ---------------- Part 1 / Part 2 boundary tripwires ---------------- */
-
-test('Part 1 boundary: caStorageUpload adds only the strict overwrite guard, not cache policy', () => {
+test('only strict profile uploads opt into immutable caching and forward cancellation', async () => {
   const html = fs.readFileSync('Main.html', 'utf8');
-  const fn = cut(html, 'async function caStorageUpload(', 'async function caStorageDelete(');
-  assert.match(fn, /async function caStorageUpload\(path, blob, contentType, upsert, strictNoOverwrite\)\s*\{/,
-    'optional argument is only for strict no-overwrite mode');
-  assert.ok(!/cacheControl/i.test(fn), 'no cacheControl parameter');
-  assert.ok(!/Cache-Control/i.test(fn), 'no Cache-Control header');
-});
-
-test('Part 1 boundary: no storage upload gained a caching header', () => {
-  const html = fs.readFileSync('Main.html', 'utf8');
-  const app = fs.readFileSync('js/app.js', 'utf8');
-  for (const [name, src] of [['Main.html', html], ['js/app.js', app]]) {
-    assert.ok(!/cacheControl/i.test(src), name + ': no cacheControl introduced');
-    assert.ok(!/['"]Cache-Control['"]/i.test(src), name + ': no Cache-Control header introduced');
-  }
+  const code = cut(html, 'async function caStorageUpload(', 'async function caStorageDelete(');
+  const requests = [];
+  const ctx = {
+    CHIROOT_CRATE_BUCKET: 'chiroot-crate', caBase: () => 'https://chiroot.test',
+    caFetch: async (url, options) => { requests.push(options); return { ok: true }; }
+  };
+  vm.runInNewContext(code, ctx);
+  const signal = new AbortController().signal;
+  await ctx.caStorageUpload('user/profile/avatar-rev.jpg', FILE, 'image/jpeg', false, true, signal);
+  const upload = requests.shift();
+  assert.match(upload.headers['Cache-Control'], /max-age=31536000, immutable/);
+  assert.equal(upload.signal, signal);
+  assert.equal(upload.headers['x-upsert'], 'false');
+  await ctx.caStorageUpload('user/playlist-cover/one.jpg', FILE, 'image/jpeg', false, true);
+  await ctx.caStorageUpload('user/profile/avatar.jpg', FILE, 'image/jpeg', true);
+  await ctx.caStorageUpload('user/music.mp3', FILE, 'audio/mpeg', false);
+  assert.ok(requests.every(r => !r.headers['Cache-Control']));
 });
 
 test('Part 1 boundary: the bucket and its public URL helper are unchanged', () => {

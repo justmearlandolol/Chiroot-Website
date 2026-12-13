@@ -177,7 +177,9 @@ function caClearUserLocalData(userId) {
     'chiroot_played_tracks_v1',
     'chiroot_theme_v1',
     'chiroot_display_v1',
-    'chiroot_sidebar_v1'
+    'chiroot_sidebar_v1',
+    'chiroot_autoplay_next_v1',
+    'chiroot_disable_preloader_v1'
   ].forEach(function (key) {
     try { localStorage.removeItem(caUserScopedStorageKey(key, id)); } catch (e) {}
   });
@@ -376,6 +378,7 @@ function caRenderAccountList() {
     }
     const name = document.createElement('span');
     name.className = 'account-tile-name';
+    name.setAttribute('data-lang-skip', '');
     name.textContent = String(row.display_name || (row.email ? row.email.split('@')[0] : 'Chiroot account'));
     pick.appendChild(name);
     const state = document.createElement('span');
@@ -577,7 +580,7 @@ async function caAccountActivate(userId) {
       user_id: id,
       email: profile.email || row.email || checked.session.user.email,
       display_name: profile.display_name || row.display_name,
-      pfp: profile.pfp || row.pfp,
+      pfp: checked.profile ? (profile.pfp || '') : row.pfp,
       banner_color: profile.banner_color || row.banner_color,
       saved_at: Date.now()
     });

@@ -194,3 +194,22 @@ create table public.chiroot_patch_notes (
 );
 alter table public.chiroot_patch_notes enable row level security;
 grant all privileges on table public.chiroot_patch_notes to anon, authenticated, service_role;
+
+-- Subset of the existing Supabase Storage schema relevant to profile uploads.
+create schema storage;
+create table storage.buckets (id text primary key, allowed_mime_types text[], file_size_limit bigint);
+insert into storage.buckets select id, array['audio/mpeg', 'image/jpeg', 'image/png'], 26214400
+  from unnest(array['chiroot-crate','chiroot-shared']) as id;
+create table storage.objects (
+  bucket_id text references storage.buckets,
+  name text,
+  metadata jsonb,
+  primary key (bucket_id, name)
+);
+grant usage on schema storage to authenticated, anon;
+grant select, insert, update, delete on storage.objects to authenticated, anon;
+alter table storage.objects enable row level security;
+create policy test_crate_read on storage.objects for select using (bucket_id = 'chiroot-crate');
+create policy test_crate_owner on storage.objects for all to authenticated
+  using (bucket_id = 'chiroot-crate' and split_part(name, '/', 1) = auth.uid()::text)
+  with check (bucket_id = 'chiroot-crate' and split_part(name, '/', 1) = auth.uid()::text);
