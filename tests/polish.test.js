@@ -441,132 +441,205 @@ test('three-dot song menu restores panel on action click, Escape, outside click,
   assert.equal(m1.panel.parentNode, m1.menu);
 });
 
+/* Profile media drafts, confirmed writes and safe replacement. */
 function pfpSetup() {
-  const source = fs.readFileSync('Main.html', 'utf8');
-  const code = [
-    cut(source, 'function caCleanText(value, maxLen) {', 'async function caFetchProfile() {'),
-    cut(source, 'const CHIROOT_PFP_MAX_BYTES = 5 * 1024 * 1024;', 'async function caProcessPfpFile(file) {'),
-    cut(source, 'async function caProfileSave() {', 'function caAskSignOut() {')
-  ].join('\n');
-  const uploads = [], deletes = [], patches = [], gets = [];
-  const imageData = 'iVBORw0KGgoAAAANSUhEUg==';
+  const html = fs.readFileSync('Main.html', 'utf8');
+  const profile = { id: 'user-1', display_name: 'User', email: 'u@example.com', pfp: '', banner_path: null };
+  const events = [];
   const ctx = {
+    crypto: globalThis.crypto, Blob, DOMException, clearTimeout, setTimeout,
     CHIROOT_CRATE_BUCKET: 'chiroot-crate',
-    RATE_LIMITS: { profileSave: { max: 10, windowMs: 60000 } },
-    consumeClientRateLimit: () => true,
-    ChirootAuth: { session: { user: { id: 'user-1' } }, profile: { id: 'user-1', display_name: 'U', email: 'u@example.com', description: '', banner_color: '#d84a3a', pfp: '' } },
     caBase: () => 'https://supabase.test',
-    caCratePublicUrl: p => 'https://supabase.test/storage/v1/object/public/chiroot-crate/' + p,
-    caStorageUpload: async (path, blob, type) => { uploads.push({ path, type, size: blob.size }); return path; },
-    caStorageDelete: async path => { deletes.push(path); return true; },
-    document: { getElementById: id => (ctx.__els && ctx.__els[id]) || null },
-    caApiCall: async (path, method) => {
-      if (method === 'GET' && path.includes('/rest/v1/playlists')) { gets.push(path); return ctx.__playlistRefs; }
-      return [];
+    ChirootAuth: { session: { user: { id: profile.id } }, profile },
+    caStorageUpload: async (path, blob, type, upsert, strict, signal) => {
+      events.push({ op: 'upload', path, size: blob.size, type, upsert, strict, signal });
     },
-    caUpdateProfile: async fields => { patches.push(fields); return ctx.caSanitizeProfile(Object.assign({}, ctx.ChirootAuth.profile, fields), ctx.ChirootAuth.session.user.id); },
-    caAccountRemember: () => {}, caRenderTopbar: () => {}, caRenderGreeting: () => {},
-    caRenderProfilePreview: () => { ctx.__previewRenders.push(ctx.pfDraft.pfp); },
-    caCloseProfileModal: () => {},
-    caFireHook: (n, p) => { ctx.__hook = [n, p]; ctx.__hooks.push([n, p && p.pfp]); },
-    pfDraft: { name: 'U', email: 'u@example.com', description: '', bannerColor: '#d84a3a', pfp: '' },
-    showToast: m => { ctx.__toasts.push(m); },
-    caProcessPfpFile: async () => 'data:image/jpeg;base64,' + imageData,
-    atob: s => Buffer.from(s, 'base64').toString('binary'),
-    Blob: globalThis.Blob,
-    __playlistRefs: [],
-    __toasts: [],
-    __previewRenders: [],
-    __hooks: [],
-    __els: {}
+    caStorageDelete: async path => { events.push({ op: 'delete', path }); },
+    caApiCall: async (path, method, fields) => {
+      events.push({ op: method, path, fields });
+      if (path.startsWith('/rest/v1/playlists?')) return [];
+      return [{ ...profile, ...fields }];
+    }
   };
+  ctx.window = ctx;
   vm.createContext(ctx);
-  vm.runInContext(code, ctx);
-  return { ctx, uploads, deletes, patches, gets };
+  vm.runInContext(cut(html, 'const caRefreshPromises', 'async function caRefreshAccountSession(') +
+    cut(html, 'function caCratePublicUrl(path)', 'function caLoadImage(url)') +
+    fs.readFileSync('js/profile-media.js', 'utf8'), ctx);
+  const media = ctx.ChirootProfileMedia;
+  const controller = new AbortController();
+  const context = ctx.caCaptureAuthContext();
+  const save = (assets, original = profile) => media.save({
+    context, original, fields: { display_name: 'Updated' }, assets, signal: controller.signal
+  });
+  return { ctx, media, profile, controller, save, events };
 }
 
-test('profile image validation requires matching extension AND MIME type, max 5 MB', () => {
-  const { ctx } = pfpSetup();
-  const f = (name, type, size) => ({ name, type, size: size || 10 });
-  ctx.caValidateProfileImageFile(f('a.png', 'image/png'));
-  ctx.caValidateProfileImageFile(f('a.jpg', 'image/jpeg'));
-  ctx.caValidateProfileImageFile(f('a.jpeg', 'image/jpeg'));
-  ctx.caValidateProfileImageFile(f('a.webp', 'image/webp'));
-  assert.throws(() => ctx.caValidateProfileImageFile(f('a.png', 'image/gif')), /PNG, JPEG/, 'MIME mismatch rejected');
-  assert.throws(() => ctx.caValidateProfileImageFile(f('a.txt', 'image/png')), /PNG, JPEG/, 'extension mismatch rejected');
-  assert.throws(() => ctx.caValidateProfileImageFile(f('a.png', '')), /PNG, JPEG/, 'missing MIME rejected');
-  assert.throws(() => ctx.caValidateProfileImageFile(f('', 'image/png')), /PNG, JPEG/, 'missing extension rejected');
-  assert.throws(() => ctx.caValidateProfileImageFile(f('a.png', 'image/png', 6 * 1024 * 1024)), /5 MB/, 'oversize rejected');
-  assert.throws(() => ctx.caValidateProfileImageFile(null), /Pilih file/);
+const jpeg = new Blob(['photo'], { type: 'image/jpeg' });
+const gif = new Blob(['animation'], { type: 'image/gif' });
+const png = new Blob(['transparent'], { type: 'image/png' });
+const oldBanner = 'user-1/profile/banner-' + 'c'.repeat(32) + '.gif';
+
+test('profile image validation requires matching extension and MIME, with separate 5/15 MiB limits', () => {
+  const { media } = pfpSetup();
+  const f = (name, type, size = 100) => ({ name, type, size });
+  const mb = 1024 * 1024;
+  for (const [name, type] of [['a.png','image/png'], ['a.JPG','image/jpeg'], ['a.jpeg','image/jpeg'], ['a.webp','image/webp']]) {
+    media.validate('avatar', f(name, type, 5 * mb));
+  }
+  for (const file of [f('a.gif','image/gif'), f('a.txt','image/png'), f('a.png',''), f('', 'image/png'), f('a.png','image/jpeg')]) {
+    assert.throws(() => media.validate('avatar', file), /PNG, JPEG/);
+  }
+  media.validate('banner', f('a.gif', 'image/gif', 15 * mb));
+  media.validate('banner', f('a.PNG', 'image/png'));
+  assert.throws(() => media.validate('banner', f('a.png', 'image/gif')), /GIF atau PNG/);
+  assert.throws(() => media.validate('banner', f('a.jpg', 'image/jpeg')), /GIF atau PNG/);
+  assert.throws(() => media.validate('avatar', f('a.png', 'image/png', 5 * mb + 1)), /5 MB/);
+  assert.throws(() => media.validate('banner', f('a.gif', 'image/gif', 15 * mb + 1)), /15 MB/);
+  assert.throws(() => media.validate('avatar', null), /Pilih file/);
+  assert.throws(() => media.validate('avatar', f('empty.png', 'image/png', 0)), /kosong/);
 });
 
-test('profile picture uploads to the user\u2019s own storage folder and saves the URL', async () => {
-  const { ctx, uploads, patches } = pfpSetup();
-  const res = await ctx.caUploadProfilePictureFromDataUrl('data:image/jpeg;base64,' + 'aGk=', {});
-  assert.match(res.path, /^user-1\/profile\/avatar-[a-z0-9-]+\.jpg$/, 'stored under the user\u2019s own folder (storage policy)');
-  assert.equal(uploads.length, 1);
-  assert.equal(uploads[0].type, 'image/jpeg', 'JPEG is accepted by the bucket\u2019s allowed mime types');
-  assert.ok(uploads[0].size > 0, 'a real blob was uploaded');
-  assert.deepEqual(patches.map(p => ({ pfp: p.pfp })), [{ pfp: res.url }], 'profile is patched with the storage URL');
-  assert.match(res.url, /storage\/v1\/object\/public\/chiroot-crate\/user-1\/profile\/avatar-/);
+test('optimization is a local draft; completion and abort both release the worker', async () => {
+  const { ctx, media, controller, events } = pfpSetup();
+  let worker, stopped = 0;
+  ctx.Worker = class {
+    constructor() { worker = this; }
+    postMessage(data) { this.job = data; }
+    terminate() { stopped++; }
+  };
+  const file = new File([gif], 'moving.gif', { type: gif.type });
+  const draft = media.prepare('banner', file, controller.signal);
+  assert.equal(worker.job.limit, 1572864);
+  worker.onmessage({ data: { result: gif } });
+  assert.equal(await draft, gif);
+  assert.equal(stopped, 1);
+  const pending = media.prepare('banner', file, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(stopped, 2);
+  assert.deepEqual(events, [], 'neither selection touched Storage or profiles');
 });
 
-test('a failed profile PATCH cleans up the just-uploaded object (no orphans)', async () => {
-  const { ctx, uploads, deletes, patches } = pfpSetup();
-  ctx.caUpdateProfile = async () => { throw new Error('RLS denied'); };
-  await assert.rejects(() => ctx.caUploadProfilePictureFromDataUrl('data:image/jpeg;base64,' + 'aGk=', {}));
-  assert.equal(uploads.length, 1);
-  assert.equal(deletes.length, 1, 'the uploaded object is removed again');
-  assert.deepEqual(patches.map(p => ({ pfp: p.pfp })), [], 'no profile update persisted after the failure');
+test('oversized or wrong-format optimization results never reach storage', async () => {
+  const { save, events } = pfpSetup();
+  for (const [kind, type, max] of [['avatar','image/jpeg',512000], ['avatar','image/png',512000],
+    ['banner','image/gif',1572864], ['banner','image/png',1048576]]) {
+    await assert.rejects(save({ [kind]: new Blob([new Uint8Array(max + 1)], { type }) }), /melebihi batas/);
+  }
+  await assert.rejects(save({ avatar: gif }), /tidak valid/);
+  await assert.rejects(save({ banner: jpeg }), /tidak valid/);
+  assert.deepEqual(events, []);
 });
 
-test('replacing a picture deletes the old file only when unreferenced and owned', async () => {
-  const { ctx, deletes, gets } = pfpSetup();
-  const oldUrl = 'https://supabase.test/storage/v1/object/public/chiroot-crate/user-1/profile/avatar-old.jpg';
-  ctx.__playlistRefs = []; // not referenced by any playlist snapshot
-  await ctx.caUploadProfilePictureFromDataUrl('data:image/jpeg;base64,' + 'aGk=', { oldPfp: oldUrl });
-  assert.equal(gets.length, 1, 'playlists.creator_image snapshot check ran');
-  assert.deepEqual(deletes, ['user-1/profile/avatar-old.jpg'], 'unreferenced old avatar removed');
-
-  deletes.length = 0; gets.length = 0;
-  ctx.__playlistRefs = [{ id: 'p1' }]; // a playlist still shows this picture
-  await ctx.caUploadProfilePictureFromDataUrl('data:image/jpeg;base64,' + 'aGk=', { oldPfp: oldUrl });
-  assert.deepEqual(deletes, [], 'referenced old avatar kept');
-
-  deletes.length = 0;
-  ctx.caApiCall = async () => { throw new Error('offline'); };
-  await ctx.caUploadProfilePictureFromDataUrl('data:image/jpeg;base64,' + 'aGk=', { oldPfp: oldUrl });
-  assert.deepEqual(deletes, [], 'failed reference check keeps the old file');
-
-  deletes.length = 0;
-  const foreignUrl = 'https://supabase.test/storage/v1/object/public/chiroot-crate/user-2/profile/avatar-x.jpg';
-  ctx.__playlistRefs = [];
-  await ctx.caUploadProfilePictureFromDataUrl('data:image/jpeg;base64,' + 'aGk=', { oldPfp: foreignUrl });
-  assert.deepEqual(deletes, [], 'files outside the user\u2019s own folder are never touched');
-  assert.ok(ctx.caOwnPfpStoragePathFromUrl('data:image/png;base64,xx') === null, 'data URLs have no storage object');
+test('profile media is uploaded once per fresh key, then committed together with guarded old references', async () => {
+  const { ctx, profile, events, save, controller } = pfpSetup();
+  const avatar = 'user-1/profile/avatar-mx16f6e7-wyr99i.jpg';
+  profile.pfp = ctx.caCratePublicUrl(avatar);
+  profile.banner_path = oldBanner;
+  const updated = await save({ avatar: jpeg, banner: gif });
+  assert.deepEqual(events.map(e => e.op), ['upload','upload','PATCH','delete','GET','delete']);
+  const [photo, banner, patch] = events;
+  assert.match(photo.path, /^user-1\/profile\/avatar-[a-f0-9]{32}\.jpg$/);
+  assert.match(banner.path, /^user-1\/profile\/banner-[a-f0-9]{32}\.gif$/);
+  assert.equal(photo.type, jpeg.type);
+  assert.equal(banner.type, gif.type);
+  for (const upload of [photo, banner]) {
+    assert.ok(upload.size > 0 && upload.strict && !upload.upsert);
+    assert.equal(upload.signal, controller.signal);
+  }
+  const filter = new URL(patch.path, ctx.caBase()).searchParams;
+  assert.equal(filter.get('id'), 'eq.user-1');
+  assert.equal(filter.get('pfp'), 'eq.' + profile.pfp);
+  assert.equal(filter.get('banner_path'), 'eq.' + oldBanner);
+  assert.equal(updated.pfp, ctx.caCratePublicUrl(photo.path));
+  assert.equal(updated.banner_path, banner.path);
+  assert.equal(updated.display_name, 'Updated');
+  assert.equal(events[3].path, oldBanner);
+  assert.ok(events[4].path.includes('creator_image=eq.'));
+  assert.equal(events[5].path, avatar);
+  events.length = 0;
+  await save({});
+  assert.deepEqual(Object.keys(events[0].fields), ['display_name'], 'name-only changes do not rewrite media');
 });
 
-test('clicking the avatar runs validate -> upload -> profile update -> UI refresh', async () => {
-  const { ctx, uploads, patches } = pfpSetup();
-  const url = await ctx.caChangeProfilePictureFromFile({ name: 'me.png', type: 'image/png', size: 100 });
-  assert.match(url, /chiroot-crate\/user-1\/profile\/avatar-/);
-  assert.equal(patches.length, 1);
-  assert.match(ctx.ChirootAuth.profile.pfp, /avatar-/);
-  assert.equal(ctx.pfDraft.pfp, url);
-  assert.deepEqual(ctx.__hook[0], 'onProfileUpdated');
-  assert.equal(uploads.length, 1);
+test('onboarding creates one profile after upload and does not PATCH a non-existent row', async () => {
+  const { events, save } = pfpSetup();
+  const result = await save({ avatar: png }, null);
+  assert.match(result.pfp, /\/user-1\/profile\/avatar-[0-9a-f]{32}\.png$/);
+  assert.deepEqual(events.map(e => e.op), ['upload', 'POST']);
+  assert.equal(events[1].fields.id, 'user-1');
+});
 
-  ctx.__toasts.length = 0;
-  await ctx.caChangeProfilePictureFromFile({ name: 'x.gif', type: 'image/gif', size: 10 });
-  assert.match(ctx.__toasts[ctx.__toasts.length - 1], /Gagal mengganti foto/);
-  assert.equal(uploads.length, 1, 'invalid file never reaches storage');
+test('a failed second upload cleans the confirmed first upload, never the conflicting key or old media', async () => {
+  const { ctx, events, save, profile } = pfpSetup();
+  profile.banner_path = oldBanner;
+  const upload = ctx.caStorageUpload;
+  ctx.caStorageUpload = async (...args) => {
+    if (args[2] === gif.type) throw new Error('conflict');
+    await upload(...args);
+  };
+  await assert.rejects(save({ avatar: jpeg, banner: gif }), /conflict/);
+  assert.deepEqual(events.map(e => e.op), ['upload', 'delete']);
+  assert.equal(events[1].path, events[0].path);
+  assert.equal(profile.banner_path, oldBanner);
+});
 
-  ctx.__toasts.length = 0;
-  ctx.ChirootAuth.profile = null;
-  const r = await ctx.caChangeProfilePictureFromFile({ name: 'me.png', type: 'image/png', size: 10 });
-  assert.equal(r, null, 'guests cannot change a profile picture');
-  assert.match(ctx.__toasts[ctx.__toasts.length - 1], /Login/);
-  assert.equal(uploads.length, 1);
+test('an unconfirmed PATCH rechecks the profile before cleaning up; a lost success is not rolled back', async () => {
+  const { ctx, events, save, profile } = pfpSetup();
+  profile.banner_path = oldBanner;
+  ctx.caUpdateProfile = async () => null;
+  await assert.rejects(save({ banner: png }));
+  assert.deepEqual(events.map(e => e.op), ['upload','GET','delete']);
+  assert.equal(events[2].path, events[0].path);
+  events.length = 0;
+  let committed;
+  ctx.caUpdateProfile = async fields => { committed = { ...profile, ...fields }; throw new Error('lost response'); };
+  ctx.caFetchProfile = async () => committed;
+  assert.equal((await save({ banner: png })).banner_path, events[0].path);
+  assert.equal(events[1].path, oldBanner);
+  events.length = 0;
+  ctx.caFetchProfile = async () => { throw new Error('offline'); };
+  await assert.rejects(save({ banner: png }));
+  assert.deepEqual(events.map(e => e.op), ['upload'], 'both objects survive an ambiguous commit');
+});
+
+test('removal never touches foreign objects, referenced avatar snapshots, or paths whose references could not be checked', async () => {
+  const { ctx, profile, events, save, media } = pfpSetup();
+  profile.pfp = ctx.caCratePublicUrl('user-2/profile/avatar-foreign.jpg');
+  profile.banner_path = oldBanner.replace('user-1', 'user-2');
+  const updated = await save({ avatar: null, banner: null });
+  assert.deepEqual(events.map(e => e.op), ['PATCH']);
+  assert.equal(updated.pfp, '');
+  assert.equal(updated.banner_path, null);
+  assert.equal(media.ownPath('avatar', 'data:image/png;base64,xx', profile.id), null);
+  assert.equal(media.ownPath('banner', 'user-1/profile/../music.mp3', profile.id), null);
+  profile.pfp = ctx.caCratePublicUrl('user-1/profile/avatar-old.jpg');
+  const call = ctx.caApiCall;
+  for (const refs of [[{ id: 'playlist' }], null]) {
+    ctx.caApiCall = async (...args) => {
+      if (!args[0].startsWith('/rest/v1/playlists?')) return call(...args);
+      if (!refs) throw new Error('offline');
+      return refs;
+    };
+    await save({ avatar: null });
+    assert.ok(!events.some(e => e.op === 'delete'));
+  }
+});
+
+test('cancelled uploads and account switches cannot publish another user’s draft', async () => {
+  const { ctx, save, events, controller } = pfpSetup();
+  const pending = save({ avatar: jpeg });
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.deepEqual(events.map(e => e.op), ['upload','delete']);
+  const second = pfpSetup();
+  const saving = second.save({ avatar: jpeg, banner: gif });
+  second.ctx.ChirootAuth.session.user.id = 'user-2';
+  await assert.rejects(saving, /Akun berubah/);
+  assert.deepEqual(second.events.map(e => e.op), ['upload']);
+  ctx.ChirootAuth.session = null;
+  await assert.rejects(save({ avatar: jpeg }), /Akun berubah/);
 });
 
 test('caSanitizeProfile preserves both https storage URLs and data URLs while rejecting unsafe values', () => {
@@ -587,41 +660,6 @@ test('caSanitizeProfile preserves both https storage URLs and data URLs while re
   assert.equal(ctx.caSanitizeProfile({ id: 'user-1', pfp: 'http://insecure.example/a.jpg' }, 'user-1').pfp, '');
   assert.equal(ctx.caSanitizeProfile({ id: 'user-1', pfp: 'javascript:alert(1)' }, 'user-1').pfp, '');
   assert.equal(ctx.caSanitizeProfile({ id: 'user-1', pfp: 'https://bad.example/"onerror="1' }, 'user-1').pfp, '');
-});
-
-test('custom pfp renders immediately before storage upload finishes, rolls back on failure, and coordinates with caProfileSave', async () => {
-  const { ctx, patches } = pfpSetup();
-  let releaseUpload;
-  ctx.caStorageUpload = () => new Promise(resolve => { releaseUpload = () => resolve('ok'); });
-  ctx.__els = {
-    'pf-name': { value: 'Arlando type', focus() {} },
-    'pf-email': { value: 'arlando.1703014@bpkpenabur.sch.id', focus() {} },
-    'pf-desc': { value: '' },
-    'pf-save': { disabled: false, textContent: 'Simpan Profil' }
-  };
-
-  const pendingChange = ctx.caChangeProfilePictureFromFile({ name: 'pfp.png', type: 'image/png', size: 120 });
-  await new Promise(resolve => setImmediate(resolve));
-
-  assert.match(ctx.pfDraft.pfp, /^data:image\/jpeg;base64,/);
-  assert.match(ctx.ChirootAuth.profile.pfp, /^data:image\/jpeg;base64,/);
-  assert.equal(ctx.__hooks.length, 1);
-  assert.match(ctx.__hooks[0][1], /^data:image\/jpeg;base64,/);
-
-  const pendingSave = ctx.caProfileSave();
-  releaseUpload();
-  const finalUrl = await pendingChange;
-  await pendingSave;
-
-  assert.match(finalUrl, /^https:\/\/supabase\.test\/storage\/v1\/object\/public\/chiroot-crate\/user-1\/profile\/avatar-/);
-  assert.equal(ctx.ChirootAuth.profile.pfp, finalUrl);
-  assert.equal(ctx.pfDraft.pfp, finalUrl);
-  assert.equal(patches[patches.length - 1].pfp, finalUrl);
-
-  const prevUrl = finalUrl;
-  ctx.caStorageUpload = async () => { throw new Error('network down'); };
-  const failed = await ctx.caChangeProfilePictureFromFile({ name: 'next.png', type: 'image/png', size: 120 });
-  assert.equal(failed, null);
-  assert.equal(ctx.ChirootAuth.profile.pfp, prevUrl);
-  assert.equal(ctx.pfDraft.pfp, prevUrl);
+  assert.equal(ctx.caSanitizeProfile({ id: 'user-1', banner_path: oldBanner }, 'user-1').banner_path, oldBanner);
+  assert.equal(ctx.caSanitizeProfile({ id: 'user-1', banner_path: 'https://bad.test/a.png' }, 'user-1').banner_path, null);
 });

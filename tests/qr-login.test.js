@@ -490,6 +490,12 @@ function setupAppSettingsScanner(opts) {
 
   const els = {};
   const getEl = id => els[id] || (els[id] = makeEl({ id }));
+  const tabs = ['account', 'personalization', 'data', 'tentang'].map(id => {
+    const tab = getEl('st-tab-' + id);
+    tab.setAttribute('aria-controls', 'st-panel-' + id);
+    return tab;
+  });
+  getEl('st-tabs').querySelectorAll = () => tabs;
   getEl('qr-scanner-panel').hidden = true;
   getEl('qr-approve-card').hidden = true;
   getEl('qr-video').readyState = 4;
@@ -549,7 +555,7 @@ function setupAppSettingsScanner(opts) {
     },
     navigator: {
       mediaDevices: {
-        getUserMedia: async () => fakeStream
+        getUserMedia: opts.getUserMedia || (async () => fakeStream)
       }
     },
     history: {
@@ -557,6 +563,13 @@ function setupAppSettingsScanner(opts) {
     },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     ChirootQR: QR,
+    ChirootProfileView: {
+      renderAccount(profile, email) {
+        getEl('st-profile-name').textContent = profile.display_name;
+        getEl('st-profile-email').textContent = email;
+      },
+      picture() {}
+    },
     ChirootAuth: {
       session: { access_token: 'scanner-jwt', user: { id: 'scanner-u1', email: 'scanner@chiroot.dev' } },
       profile: { id: 'scanner-u1', display_name: 'Arlando' },
@@ -651,7 +664,8 @@ test('Main.html #/settings subpage switches views in-app, scans QR via camera, s
   assert.equal(settingsView.classList.contains('active'), true, '#/settings subpage is active');
   assert.equal(homeView.classList.contains('active'), false, '#/home is hidden');
   assert.equal(settingsNav.classList.contains('active'), true, 'Settings navbar button highlighted');
-  assert.equal(app.getEl('st-account').textContent, 'Arlando (scanner@chiroot.dev)');
+  assert.equal(app.getEl('st-profile-name').textContent, 'Arlando');
+  assert.equal(app.getEl('st-profile-email').textContent, 'scanner@chiroot.dev');
 
   // Click "Buka Kamera untuk Scan"
   app.getEl('btn-qr-scan-open').click();
@@ -679,6 +693,45 @@ test('Main.html #/settings subpage switches views in-app, scans QR via camera, s
   assert.equal(app.getEl('qr-approve-card').hidden, true);
   assert.ok(app.toasts.includes('Login QR disetujui ✓'));
   assert.match(app.getEl('qr-scan-status').textContent, /Berhasil! Chiroot TV/);
+});
+
+test('Settings keeps one active page, stops the scanner when leaving Akun and reopens on Akun', async () => {
+  const app = setupAppSettingsScanner({ hash: '#/settings' });
+  const assertSelected = selected => {
+    for (const id of ['account', 'personalization', 'data', 'tentang']) {
+      const tab = app.getEl('st-tab-' + id);
+      assert.equal(tab.getAttribute('aria-selected'), String(id === selected));
+      assert.equal(tab.classList.contains('is-active'), id === selected);
+      assert.equal(tab.tabIndex, id === selected ? 0 : -1);
+      assert.equal(app.getEl('st-panel-' + id).hidden, id !== selected);
+    }
+  };
+  assertSelected('account');
+  app.getEl('btn-qr-scan-open').click();
+  await drain();
+  app.getEl('st-tab-personalization').click();
+  assert.equal(app.getTrackStoppedCount(), 1);
+  assertSelected('personalization');
+  app.getEl('st-tab-personalization')._listeners.keydown[0]({ key: 'ArrowRight', preventDefault() {} });
+  assertSelected('data');
+  app.getEl('st-tab-tentang').click();
+  assertSelected('tentang');
+  app.navigateTo('#/home');
+  app.navigateTo('#/settings');
+  assertSelected('account');
+});
+
+test('late camera permission cannot reopen a canceled scan after switching pages', async () => {
+  let resolve, stopped = 0;
+  const pending = new Promise(r => { resolve = r; });
+  const app = setupAppSettingsScanner({ hash: '#/settings', getUserMedia: () => pending });
+  app.getEl('btn-qr-scan-open').click();
+  app.getEl('st-tab-data').click();
+  app.getEl('st-tab-account').click();
+  resolve({ getTracks: () => [{ stop: () => stopped++ }] });
+  await drain();
+  assert.equal(stopped, 1);
+  assert.equal(app.getEl('qr-scanner-panel').hidden, true);
 });
 
 test('leaving #/settings subpage stops an active camera stream and deep-link ?qr= auto-opens Settings approval', async () => {

@@ -2,12 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
-// Sidebar footer (Ganti Akun / Logout) must never be hidden behind the fixed
-// persistent player bar or unreachable on short viewports:
-//  - the persistent player compensation applies to the sidebar too,
-//  - the sidebar scrolls internally instead of overflowing invisibly,
-//  - Ganti Akun + Logout share one compact row (no extra vertical space),
-//  - both buttons keep their ids so the existing JS bindings still work.
 const css = () => fs.readFileSync('css/app.css', 'utf8');
 const html = () => fs.readFileSync('Main.html', 'utf8');
 const js = () => fs.readFileSync('js/app.js', 'utf8');
@@ -32,25 +26,33 @@ test('sidebar scrolls internally on short viewports instead of clipping the foot
   assert.match(sheet, /\.app-sidebar > \* \{\s*flex-shrink: 0;/, 'content keeps its natural height and scrolls');
 });
 
-test('Ganti Akun and Logout share one compact footer row with working bindings', () => {
+test('sidebar footer keeps the editable profile without account or appearance controls', () => {
   const doc = html();
-  const footer = doc.slice(doc.indexOf('app-sidebar-footer'), doc.indexOf('</aside>'));
-  assert.match(footer, /class="app-footer-actions"/);
-  assert.match(footer, /id="app-switch-account"/);
-  assert.match(footer, /id="app-logout"/);
-  assert.match(footer, /Ganti Akun/);
-  // compact: the two buttons sit inside one row, not stacked as separate blocks
-  const row = footer.slice(footer.indexOf('app-footer-actions'));
-  assert.ok(row.indexOf('id="app-logout"') < row.indexOf('</div>'), 'both buttons live in the same row');
-  // JS bindings unchanged
-  const code = js();
-  assert.match(code, /\$\('app-switch-account'\)/);
-  assert.match(code, /\$\('app-logout'\)/);
+  const sidebar = doc.slice(doc.indexOf('<aside class="app-sidebar"'), doc.indexOf('</aside>'));
+  const footer = sidebar.slice(sidebar.indexOf('class="app-sidebar-footer"'));
+  assert.match(footer, /class="app-sidebar-footer">\s*<div class="app-profile">/);
+  for (const field of ['avatar', 'name', 'mail']) {
+    assert.ok(footer.includes(`id="app-profile-${field}"`));
+  }
+  assert.match(js(), /querySelector\('\.app-sidebar-footer \.app-profile'\)/);
+  assert.doesNotMatch(footer, /<button\b|<svg\b/);
+  assert.doesNotMatch(sidebar, /app-switch-account|app-logout|app-footer-actions|app-theme-toggle|data-theme-value/);
+  assert.doesNotMatch(css(), /\.app-(?:footer-actions|logout|theme-toggle)/);
 });
 
-test('compact footer styling: single grid row, no stacked margins', () => {
+test('Settings still offers light, dark and system themes', () => {
+  const doc = html();
+  const start = doc.indexOf('id="st-theme-seg"');
+  const themes = doc.slice(start, doc.indexOf('</div>', start));
+  for (const theme of ['light', 'dark', 'system']) {
+    assert.ok(themes.includes(`data-value="${theme}"`));
+  }
+  assert.match(js(), /bindSeg\(\$\('st-theme-seg'\)/);
+});
+
+test('a collapsed desktop sidebar leaves no column when mobile navigation takes over', () => {
   const sheet = css();
-  assert.match(sheet, /\.app-footer-actions \{[^}]*grid-template-columns: 1fr 1fr;/, 'two half-width buttons');
-  assert.match(sheet, /\.app-footer-actions \.app-logout \{[^}]*margin-top: 0;/, 'no leftover stacked margin');
-  assert.match(sheet, /\.app-footer-actions \.app-logout-label \{[^}]*text-overflow: ellipsis;/, 'labels never overflow the row');
+  const mobile = sheet.slice(sheet.indexOf('@media (max-width: 900px)'));
+  assert.match(mobile, /html\[data-sidebar='collapsed'\] \.app-shell \{\s*grid-template-columns: 1fr;/);
+  assert.match(mobile, /\.app-sidebar \{\s*display: none;/);
 });

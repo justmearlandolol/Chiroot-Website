@@ -92,7 +92,100 @@
     'Reverb aktif': 'Reverb on',
     'Reverb nonaktif': 'Reverb off',
     'Akun aktif dilepas dari daftar (kamu tetap login di akun itu).': 'Active account removed from the list (you stay signed in to it).',
-    'Akun dilepas dari daftar.': 'Account removed from the list.'
+    'Akun dilepas dari daftar.': 'Account removed from the list.',
+    'Pengaturan': 'Settings',
+    'Login Perangkat': 'Device Sign-In',
+    'Pindai kode QR dari halaman login Chiroot di perangkat lain.': 'Scan the QR code shown on another device’s Chiroot login screen.',
+    'Buka Kamera': 'Open Camera',
+    'Tutup Kamera': 'Close Camera',
+    'Ganti Kamera': 'Switch Camera',
+    'Pilih Gambar QR': 'Choose QR Image',
+    'Arahkan kamera ke QR Code pada layar Chiroot TV atau perangkat tujuan.': 'Point your camera at the QR code on Chiroot TV or the target device.',
+    'Konfirmasi Keamanan Login Perangkat': 'Device Sign-In Security Check',
+    'Perangkat tujuan': 'Target device',
+    'Kode keamanan layar': 'Screen security code',
+    'Akun yang masuk': 'Account signing in',
+    'Pastikan Kode Keamanan 4 karakter di atas sama persis dengan yang tampil di layar perangkat tujuan. Jangan setujui jika kamu tidak sedang meminta login sendiri.': 'Make sure the 4-character security code above matches the screen on the target device. Do not approve unless you requested this sign-in yourself.',
+    'Tolak / Batal': 'Decline / Cancel',
+    'Setujui & Masuk': 'Approve & Sign In',
+    'Latar & Tampilan': 'Background & Appearance',
+    'Pilih tema Chiroot atau ikuti tema perangkatmu.': 'Choose Chiroot’s theme or follow your device setting.',
+    'Gelap': 'Dark',
+    'Terang': 'Light',
+    'Sistem': 'System',
+    'Tema gelap': 'Dark theme',
+    'Tema terang': 'Light theme',
+    'Tema sistem': 'System theme',
+    'Pemutaran': 'Playback',
+    'Mode Pemutar': 'Player Mode',
+    'Mode tampilan pemutar': 'Player display mode',
+    'Cover Art di Pemutar': 'Cover Art in Player',
+    'Tampilkan sampul lagu di tampilan pemutar.': 'Show album artwork in the player view.',
+    'Tampilkan cover art di pemutar': 'Show cover art in player',
+    'Putar Otomatis': 'Auto Play',
+    'Putar lagu berikutnya secara otomatis.': 'Play the next song automatically.',
+    'Putar lagu berikutnya secara otomatis': 'Play the next song automatically',
+    'Lewati animasi pembuka agar Chiroot terasa lebih cepat saat dibuka.': 'Skip the optional intro animation so Chiroot opens faster.',
+    'penyimpanan preferensi': 'preference storage',
+    'Backup Koleksi': 'Collection Backup',
+    'Export koleksi': 'Export collection',
+    'Simpan semua lagu crate ke satu file ZIP.': 'Save all crate songs into a single ZIP file.',
+    'Import koleksi': 'Import collection',
+    'Pulihkan lagu dari file ZIP backup Chiroot.': 'Restore songs from a Chiroot ZIP backup.',
+    'Hapus semua lagu dari crate akun ini secara permanen. Ekspor backup terlebih dahulu.': 'Permanently delete every song from this account’s crate. Export a backup first.',
+    'Reset Seluruh Crate': 'Reset Entire Crate',
+    'Hapus seluruh crate?': 'Delete entire crate?',
+    'Semua lagu di crate akun ini akan dihapus, termasuk audio dan sampul yang tidak dipakai lagi. Tindakan ini tidak bisa dibatalkan.': 'Every song in this account’s crate will be deleted, along with unused audio and cover files. This action cannot be undone.',
+    'Hapus seluruh crate': 'Delete entire crate',
+    'Tentang Chiroot': 'About Chiroot',
+    'Buka Studio Katalog': 'Open Catalog Studio',
+    'Panel Admin lengkap': 'Full Admin Panel',
+    'Nama tampilan': 'Display name',
+    'Foto profil': 'Profile photo',
+    'PNG, JPG, WebP · maks. 5 MB': 'PNG, JPG, WebP · max 5 MB',
+    'GIF animasi atau PNG · maks. 15 MB': 'Animated GIF or PNG · max 15 MB',
+    'Pilih': 'Choose',
+    'Pilih foto profil': 'Choose profile photo',
+    'Hapus foto profil': 'Remove profile photo',
+    'Pilih banner': 'Choose banner',
+    'Hapus banner': 'Remove banner',
+    'Progres foto profil': 'Profile photo progress',
+    'Progres banner': 'Banner progress',
+    'Batalkan': 'Cancel',
+    'Urungkan': 'Undo',
+    'Batalkan unggahan': 'Cancel upload',
+    'Mengunggah…': 'Uploading…',
+    'Menyimpan…': 'Saving…',
+    'Menyimpan perubahan…': 'Saving changes…',
+    'Gambar dioptimalkan otomatis. Foto dan banner tersimpan di penyimpanan publik dan bisa dilihat oleh siapa pun yang punya tautannya.': 'Images are optimized automatically. Profile photos and banners are stored in public storage and viewable by anyone with the link.',
+    'Bio, email profil & warna banner': 'Bio, profile email & banner color',
+    'Ceritakan sedikit tentang dirimu…': 'Tell a little about yourself…',
+    'Email profil': 'Profile email',
+    'Tidak mengubah email login Google.': 'Does not change your Google sign-in email.',
+    'Warna latar banner': 'Banner background color',
+    'Memeriksa gambar…': 'Checking image…',
+    'Menyiapkan foto…': 'Preparing photo…',
+    'Mengoptimalkan foto…': 'Optimizing photo…',
+    'Menyiapkan animasi…': 'Preparing animation…',
+    'Mengoptimalkan frame GIF…': 'Optimizing GIF frames…',
+    'Menyesuaikan palet warna…': 'Optimizing color palette…',
+    'Menyesuaikan resolusi GIF…': 'Adjusting GIF resolution…',
+    'Mengoptimalkan PNG…': 'Optimizing PNG…',
+    'Mengompresi ulang tanpa mengurangi resolusi…': 'Recompressing without reducing resolution…',
+    'Menyesuaikan resolusi PNG…': 'Adjusting PNG resolution…',
+    'Siap diunggah saat disimpan.': 'Ready to upload when saved.',
+    'Akan dihapus saat disimpan.': 'Will be removed when saved.',
+    'Terunggah. Menunggu konfirmasi profil…': 'Uploaded. Waiting for profile confirmation…',
+    'Belum disimpan. Siap dicoba lagi.': 'Not saved yet. Ready to retry.',
+    'Profil berhasil disimpan.': 'Profile saved.',
+    'Profil belum tersimpan. Periksa koneksi dan coba lagi.': 'Profile could not be saved. Check your connection and try again.',
+    'Unggahan dibatalkan. Foto dan banner belum diubah.': 'Upload canceled. Photo and banner were not changed.',
+    'Isi nama tampilan dengan 1–60 karakter.': 'Enter a display name between 1 and 60 characters.',
+    'Email profil tidak valid.': 'Invalid profile email.',
+    'Perubahan belum tersinkron ke akun. Periksa koneksi dan coba lagi.': 'Changes have not synced to your account yet. Check your connection and try again.',
+    'Crate berhasil dikosongkan.': 'Crate emptied.',
+    'Crate belum sepenuhnya dihapus. Periksa koneksi dan coba lagi.': 'Crate was not completely cleared. Check your connection and try again.',
+    'Tunggu hingga proses koleksi selesai.': 'Wait until the current collection task finishes.'
   };
 
   var PREFIXES = [
@@ -108,7 +201,9 @@
     ['Ganti akun gagal (', 'Account switch failed ('],
     ['Memindahkan ', 'Moving '],
     ['Tap Play lagi \u2013 browser blok autoplay ', 'Tap Play again \u2014 browser blocked autoplay '],
-    ['Lepas ', 'Remove ']
+    ['Lepas ', 'Remove '],
+    ['Bergabung sejak ', 'Joined '],
+    ['Asli: ', 'Original: ']
   ];
 
   var SUFFIXES = [
@@ -116,7 +211,8 @@
   ];
 
   var REGEXES = [
-    [/(\d[\d.,]*)\s*kali diputar\s*\u2022\s*(\d[\d.,]*)\s*menit/g, '$1 plays \u2022 $2 min']
+    [/(\d[\d.,]*)\s*kali diputar\s*\u2022\s*(\d[\d.,]*)\s*menit/g, '$1 plays \u2022 $2 min'],
+    [/\u2192\s*Hasil:\s*/g, '\u2192 Optimized: ']
   ];
 
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEXTAREA: 1, CODE: 1, PRE: 1, TEMPLATE: 1 };
@@ -215,6 +311,10 @@
   function onMutations(muts) {
     for (var i = 0; i < muts.length; i++) {
       var mu = muts[i];
+      // A profile name or bio may itself match a dictionary entry. textContent
+      // replacements add a text node directly, bypassing walk's element guard.
+      var owner = mu.target.nodeType === 1 ? mu.target : mu.target.parentElement;
+      if (owner && owner.closest('[data-lang-skip]')) continue;
       if (mu.type === 'childList') {
         for (var j = 0; j < mu.addedNodes.length; j++) walk(mu.addedNodes[j]);
       } else if (mu.type === 'characterData') {

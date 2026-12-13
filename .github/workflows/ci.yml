@@ -125,6 +125,10 @@ jobs:
         env:
           PGPASSWORD: ci-only-password
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/profiles_rls.sql
+      - name: Test owner-scoped profile images and crate upload limits
+        env:
+          PGPASSWORD: ci-only-password
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d chiroot_test < tests/sql/profile_media.sql
       - name: Test core songs and user-settings ACLs
         env:
           PGPASSWORD: ci-only-password

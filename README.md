@@ -9,7 +9,7 @@ Lima bagian utama di `Main.html` (sidebar + bottom nav):
 | **Discover** | Landing default. Hero lagu pilihan, Quick Picks, Mixes, **Made for you**, Artists, New Releases, daftar dengan sort + pagination. |
 | **Search** | Riwayat pencarian akun (`search_history`), tab All/Songs/Artists/Albums/Playlists, status "sudah ada di playlist" (centang hijau dari RPC `playlist_my_song_ids`). |
 | **Library** | Tab **Liked** dan **Playlists** dalam satu tampilan. |
-| **Settings** | Tema, bahasa, mode tampilan, kartu pintu masuk Admin Studio. |
+| **Settings** | Empat halaman: **Akun** (profil, foto/banner, ganti akun, logout, QR login), **Personalization** (tema, pemutar, preloader), **Data & Backup** (export/import ZIP, reset crate), **Tentang** (kredit & Admin Studio khusus admin). |
 | **Admin Studio** | Hanya untuk admin: upload/edit/hapus lagu katalog (`panel-gramo-7xk4q.html` + `#/studio`). |
 
 - **Produksi:** https://chiroots.vercel.app — deploy otomatis dari `main` via Vercel
@@ -42,7 +42,11 @@ Lima bagian utama di `Main.html` (sidebar + bottom nav):
 │   ├── Search.js               # Pencarian crate
 │   ├── report.js               # Laporan statistik (Recap)
 │   ├── paper.js                # Dekorasi halaman exe.html
-│   ├── app.js                  # Modul utama: router/tema/Discover/Search/Library/publish
+│   ├── app.js                  # Modul utama: router/tema/Discover/Search/Library/Settings
+│   ├── profile-media.js        # Validasi, worker optimasi, dan simpan foto/banner profil
+│   ├── profile-editor.js       # Pratinjau akun Settings & dialog Edit Profil
+│   ├── profile-image-worker.js # Worker optimasi gambar (Gifsicle WASM + Oxipng WASM)
+│   ├── vendor/                 # Codec WASM lokal + lisensi/sumber untuk worker profil
 │   ├── studio.js               # Admin Studio: katalog, upload MP3+cover, hapus lagu
 │   ├── discord-rpc.js          # Discord Rich Presence bridge (→ companion/)
 │   └── welcome.js              # Logika welcome.html
