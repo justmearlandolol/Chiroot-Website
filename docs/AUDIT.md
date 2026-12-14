@@ -25,7 +25,7 @@ Referensi `chiroot.netlify.app` yang ditemukan di kode adalah **sisa hosting lam
 - **Auth** → Google OAuth via Supabase (PKCE + popup, backup verifier, multi-account di `chiroot_accounts`, sesi di `CHIROOT_AUTH_KEY`). Semua di `Main.html`.
 - **Lainnya:** rate limit client (`gramophone_rate_limit_v1`), patch notes (`PN_KEY`), autofill YouTube (thumbnail `i.ytimg.com`), lyrics (`lrclib.net`), artwork (`i.scdn.co`), Bluetooth picker (`requestPermission` — di-handle graceful bila browser tak mendukung), share poster (SVG, dipangkas dari cover), Backup & Restore ZIP, Recap statistik, switch account, top-up/di UI tercatat di CSP Supabase `astuagdezahmuuwjoghf.supabase.co`.
 
-**Fitur yang aman dari perpindahan aset:** Top 5 "Song of the Month" (audio demo di `audio/`, cover di `assets/covers/`) di-upload ulang ke Supabase saat user login menambahkannya — jadi path repo hanya memengaruhi mode guest & fetch awal.
+**Aset audio & cover:** Media lama di `audio/` dan `assets/covers/` tetap dipertahankan sebagai aset proyek. Perubahan discovery UI tidak menghapus file media atau data lagu.
 
 ## 3. Inventaris aset & peta perpindahan
 
@@ -50,17 +50,18 @@ Semua pindah memakai `git mv` (history terjaga):
 | `Chiroot-Donate.png` | `assets/img/donate.png` |
 | `error.png` | `assets/img/error.png` |
 
+Media lagu yang masih berada di `audio/` dipertahankan untuk resolver `LEGACY_ASSET_MAP` pada pemulihan crate guest lama. Cover Day 1, Harvey, Sweet Boy, dan Smile juga masih dipakai daftar demo Admin Studio; file yang dipakai pengguna tidak dihapus. File audio Sweet Boy sendiri memang tidak tersedia di repo.
+
 Tetap di root: semua entry point HTML, `favicon.svg`/`favicon.png` (konvensi favicon + absolut `/favicon.png`), `robots.txt`, `sitemap.xml`, `css/style.css`.
 
 ## 4. Masalah yang ditemukan & status
 
 1. **`manifest.webmanifest` 404** — di-`<link>` oleh index.html sejak lama tapi filenya tidak pernah ada di history git. → **Diperbaiki**: manifest dibuat.
-2. **Audio demo "Sweet Boy" tidak ada** — TOP10 #4 merujuk `vidssave.com Malcolm Todd - Sweet Boy (Lyrics) LOW.mp3` yang tidak pernah ada di repo; mode guest yang menambahkan lagu ini akan gagal fetch (error toast). Cover-nya ada. → Referensi dirapikan ke `audio/sweet-boy.mp3`; **file tetap tidak ada** (tidak boleh menambah file audio baru secara sembarangan). Beri tahu owner bila ingin file-nya diunggah.
-3. **Sisa hosting Netlify** — 5 URL hardcoded `https://chiroot.netlify.app/…` di panel admin + host di CSP-nya. → **Dibersihkan** ke path relatif baru; `assets/covers/niscaya.jpg` juga tidak pernah ada di repo (cover demo "Niscaya") — tetap 404, didokumentasikan.
-4. **Sitemap salah URL** — `https://chiroot.my.id/main` (lowercase) 404 di live (terverifikasi). → **Diperbaiki** ke `/Main.html` + ditambah `/exe.html`.
-5. **`archive/Main.html` cover-nya broken** di live (`/archive/win.jpeg` dkk. tidak ada — file cover ada di root). → **Sengaja tidak diubah**: `archive/` adalah snapshot legacy yang dibekukan. Didokumentasikan saja.
-6. **`Decor.js` dorman** — script event "After Dark" (1 Okt–2 Nov 2026, sudah lewat), tidak direferensikan file mana pun. → Dipindah ke `js/Decor.js`, tidak dihapus (masih aset proyek; mungkin dipakai event berikutnya).
-7. **`<link href="chiroot-widget-bridge.html">` tanpa atribut `rel`** di Main.html — tidak valid tapi berdampak nol. → Dibiarkan, dicatat di sini.
+2. **Sisa hosting Netlify** — 5 URL hardcoded `https://chiroot.netlify.app/…` di panel admin + host di CSP-nya. → **Dibersihkan** ke path relatif baru; `assets/covers/niscaya.jpg` juga tidak pernah ada di repo (cover demo "Niscaya") — tetap 404, didokumentasikan.
+3. **Sitemap salah URL** — `https://chiroot.my.id/main` (lowercase) 404 di live (terverifikasi). → **Diperbaiki** ke `/Main.html` + ditambah `/exe.html`.
+4. **`archive/Main.html` cover-nya broken** di live (`/archive/win.jpeg` dkk. tidak ada — file cover ada di root). → **Sengaja tidak diubah**: `archive/` adalah snapshot legacy yang dibekukan. Didokumentasikan saja.
+5. **`Decor.js` dorman** — script event "After Dark" (1 Okt–2 Nov 2026, sudah lewat), tidak direferensikan file mana pun. → Dipindah ke `js/Decor.js`, tidak dihapus (masih aset proyek; mungkin dipakai event berikutnya).
+6. **`<link href="chiroot-widget-bridge.html">` tanpa atribut `rel`** di Main.html — tidak valid tapi berdampak nol. → Dibiarkan, dicatat di sini.
 
 ## 5. Kompatibilitas data lama
 

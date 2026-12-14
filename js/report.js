@@ -20,6 +20,7 @@
     mainWasPlaying: false,
     data: null,
     summaryCache: {},
+    cloudYearDiscovery: null,
     prevScroll: 0,
     manualIntent: false,
     authSettled: false,
@@ -84,6 +85,7 @@
     LEGACY_KEY = scopedStoreKey(LEGACY_KEY_BASE, id);
     store = id ? readStore() : emptyStore();
     STATE.summaryCache = {};
+    STATE.cloudYearDiscovery = null;
     STATE.srcMap = {};
     STATE.data = null;
     clock = { ts: Date.now(), lastCT: 0, lastPlayId: '', lastPlayAt: 0 };
@@ -123,14 +125,7 @@
     if (!s.pending.days) s.pending.days = {};
     if (!s.pending.tracks) s.pending.tracks = {};
     if (!s.marks || typeof s.marks !== 'object') s.marks = {};
-    pruneStore(s);
     return s;
-  }
-
-  function pruneStore(s) {
-    var keys = Object.keys(s.months).sort();
-    if (keys.length <= 18) return;
-    keys.slice(0, keys.length - 18).forEach(function (k) { delete s.months[k]; });
   }
 
   var store = emptyStore();
@@ -391,12 +386,12 @@
       .then(function (res) {
         if (STORE_OWNER_ID !== ownerAtSend || !cloudReady()) return null;
         var payload = Array.isArray(res) ? res[0] : res;
-        if (!payload || typeof payload !== 'object' || payload.error) { STATE.summaryCache[ck] = null; return null; }
+        if (!payload || typeof payload !== 'object' || payload.error) return null;
         (payload.marks || []).forEach(function (m) { if (m && !isMarked(m)) store.marks[m] = MARK_SERVER; });
         STATE.summaryCache[ck] = payload;
         return payload;
       })
-      .catch(function () { STATE.summaryCache[ck] = null; return null; });
+      .catch(function () { return null; });
   }
 
   // Nilai mark: 1 = legacy (tanpa waktu, tidak bisa diverifikasi), 2 = dikonfirmasi
@@ -787,7 +782,7 @@
         '<div class="rc-eyebrow">CHIROOT · ' + (data.kind === 'month' ? 'MONTHLY' : 'YEARLY') + ' RECAP</div>' +
         '<div class="rc-hero-block">' +
           '<h1 class="rc-hero-title">' + esc(data.kind === 'month' ? MONTH_NAMES[monthIndex(data.key)] : data.key) + '<br>RECAP</h1>' +
-          '<p class="rc-hero-sub">' + (data.kind === 'month' ? esc(data.key.slice(0, 4)) : 'JANUARI — DESEMBER') + ' · ' + num(Math.round(data.listen / 60)) + ' menit didengarkan</p>' +
+          '<p class="rc-hero-sub">' + (data.key === yearKeyOf(new Date()) ? 'JANUARI — ' + MONTH_NAMES[new Date().getMonth()] + ' · TAHUN BERJALAN' : 'JANUARI — DESEMBER') + ' · ' + num(Math.round(data.listen / 60)) + ' menit didengarkan</p>' +
         '</div>' +
         '<div class="rc-hero-pill">' + num(data.plays) + ' kali putar · ' + data.distinctTracks + ' lagu · ' + data.distinctArtists + ' artis</div>',
         'hero', 'ribbon', pal.hero, { seed: seedBase, footLabel: 'RECAP' }
@@ -1094,8 +1089,8 @@
     el.id = 'rc-picker';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-label', 'Pilih periode recap');
-    el.innerHTML = '<div class="rc-picker-card"><div class="rc-picker-head"><div><h3 class="rc-picker-title">Chiroot Recap</h2><p class="rc-picker-sub">Recap cuma muncul di ' + RECAP_WINDOW_DAYS + ' hari pertama setiap ganti bulan/tahun. Pilih satu buat diputar.</p></div><button type="button" class="rc-picker-x" data-rc-pick-close="1" aria-label="Tutup">✕</button></div><div class="rc-picker-list" id="rc-picker-list"></div></div>';
+    el.setAttribute('aria-label', 'Pilih tahun laporan');
+    el.innerHTML = '<div class="rc-picker-card"><div class="rc-picker-head"><div><h3 class="rc-picker-title">Laporan Tahunan</h3><p class="rc-picker-sub">Pilih tahun untuk melihat ringkasan aktivitas Januari sampai Desember.</p></div><button type="button" class="rc-picker-x" data-rc-pick-close="1" aria-label="Tutup">✕</button></div><div class="rc-picker-list" id="rc-picker-list"></div></div>';
     document.body.appendChild(el);
     el.addEventListener('click', function (e) {
       if (e.target === el || e.target.closest('[data-rc-pick-close]')) closePicker();
@@ -1103,25 +1098,88 @@
     return el;
   }
 
+  function availableReportYears() {
+    var years = Object.create(null);
+    Object.keys(store.months || {}).forEach(function (month) { years[month.slice(0, 4)] = true; });
+    Object.keys(store.pending.days || {}).forEach(function (day) { years[day.slice(0, 4)] = true; });
+    Object.keys(store.pending.tracks || {}).forEach(function (track) {
+      var month = store.pending.tracks[track].month || '';
+      if (/^\d{4}-\d{2}$/.test(month)) years[month.slice(0, 4)] = true;
+    });
+    Object.keys(store.marks || {}).forEach(function (mark) {
+      var match = /^(?:year:|pre:year:)(\d{4})$/.exec(mark);
+      if (match) years[match[1]] = true;
+    });
+    Object.keys(store.cloudYears || {}).forEach(function (year) { years[year] = true; });
+    return Object.keys(years).filter(function (year) { return /^\d{4}$/.test(year); }).sort().reverse();
+  }
+
+  function discoverCloudReportYears() {
+    if (!cloudReady()) return Promise.resolve(availableReportYears());
+    if (STATE.cloudYearDiscovery) return STATE.cloudYearDiscovery;
+    var currentYear = parseInt(yearKeyOf(new Date()), 10);
+    var discoveryTtl = 24 * 60 * 60 * 1000;
+    var storeAtStart = store;
+    var ownerAtStart = STORE_OWNER_ID;
+    var scanned = storeAtStart.cloudYearScanned || (storeAtStart.cloudYearScanned = {});
+    var cloudYears = storeAtStart.cloudYears || (storeAtStart.cloudYears = {});
+    STATE.cloudYearDiscovery = cloudSummary('year', String(currentYear)).then(function (latest) {
+      if (store !== storeAtStart || STORE_OWNER_ID !== ownerAtStart || !latest) return availableReportYears();
+      var known = Object.create(null);
+      availableReportYears().forEach(function (year) { known[year] = true; });
+      var years = [];
+      for (var year = currentYear; year >= 2000; year--) {
+        var key = String(year);
+        var checkedAt = scanned[key];
+        var recentlyScanned = checkedAt === true || (Number(checkedAt) > 0 && Date.now() - Number(checkedAt) < discoveryTtl);
+        if (!known[key] && !recentlyScanned) years.push(key);
+      }
+      if (latest) scanned[String(currentYear)] = Date.now();
+      var cursor = 0;
+      function worker() {
+        if (store !== storeAtStart || STORE_OWNER_ID !== ownerAtStart || cursor >= years.length) return Promise.resolve();
+        var key = years[cursor++];
+        return cloudSummary('year', key).then(function (summary) {
+          if (store !== storeAtStart || STORE_OWNER_ID !== ownerAtStart) return;
+          if (summary) {
+            scanned[key] = Date.now();
+            if (Number(summary.usage_seconds) > 0 || Number(summary.listen_seconds) > 0 || Number(summary.night_seconds) > 0 ||
+                (Array.isArray(summary.tracks) && summary.tracks.length > 0)) cloudYears[key] = true;
+          }
+        }).then(worker);
+      }
+      return Promise.all([worker(), worker(), worker()]).then(function () {
+        if (store === storeAtStart && STORE_OWNER_ID === ownerAtStart) persist();
+        return availableReportYears();
+      });
+    }).catch(function () {
+      return availableReportYears();
+    }).then(function (result) {
+      if (store === storeAtStart && STORE_OWNER_ID === ownerAtStart) STATE.cloudYearDiscovery = null;
+      return result;
+    });
+    return STATE.cloudYearDiscovery;
+  }
+
   function renderPicker() {
     var list = document.getElementById('rc-picker-list');
     if (!list) return;
-    var items = freshRecaps();
-    if (!items.length) {
-      list.innerHTML = '<div class="rc-pick-empty">Belum ada recap baru. Recap hanya muncul di ' + RECAP_WINDOW_DAYS + ' hari pertama setiap ganti bulan (dan awal tahun).</div>';
+    var years = availableReportYears();
+    if (!years.length) {
+      list.innerHTML = '<div class="rc-pick-empty">' + (STATE.cloudYearDiscovery ? 'Memeriksa laporan tersimpan…' : 'Belum ada aktivitas untuk ditampilkan.') + '</div>';
       return;
     }
-    list.innerHTML = items.map(function (it, i) {
-      return '<button type="button" class="rc-pick" data-rc-pick="' + i + '">' +
-        '<span class="rc-pick-ico">' + it.icon + '</span>' +
-        '<span class="rc-pick-body"><span class="rc-pick-t">' + esc(it.title) + '</span><span class="rc-pick-s">' + esc(it.sub) + '</span></span>' +
+    list.innerHTML = years.map(function (year, i) {
+      return '<button type="button" class="rc-pick" data-rc-year="' + i + '">' +
+        '<span class="rc-pick-ico">★</span>' +
+        '<span class="rc-pick-body"><span class="rc-pick-t">' + esc(year) + '</span><span class="rc-pick-s">Laporan tahunan · Januari — Desember</span></span>' +
         '<span class="rc-pick-go">›</span></button>';
     }).join('');
-    list.querySelectorAll('[data-rc-pick]').forEach(function (btn) {
+    list.querySelectorAll('[data-rc-year]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var it = items[parseInt(btn.getAttribute('data-rc-pick'), 10)];
+        var year = years[parseInt(btn.getAttribute('data-rc-year'), 10)];
         closePicker();
-        startRecap(it.kind, it.key, { manual: true });
+        startRecap('year', year, { manual: true });
       });
     });
   }
@@ -1130,8 +1188,11 @@
     if (STATE.open) return;
     var p = ensurePicker();
     injectStyles();
-    renderPicker();
     p.classList.add('rc-on');
+    discoverCloudReportYears().then(function () {
+      if (p.classList.contains('rc-on')) renderPicker();
+    });
+    renderPicker();
   }
   function closePicker() {
     var p = document.getElementById('rc-picker');
@@ -1298,6 +1359,8 @@
   }
 
   function startRecap(kind, key, opts) {
+    kind = 'year';
+    key = /^\d{4}$/.test(String(key || '')) ? String(key) : yearKeyOf(new Date());
     opts = opts || {};
     if (STATE.open) return Promise.resolve(false);
     if (STATE.busy) return Promise.resolve(false);
@@ -1408,19 +1471,11 @@
 
   function freshRecaps() {
     var now = new Date();
-    var out = [];
-    if (!recapWindowOpen(now)) return out;
-    var prevM = shiftMonth(monthKeyOf(now), -1);
-    if (!isMarked('month:' + prevM)) {
-      out.push({ kind: 'month', key: prevM, icon: '↺', title: 'Recap bulan lalu', sub: monthLabel(prevM) });
-    }
-    if (now.getMonth() === 0) {
-      var prevY = String(now.getFullYear() - 1);
-      if (!isMarked('year:' + prevY)) {
-        out.push({ kind: 'year', key: prevY, icon: '★', title: 'Recap tahun lalu', sub: prevY });
-      }
-    }
-    return out;
+    if (!recapWindowOpen(now) || now.getMonth() !== 0) return [];
+    var prevY = String(now.getFullYear() - 1);
+    return isMarked('year:' + prevY) ? [] : [
+      { kind: 'year', key: prevY, icon: '★', title: 'Laporan tahun lalu', sub: prevY }
+    ];
   }
 
   function setRecapButtonVisible(on) {
@@ -1442,13 +1497,20 @@
     if (!btn) return Promise.resolve(false);
     if (STATE.open) return Promise.resolve(false);
     var cands = freshRecaps();
-    if (!cands.length) { setRecapButtonVisible(false); return Promise.resolve(false); }
+    if (!cands.length) {
+      var hasYears = availableReportYears().length > 0;
+      setRecapButtonVisible(hasYears);
+      return Promise.resolve(hasYears);
+    }
     return loadRecap(cands[0].kind, cands[0].key).then(function (data) {
-      var still = freshRecaps();
-      var show = !!(data && data.hasData && still.length);
+      var show = !!(data && data.hasData) || availableReportYears().length > 0;
       setRecapButtonVisible(show);
       return show;
-    }).catch(function () { setRecapButtonVisible(false); return false; });
+    }).catch(function () {
+      var hasYears = availableReportYears().length > 0;
+      setRecapButtonVisible(hasYears);
+      return hasYears;
+    });
   }
 
   function bindEntryButton() {
@@ -1459,22 +1521,14 @@
       btn._rcBound = true;
       btn.addEventListener('click', function (e) {
         e.preventDefault();
-        var cands = freshRecaps();
-        if (cands.length === 1) {
-          startRecap(cands[0].kind, cands[0].key, { manual: true });
-          return;
-        }
-        if (cands.length > 1) { openPicker(); return; }
-        setRecapButtonVisible(false);
+        openPicker();
       });
     });
     document.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('[data-rc-open]') : null;
       if (!t) return;
       e.preventDefault();
-      var cands = freshRecaps();
-      if (cands.length === 1) startRecap(cands[0].kind, cands[0].key, { manual: true });
-      else openPicker();
+      openPicker();
     });
   }
 
@@ -1485,14 +1539,10 @@
     // Jangan pop-up di tab yang tidak terlihat; dicek lagi saat tab kembali aktif.
     if (document.hidden) return Promise.resolve(false);
     var now = new Date();
-    var curM = monthKeyOf(now);
     var curY = yearKeyOf(now);
-    var lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    var endOfMonth = now.getDate() === lastDay && now.getHours() === 23 && now.getMinutes() >= 56;
     var endOfYear = now.getMonth() === 11 && now.getDate() === 31 && now.getHours() === 23 && now.getMinutes() >= 56;
     var cands = [];
     if (endOfYear && !store.marks['pre:year:' + curY]) cands.push({ kind: 'year', key: curY, markKey: 'pre:year:' + curY, localMark: true });
-    if (endOfMonth && !store.marks['pre:month:' + curM]) cands.push({ kind: 'month', key: curM, markKey: 'pre:month:' + curM, localMark: true });
     // Recap periode baru muncul otomatis jam berapa pun selama jendela
     // RECAP_WINDOW_DAYS hari pertama, sekali per periode (ditandai saat dibuka).
     // Tunggu sesi auth siap dulu supaya mark dari server (perangkat lain) ikut
@@ -1570,12 +1620,12 @@
   }
 
   window.ChirootRecap = {
-    open: function (kind, key) { return startRecap(kind || 'month', key || monthKeyOf(new Date()), { manual: true }); },
+    open: function (kind, key) { return startRecap('year', key || yearKeyOf(new Date()), { manual: true }); },
     picker: openPicker,
     close: finishRecap,
     check: maybeShowDue,
     flush: cloudFlush,
-    data: function (kind, key) { return loadRecap(kind || 'month', key || monthKeyOf(new Date())); },
+    data: function (kind, key) { return loadRecap('year', key || yearKeyOf(new Date())); },
     stats: function () { return store; }
   };
 
@@ -1593,7 +1643,7 @@
   window.recordTrackPlay = function (track) { registerPlay(track, false); };
   window.setupMonthlyReport = function () { boot(); };
   window.checkMonthlyReportTrigger = function () { return maybeShowDue(); };
-  window.showMonthlyReportModal = function () { return startRecap('month', monthKeyOf(new Date()), { manual: true }); };
+  window.showMonthlyReportModal = function () { return openPicker(); };
   window.hideMonthlyReportModal = function () { finishRecap(); };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -3,153 +3,147 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-// Regression: recap November 2026 tidak muncul pada 1 Desember karena recap itu
-// sudah "ditandai dilihat" saat di-preview tanggal 16 November. Mark yang dibuat
-// sebelum periodenya selesai tidak boleh menyembunyikan recap resmi.
-function cut(source, startMarker, endMarker) {
-  const start = source.indexOf(startMarker);
-  assert.ok(start !== -1, 'missing start marker: ' + startMarker);
-  const end = source.indexOf(endMarker, start);
-  assert.ok(end !== -1, 'missing end marker: ' + endMarker);
-  return source.slice(start, end);
+const source = fs.readFileSync('js/report.js', 'utf8');
+function cut(start, end) {
+  const a = source.indexOf(start), b = source.indexOf(end, a);
+  assert.notEqual(a, -1, 'missing ' + start);
+  assert.notEqual(b, -1, 'missing ' + end);
+  return source.slice(a, b);
+}
+function evaluate(code, extras = {}) {
+  const context = Object.assign({
+    MONTH_SHORT: ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'],
+    store: { months: {}, pending: { days: {}, tracks: {} }, marks: {} },
+    STATE: { srcMap: {} }, pad2: (n) => String(n).padStart(2, '0')
+  }, extras);
+  vm.createContext(context);
+  vm.runInContext(code, context);
+  return context;
 }
 
-function load(nowIso, marks) {
-  const source = fs.readFileSync('js/report.js', 'utf8');
-  const code = [
-    "var MONTH_NAMES = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'];",
-    cut(source, 'function pad2(n)', 'function num(n)'),
-    cut(source, 'var MARK_SERVER = 2;', 'function cloudMarkShown('),
-    cut(source, 'function recapWindowOpen(now)', 'function setRecapButtonVisible(on)'),
-    'function periodKeyOf(kind, key) { return (kind === \'month\' ? \'month:\' : \'year:\') + key; }'
-  ].join('\n');
-  const RealDate = Date;
-  const fixed = new RealDate(nowIso).getTime();
-  class FakeDate extends RealDate {
-    constructor(...args) { if (args.length) super(...args); else super(fixed); }
-    static now() { return fixed; }
-  }
-  const ctx = { Date: FakeDate, store: { marks: marks || {} }, RECAP_WINDOW_DAYS: 3 };
-  vm.createContext(ctx);
-  vm.runInContext(code, ctx);
-  return ctx;
-}
-
-const NOV16 = new Date(2026, 10, 16, 18, 0).getTime();
-const DEC1 = new Date(2026, 11, 1, 0, 10).getTime();
-
-test('mid-month preview mark does not hide the recap on the 1st', () => {
-  const ctx = load(new Date(2026, 11, 1, 9, 0).toISOString(), { 'month:2026-11': NOV16 });
-  const fresh = ctx.freshRecaps();
-  assert.equal(fresh.length, 1);
-  assert.equal(fresh[0].key, '2026-11');
-});
-
-test('legacy unverified mark (value 1) does not hide the recap', () => {
-  const ctx = load(new Date(2026, 11, 1, 9, 0).toISOString(), { 'month:2026-11': 1 });
-  assert.equal(ctx.freshRecaps().length, 1);
-});
-
-test('mark made after the month ended hides the recap', () => {
-  const ctx = load(new Date(2026, 11, 1, 9, 0).toISOString(), { 'month:2026-11': DEC1 });
-  assert.equal(ctx.freshRecaps().length, 0);
-});
-
-test('server-confirmed mark hides the recap', () => {
-  const ctx = load(new Date(2026, 11, 2, 9, 0).toISOString(), { 'month:2026-11': 2 });
-  assert.equal(ctx.freshRecaps().length, 0);
-});
-
-test('recap window closes after day 3 and year recap appears in January', () => {
-  assert.equal(load(new Date(2026, 11, 4, 9, 0).toISOString()).freshRecaps().length, 0);
-  const jan = load(new Date(2027, 0, 1, 9, 0).toISOString()).freshRecaps();
-  assert.deepEqual(Array.from(jan, (c) => c.kind + ':' + c.key), ['month:2026-12', 'year:2026']);
-});
-
-test('periodFinished only true once the period is over', () => {
-  const ctx = load(new Date(2026, 10, 16, 18, 0).toISOString());
-  assert.equal(ctx.periodFinished('month', '2026-11'), false);
-  assert.equal(ctx.periodFinished('month', '2026-10'), true);
-  assert.equal(ctx.periodFinished('year', '2026'), false);
-  assert.equal(ctx.periodFinished('year', '2025'), true);
-});
-
-function loadAuto(nowIso, opts) {
-  opts = opts || {};
-  const source = fs.readFileSync('js/report.js', 'utf8');
-  const code = [
-    "var MONTH_NAMES = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'];",
-    cut(source, 'function pad2(n)', 'function num(n)'),
-    cut(source, 'var MARK_SERVER = 2;', 'function cloudMarkShown('),
-    cut(source, 'function recapWindowOpen(now)', 'function setRecapButtonVisible(on)'),
-    cut(source, 'function periodKeyOf(kind, key)', 'function startTicker()')
-  ].join('\n');
-  const RealDate = Date;
-  const fixed = new RealDate(nowIso).getTime();
-  class FakeDate extends RealDate {
-    constructor(...args) { if (args.length) super(...args); else super(fixed); }
-    static now() { return fixed; }
-  }
-  const started = [];
-  const ctx = {
-    Date: FakeDate,
-    document: { hidden: !!opts.hidden },
-    store: { marks: opts.marks || {} },
-    RECAP_WINDOW_DAYS: 3,
-    STATE: { open: false, busy: false, manualIntent: !!opts.manualIntent, authSettled: opts.authSettled !== false },
-    persist() {},
-    cloudMarkShown(k) { ctx.store.marks[k] = fixed; return Promise.resolve(true); },
-    loadRecap(kind, key) {
-      if (opts.serverMarks) opts.serverMarks.forEach((m) => { ctx.store.marks[m] = 2; });
-      return Promise.resolve({ hasData: opts.hasData !== false, kind, key });
-    },
-    startRecap(kind, key, o) { started.push(kind + ':' + key + (o && o.auto ? ':auto' : '')); return Promise.resolve(true); }
+test('yearly aggregation includes Jan 1 and Dec 31, and excludes adjacent years', () => {
+  const ctx = evaluate([
+    cut('function periodMatches(kind, key, mk)', 'function mergeTrackInto('),
+    cut('function mergeDayInto(', 'function pendingPeriod('),
+    cut('function localPeriod(', 'function pendingPeriod(')
+  ].join('\n'));
+  ctx.store.months = {
+    '2024-12': { usage: 100, listen: 100, night: 0, days: { '2024-12-31': { usage: 100, listen: 100 } }, tracks: {} },
+    '2025-01': { usage: 10, listen: 10, night: 0, days: { '2025-01-01': { usage: 10, listen: 10 } }, tracks: {} },
+    '2025-12': { usage: 20, listen: 20, night: 0, days: { '2025-12-31': { usage: 20, listen: 20 } }, tracks: {} },
+    '2026-01': { usage: 1000, listen: 1000, night: 0, days: { '2026-01-01': { usage: 1000, listen: 1000 } }, tracks: {} }
   };
-  vm.createContext(ctx);
-  vm.runInContext(code, ctx);
-  return { ctx, started };
-}
+  const report = ctx.localPeriod('year', '2025');
+  assert.equal(report.usage, 30);
+  assert.equal(report.listen, 30);
+  assert.deepEqual(Object.keys(report.days).sort(), ['2025-01-01', '2025-12-31']);
+});
 
-for (const hour of [0, 9, 14, 21, 23]) {
-  test('recap auto-shows on Dec 1 at ' + hour + ':00 (any hour)', async () => {
-    const { ctx, started } = loadAuto(new Date(2026, 11, 1, hour, 17).toISOString());
-    assert.equal(await ctx.maybeShowDue(), true);
-    assert.deepEqual(started, ['month:2026-11:auto']);
+test('year timeline always contains all 12 calendar-month buckets including empty ones', () => {
+  const ctx = evaluate(cut('function buildTimeline(', 'function buildRecapData('));
+  const timeline = ctx.buildTimeline('year', '2024', {
+    '2024-01-01': { listen: 60 }, '2024-12-31': { listen: 120 }
   });
+  assert.equal(timeline.length, 12);
+  assert.equal(timeline[0].value, 60);
+  assert.equal(timeline[11].value, 120);
+  assert.equal(timeline.slice(1, 11).every((month) => month.value === 0), true);
+});
+
+test('year selector exposes only years with local activity or yearly marks', () => {
+  const ctx = evaluate(cut('function availableReportYears()', 'function renderPicker()'));
+  assert.deepEqual(Array.from(ctx.availableReportYears()), []);
+  ctx.store.months = { '2023-02': {}, '2025-12': {} };
+  ctx.store.pending.tracks = { pending: { month: '2024-06' } };
+  ctx.store.marks = { 'year:2022': 2, 'month:2021-01': 2 };
+  assert.deepEqual(Array.from(ctx.availableReportYears()), ['2025', '2024', '2023', '2022']);
+  assert.match(source, /startRecap\('year', year/);
+  assert.doesNotMatch(source, /Recap bulan lalu|MONTHLY RECAP|Pilih periode recap|endOfMonth/);
+  assert.match(source, /Object\.keys\(store\.months\)\.forEach/);
+  assert.doesNotMatch(source, /pruneStore|keys\.length - 18/);
+});
+
+function discoveryHarness(responses, failingYears = []) {
+  const cache = {};
+  const calls = [];
+  const ctx = evaluate(cut('function availableReportYears()', 'function renderPicker()'), {
+    STATE: { cloudYearDiscovery: null },
+    STORE_OWNER_ID: 'user',
+    yearKeyOf: () => '2026',
+    cloudReady: () => true,
+    persist() {},
+    cloudSummary(kind, year) {
+      if (cache[year]) return cache[year];
+      calls.push(year);
+      if (failingYears.includes(year)) return Promise.resolve(null);
+      cache[year] = Promise.resolve(responses[year] || { usage_seconds: 0, listen_seconds: 0, night_seconds: 0, tracks: [] });
+      return cache[year];
+    }
+  });
+  ctx.store.cloudYearScanned = {};
+  ctx.store.cloudYears = {};
+  for (let year = 2000; year < 2026; year++) ctx.store.cloudYearScanned[year] = true;
+  return { ctx, calls };
 }
 
-test('recap auto-shows on day 3 but not day 4', async () => {
-  const d3 = loadAuto(new Date(2026, 11, 3, 15, 0).toISOString());
-  assert.equal(await d3.ctx.maybeShowDue(), true);
-  const d4 = loadAuto(new Date(2026, 11, 4, 15, 0).toISOString());
-  assert.equal(await d4.ctx.maybeShowDue(), false);
-  assert.deepEqual(d4.started, []);
+test('discovers a year with cloud-only activity and orders it with local years', async () => {
+  const { ctx, calls } = discoveryHarness({
+    2026: { usage_seconds: 0, listen_seconds: 0, night_seconds: 0, tracks: [] },
+    2023: { usage_seconds: 90, listen_seconds: 45, night_seconds: 0, tracks: [] }
+  });
+  ctx.store.months = { '2025-02': {} };
+  ctx.store.cloudYearScanned['2023'] = false;
+  await ctx.discoverCloudReportYears();
+  assert.deepEqual(Array.from(ctx.availableReportYears()), ['2025', '2023']);
+  assert.deepEqual(calls.sort(), ['2023', '2026']);
 });
 
-test('auto-show waits for auth, visible tab, and respects manual intent', async () => {
-  const now = new Date(2026, 11, 1, 10, 0).toISOString();
-  for (const o of [{ authSettled: false }, { hidden: true }, { manualIntent: true }]) {
-    const { ctx, started } = loadAuto(now, o);
-    assert.equal(await ctx.maybeShowDue(), false);
-    assert.deepEqual(started, []);
-  }
+test('combines local and cloud activity without duplicate years', async () => {
+  const { ctx } = discoveryHarness({
+    2026: { usage_seconds: 30, listen_seconds: 30, night_seconds: 0, tracks: [] }
+  });
+  ctx.store.months = { '2026-01': {}, '2024-04': {} };
+  await ctx.discoverCloudReportYears();
+  assert.deepEqual(Array.from(ctx.availableReportYears()), ['2026', '2024']);
 });
 
-test('auto-show skips recaps already watched (locally or on another device)', async () => {
-  const now = new Date(2026, 11, 1, 10, 0).toISOString();
-  const local = loadAuto(now, { marks: { 'month:2026-11': new Date(2026, 11, 1, 8, 0).getTime() } });
-  assert.equal(await local.ctx.maybeShowDue(), false);
-  const remote = loadAuto(now, { serverMarks: ['month:2026-11'] });
-  assert.equal(await remote.ctx.maybeShowDue(), false);
-  assert.deepEqual(remote.started, []);
+test('empty cloud summaries add no years', async () => {
+  const { ctx } = discoveryHarness({ 2026: { usage_seconds: 0, listen_seconds: 0, night_seconds: 0, tracks: [] } });
+  ctx.store.cloudYearScanned['2024'] = false;
+  await ctx.discoverCloudReportYears();
+  assert.deepEqual(Array.from(ctx.availableReportYears()), []);
+  assert.ok(Number(ctx.store.cloudYearScanned['2024']) > 0);
 });
 
-test('January auto-shows month recap first, then year recap after it is marked', async () => {
-  const now = new Date(2027, 0, 2, 13, 0).toISOString();
-  const { ctx, started } = loadAuto(now);
-  await ctx.maybeShowDue();
-  assert.deepEqual(started, ['month:2026-12:auto']);
-  ctx.store.marks['month:2026-12'] = new Date(2027, 0, 2, 13, 5).getTime();
-  await ctx.maybeShowDue();
-  assert.deepEqual(started, ['month:2026-12:auto', 'year:2026:auto']);
+test('cloud failures preserve local reports and do not start a wide scan', async () => {
+  const { ctx, calls } = discoveryHarness({}, ['2026']);
+  ctx.store.months = { '2022-09': {} };
+  await ctx.discoverCloudReportYears();
+  assert.deepEqual(Array.from(ctx.availableReportYears()), ['2022']);
+  assert.deepEqual(calls, ['2026']);
+});
+
+test('discovery requests are shared while in flight and successful years are cached', async () => {
+  const { ctx, calls } = discoveryHarness({
+    2026: { usage_seconds: 0, listen_seconds: 0, night_seconds: 0, tracks: [] },
+    2021: { usage_seconds: 1, listen_seconds: 1, night_seconds: 0, tracks: [] }
+  });
+  ctx.store.cloudYearScanned['2021'] = false;
+  const first = ctx.discoverCloudReportYears();
+  const second = ctx.discoverCloudReportYears();
+  await Promise.all([first, second]);
+  await ctx.discoverCloudReportYears();
+  assert.deepEqual(calls.sort(), ['2021', '2026']);
+  assert.deepEqual(Array.from(ctx.availableReportYears()), ['2021']);
+});
+
+test('January only offers previous-year recap; monthly recap is not surfaced', () => {
+  const fixedContext = evaluate([
+    "var RECAP_WINDOW_DAYS = 3;",
+    cut('function recapWindowOpen(now)', 'function setRecapButtonVisible(on)')
+  ].join('\n'), {
+    Date: class extends Date { constructor(...args) { super(...(args.length ? args : [new Date(2027, 0, 2, 9).getTime()])); } },
+    isMarked: (key) => false
+  });
+  assert.deepEqual(Array.from(fixedContext.freshRecaps(), (item) => item.kind + ':' + item.key), ['year:2026']);
 });

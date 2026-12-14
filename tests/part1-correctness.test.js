@@ -307,7 +307,6 @@ function restoreSetup(opts) {
     caFetchCrate: Object.assign(async () => (opts.crateRows || []).slice(), { invalidate() {} }),
     loadPlaylist: async () => [],
     renderPlaylist() {},
-    renderTop10() {},
     caApiCall: async (path, method, body) => {
       calls.push({ path, method, body });
       if (method === 'POST' && path.includes('/rest/v1/crate_tracks') && opts.postFails) {

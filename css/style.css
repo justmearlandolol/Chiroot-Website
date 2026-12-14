@@ -923,37 +923,6 @@ body{
 @media (max-width: 420px){
   .tonearm-pivot{ transform: scale(.78); right:2px; top:0;}
 }
-.top10-section{margin-top:22px;}
-.top10-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
-.top10-title{margin:0;font-family:'Caveat', cursive;font-size:clamp(24px,4.5vw,32px);transform: rotate(-0.7deg);}
-.top10-wrap{background:#fffcf5;padding:10px;max-height:460px;overflow:auto;}
-.top10-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
-.top10-item{display:grid;grid-template-columns:40px 54px 1fr auto;gap:12px;align-items:center;padding:10px 12px;background:#fff9ee;border:2px solid #2c261c;border-radius: 16px 14px 17px 15px / 14px 16px 14px 17px;cursor:pointer;transition: transform .12s ease, background .15s, box-shadow .15s;position:relative;}
-.top10-item:hover{background:#fff3d6;transform: translateY(-1px) rotate(-0.35deg);box-shadow: 0 4px 10px rgba(90,60,20,.08);}
-.top10-item.in-crate{background:#eef7eb;border-color:#5a9a5a;}
-.top10-rank{font-family:'Caveat', cursive;font-size:28px;font-weight:700;color:#1a1a1a;text-align:center;line-height:1;}
-.top10-rank.rank-1{color:#c9a227;text-shadow:0 1px 0 #e2c86a;}
-.top10-rank.rank-2{color:#8a8a8a;}
-.top10-rank.rank-3{color:#b87333;}
-.top10-thumb{width:54px;height:54px;border-radius:50%;border:2px solid #1a1a1a;background:#1f1f26;position:relative;overflow:hidden;flex-shrink:0;box-shadow: inset 0 0 0 3px #111, 0 0 0 2px #1a1a1a, 0 2px 6px rgba(0,0,0,.18);}
-.top10-thumb img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%;transform: scale(1.04);transition: transform .25s ease;}
-.top10-item:hover .top10-thumb img{transform: scale(1.09) rotate(8deg);}
-.top10-thumb::after{content:'';position:absolute;inset:10px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.22);pointer-events:none;}
-.top10-thumb::before{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;transform:translate(-50%,-50%);background:#f5e8d0;border:1.8px solid #1a1a1a;border-radius:50%;z-index:2;box-shadow: 0 0 0 2px rgba(0,0,0,.25);opacity:.95;}
-.top10-thumb:not(:has(img))::before,.top10-thumb:not(:has(img))::after{display:none;}
-.top10-meta .top10-song-title{font-family:'Caveat', cursive;font-size:22px;line-height:1.15;margin:0;}
-.top10-meta .top10-artist{font-family:'Kalam', sans-serif;font-size:13.5px;color:#6b5a40;margin-top:1px;}
-.top10-add-btn{background:#fff6df;border:2.3px solid var(--ink);padding:8px 14px;font-family:'Patrick Hand', sans-serif;font-size:15px;cursor:pointer;transition: transform .13s ease, background .15s;box-shadow: 0 3px 0 #d7c18a;border-radius: 14px 12px 15px 13px / 12px 14px 12px 15px;color:#5a4020;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;}
-.top10-add-btn:hover{transform: translateY(-2px);background:#fffbf0;}
-.top10-add-btn:active{transform: translateY(1px);box-shadow: 0 1px 0 #d7c18a;}
-.top10-add-btn.added{background:#e8f5e9;border-color:#4a8a4a;color:#2a6a2a;box-shadow:0 3px 0 #a8d5ae;cursor:default;pointer-events:none;}
-.top10-hint{text-align:center;font-family:'Kalam', sans-serif;font-size:13px;color:#8a7560;margin:14px 4px 4px;}
-.top10-hint b{color:#5a3f1f;font-weight:700;}
-.top10-empty{text-align:center;padding:28px 12px;color:#7a6548;font-family:Kalam,sans-serif;border:2px dashed #c9b88a;border-radius:16px;background:#fffcf5;}
-.top10-empty-icon{font-size:34px;margin-bottom:6px;}
-.top10-empty-title{font-family:Caveat,cursive;font-size:26px;color:#4a3b23;}
-.top10-wrap::-webkit-scrollbar{width:8px;}
-.top10-wrap::-webkit-scrollbar-thumb{background:#dcc29a;border-radius:6px;border:2px solid #fffcf5;}
 .quick-links{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:6px 0 10px;padding:0 4px;}
 .quick-link{font-family:'Kalam', sans-serif;font-size:13px;color:#5a4630;text-decoration:none;padding:6px 14px;border:2px solid var(--ink);border-radius: 14px 12px 15px 13px / 12px 14px 12px 15px;background:#fff6df;transition: transform .12s ease, background .15s, box-shadow .15s;display:inline-flex;align-items:center;gap:5px;box-shadow:0 3px 0 #d7c18a;cursor:pointer;}
 .quick-link:hover{transform: translateY(-2px);background:#fffbf0;}
@@ -965,17 +934,7 @@ body{
   .quick-links{gap:6px;}
   .quick-link{font-size:12px;padding:5px 10px;}
 }
-@media (max-width:560px){
-  .top10-item{grid-template-columns:32px 46px 1fr auto;gap:9px;padding:8px 10px;}
-  .top10-thumb{width:46px;height:46px;}
-  .top10-meta .top10-song-title{font-size:19px;}
-  .top10-rank{font-size:22px;}
-  .top10-add-btn{font-size:13px;padding:6px 10px;}
-}
-@media (min-width: 720px){
-  .top10-thumb{width:60px;height:60px;}
-  .top10-item{grid-template-columns:44px 60px 1fr auto;}
-}
+
 button:focus-visible, input:focus-visible{
   outline: 3px solid #e2b84a;
   outline-offset:2px;
@@ -2611,8 +2570,6 @@ html{ overflow-x: hidden; }
   --ink-label: #3a2b18;
 }
 
-.top10-add-btn{ min-height: 44px; }
-
 #btn-patchnotes-open{ min-height: 44px; }
 
 .field{ color: var(--ink-label); }
@@ -2632,7 +2589,6 @@ html{ overflow-x: hidden; }
   .ctrl-btn{ min-width: 44px; min-height: 44px; }
   .mini-btn,
   #btn-mute{ width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .top10-add-btn{ min-height: 44px; padding-inline: 14px; }
 
   #progress{
     inset: -18px;
@@ -3659,7 +3615,7 @@ html body #add-modal .file-field input[type=file]{overflow:hidden!important;text
 /* ==========================================================================
    Chiroot — hide the native page scrollbar (page still scrolls normally)
    Only the page-level bar/gutter is removed. Inner scroll areas such as
-   .playlist-wrap, .top10-wrap and .queue-list keep their own scrollbars.
+   .playlist-wrap and .queue-list keep their own scrollbars.
    ========================================================================== */
 html {
   scrollbar-width: none; /* Firefox */

@@ -51,7 +51,7 @@ Lima bagian utama di `Main.html` (sidebar + bottom nav):
 │   ├── discord-rpc.js          # Discord Rich Presence bridge (→ companion/)
 │   └── welcome.js              # Logika welcome.html
 ├── companion/                 # Companion TypeScript lokal untuk Discord Rich Presence
-├── audio/                      # Audio demo Top 5 (dipakai mode guest)
+├── audio/                      # Local audio assets
 │   ├── hymn-for-the-weekend.mp3
 │   ├── harvey.mp3
 │   ├── day-1.mp3
