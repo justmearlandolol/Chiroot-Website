@@ -88,6 +88,17 @@ python3 -m http.server 8080
 
 Jangan buka via `file://` — CSP dan dynamic `import()` butuh HTTP.
 
+## Jadwal rilis Recap
+
+Pencatatan statistik Recap tetap berjalan sebelum rilis, tetapi tombol, pemilih
+tahun, dan auto-pop-up disembunyikan sampai **1 Januari 2027** (waktu lokal
+perangkat). Mulai tanggal itu, tombol Recap tersedia untuk arsip laporan
+tahunan. Setiap tanggal **1–3 Januari** berikutnya, laporan tahun sebelumnya
+muncul otomatis sekali per akun setelah sesi selesai; tidak ada preview pada
+malam 31 Desember. Saat laporan baru terbuka, layar penuh menjadi hitam sekitar
+satu detik sebelum slide pertama, dengan durasi yang dipangkas bila perangkat
+meminta reduced motion.
+
 ## Kompatibilitas data lama
 
 Crate guest lama (IndexedDB per browser) menyimpan referensi audio/cover berupa **nama file lama** sebelum reorganisasi folder. Pemetaannya ada di `LEGACY_ASSET_MAP` + `caResolveLegacyAsset()` di `Main.html`, sehingga lagu lama tetap bisa diputar tanpa migrasi manual.

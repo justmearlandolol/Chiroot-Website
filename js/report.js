@@ -4,7 +4,11 @@
   var STORE_KEY_BASE = 'chiroot_recap_store_v2';
   var STORE_KEY = '';
   var STORE_OWNER_ID = '';
+  var RECAP_FIRST_RELEASE_YEAR = 2027;
   var RECAP_WINDOW_DAYS = 3;
+  var RECAP_BLACKOUT_MS = 1000;
+  var RECAP_BLACKOUT_FADE_MS = 220;
+  var RECAP_BLACKOUT_REDUCED_MS = 160;
   var LEGACY_KEY_BASE = 'gramophone_monthly_stats_v1';
   var LEGACY_KEY = '';
   var STATE = {
@@ -16,6 +20,7 @@
     timer: null,
     ticker: null,
     flushTimer: null,
+    releaseTimer: null,
     bg: null,
     mainWasPlaying: false,
     data: null,
@@ -936,6 +941,9 @@
       '#rc-overlay.rc-on{display:block}',
       'html.rc-locked,html.rc-locked body{overflow:hidden!important;height:100%!important}',
       'html.rc-locked body > *:not(#rc-overlay){pointer-events:none!important}',
+      '#rc-blackout{position:fixed;inset:0;z-index:2147483647;background:#000;opacity:0;visibility:hidden;pointer-events:none}',
+      '#rc-blackout.rc-blackout-on{opacity:1;visibility:visible;pointer-events:auto!important}',
+      '#rc-blackout.rc-blackout-out{opacity:0;pointer-events:none;transition:opacity .22s ease}',
       '#rc-dim{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,#16131a 0%,#000 72%);opacity:0;transition:opacity .7s ease}',
       '#rc-overlay.rc-lit #rc-dim{opacity:1}',
       '.rc-stage{position:absolute;inset:0}',
@@ -1060,6 +1068,7 @@
       '.rc-report-btn:hover{transform:translateY(-2px);background:#f4fbf2}',
       '.rc-report-btn:active{transform:translateY(1px);box-shadow:0 1px 0 #9fbe97}',
       '@media (max-height:560px){.rc-slide{padding-bottom:44px}.rc-chart{height:130px}.rc-bignum{font-size:64px}}',
+      '@media (prefers-reduced-motion:reduce){#rc-blackout{transition:none!important}}',
       '@media (prefers-reduced-motion:reduce){.rc-slide,.rc-art,.rc-bar-fill,.rc-slide .rc-inner > *{animation:none!important;transition:opacity .2s!important}}'
     ].join('') + rcCss().join('');
     var st = document.createElement('style');
@@ -1079,6 +1088,67 @@
     el.innerHTML = '<div id="rc-dim"></div><div class="rc-stage" id="rc-stage"></div><div class="rc-progress" id="rc-progress"></div>';
     document.body.appendChild(el);
     return el;
+  }
+
+  function prefersReducedMotion() {
+    try {
+      return typeof window !== 'undefined' && !!window.matchMedia &&
+        !!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch (e) { return false; }
+  }
+  function newYearBlackoutMs() {
+    return prefersReducedMotion() ? RECAP_BLACKOUT_REDUCED_MS : RECAP_BLACKOUT_MS;
+  }
+  function newYearBlackoutFadeMs() {
+    return prefersReducedMotion() ? 0 : RECAP_BLACKOUT_FADE_MS;
+  }
+
+  function ensureBlackout() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    var el = document.getElementById('rc-blackout');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'rc-blackout';
+    el.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function clearNewYearBlackout() {
+    var el = typeof document === 'undefined' ? null : document.getElementById('rc-blackout');
+    if (!el) return;
+    if (el._rcFadeTimer) clearTimeout(el._rcFadeTimer);
+    if (el._rcRemoveTimer) clearTimeout(el._rcRemoveTimer);
+    el._rcFadeTimer = null;
+    el._rcRemoveTimer = null;
+    el.classList.remove('rc-blackout-on', 'rc-blackout-out');
+    if (el._rcResolve) {
+      var done = el._rcResolve;
+      el._rcResolve = null;
+      done();
+    }
+  }
+
+  function holdNewYearBlackout(ms) {
+    clearNewYearBlackout();
+    var el = ensureBlackout();
+    if (!el) return Promise.resolve();
+    var duration = Math.max(0, Number(ms) || 0);
+    var fade = newYearBlackoutFadeMs();
+    el.classList.remove('rc-blackout-out');
+    el.classList.add('rc-blackout-on');
+    return new Promise(function (resolve) {
+      el._rcResolve = resolve;
+      el._rcFadeTimer = setTimeout(function () { el.classList.add('rc-blackout-out'); }, duration);
+      el._rcRemoveTimer = setTimeout(function () {
+        el.classList.remove('rc-blackout-on', 'rc-blackout-out');
+        el._rcFadeTimer = null;
+        el._rcRemoveTimer = null;
+        var done = el._rcResolve;
+        el._rcResolve = null;
+        if (done) done();
+      }, duration + fade);
+    });
   }
 
   function ensurePicker() {
@@ -1179,13 +1249,13 @@
       btn.addEventListener('click', function () {
         var year = years[parseInt(btn.getAttribute('data-rc-year'), 10)];
         closePicker();
-        startRecap('year', year, { manual: true });
+        startRecap('year', year, { manual: true, blackout: true });
       });
     });
   }
 
   function openPicker() {
-    if (STATE.open) return;
+    if (STATE.open || !recapUnlocked(new Date())) return false;
     var p = ensurePicker();
     injectStyles();
     p.classList.add('rc-on');
@@ -1193,6 +1263,7 @@
       if (p.classList.contains('rc-on')) renderPicker();
     });
     renderPicker();
+    return true;
   }
   function closePicker() {
     var p = document.getElementById('rc-picker');
@@ -1362,6 +1433,7 @@
     kind = 'year';
     key = /^\d{4}$/.test(String(key || '')) ? String(key) : yearKeyOf(new Date());
     opts = opts || {};
+    if (!recapUnlocked(new Date())) return Promise.resolve(false);
     if (STATE.open) return Promise.resolve(false);
     if (STATE.busy) return Promise.resolve(false);
     if (opts.manual) STATE.manualIntent = true;
@@ -1371,13 +1443,16 @@
       STATE.data = data;
       STATE.slides = buildSlides(data);
       STATE.index = 0;
+      // Layar hitam penuh sesaat sebelum slide pertama saat laporan dirilis.
+      // Mulai sesudah data siap supaya tidak membeku menunggu jaringan.
+      var reveal = opts.blackout ? holdNewYearBlackout(newYearBlackoutMs()) : Promise.resolve();
       var overlay = ensureOverlay();
       overlay.classList.add('rc-on');
       STATE.open = true;
       lockUI();
-      // Preview periode yang masih berjalan (mis. ChirootRecap.open() di tengah
-      // bulan) TIDAK menandai recap sebagai sudah dilihat — kalau tidak, recap
-      // resmi di awal bulan berikutnya ikut hilang.
+      // Preview tahun yang masih berjalan (mis. ChirootRecap.open() sebelum
+      // Desember) TIDAK menandai recap sebagai sudah dilihat — kalau tidak,
+      // recap resmi pada awal tahun berikutnya ikut hilang.
       if (opts.markKey || periodFinished(kind, key)) {
         cloudMarkShown(opts.markKey || periodKeyOf(kind, key), !!opts.localMark);
       }
@@ -1385,7 +1460,10 @@
       var stage = document.getElementById('rc-stage');
       stage.innerHTML = '';
       setTimeout(function () { overlay.classList.add('rc-lit'); }, 30);
-      setTimeout(function () { showSlide(0); }, 320);
+      reveal.then(function () {
+        if (!STATE.open) return;
+        setTimeout(function () { if (STATE.open) showSlide(0); }, opts.blackout ? 80 : 320);
+      });
       startBackdrop(data).then(function (status) {
         if (status === 'ok' || status === 'none') return;
         if (opts.manual) {
@@ -1422,6 +1500,7 @@
     if (!STATE.open) return;
     STATE.open = false;
     if (STATE.timer) { clearTimeout(STATE.timer); STATE.timer = null; }
+    clearNewYearBlackout();
     stopBackdrop();
     var overlay = document.getElementById('rc-overlay');
     if (overlay) {
@@ -1465,13 +1544,25 @@
     }, { passive: true });
   }
 
+  // Recap tahunan dirilis mulai 1 Januari 2027. Tanggal memakai waktu lokal
+  // perangkat, konsisten dengan agregasi bulan/tahun di modul ini.
+  function recapUnlocked(now) {
+    var d = now || new Date();
+    var first = typeof RECAP_FIRST_RELEASE_YEAR === 'undefined' ? 2027 : RECAP_FIRST_RELEASE_YEAR;
+    return d.getFullYear() >= first;
+  }
+
+  // Jendela laporan baru: 1 Januari sampai RECAP_WINDOW_DAYS, tiap tahun,
+  // mulai tahun rilis pertama. Di luar jendela ini tidak ada auto-pop-up.
   function recapWindowOpen(now) {
-    return (now || new Date()).getDate() <= RECAP_WINDOW_DAYS;
+    var d = now || new Date();
+    var first = typeof RECAP_FIRST_RELEASE_YEAR === 'undefined' ? 2027 : RECAP_FIRST_RELEASE_YEAR;
+    return d.getFullYear() >= first && d.getMonth() === 0 && d.getDate() <= RECAP_WINDOW_DAYS;
   }
 
   function freshRecaps() {
     var now = new Date();
-    if (!recapWindowOpen(now) || now.getMonth() !== 0) return [];
+    if (!recapWindowOpen(now)) return [];
     var prevY = String(now.getFullYear() - 1);
     return isMarked('year:' + prevY) ? [] : [
       { kind: 'year', key: prevY, icon: '★', title: 'Laporan tahun lalu', sub: prevY }
@@ -1496,6 +1587,11 @@
     var btn = document.getElementById('btn-recap-open');
     if (!btn) return Promise.resolve(false);
     if (STATE.open) return Promise.resolve(false);
+    if (!recapUnlocked(new Date())) {
+      closePicker();
+      setRecapButtonVisible(false);
+      return Promise.resolve(false);
+    }
     var cands = freshRecaps();
     if (!cands.length) {
       var hasYears = availableReportYears().length > 0;
@@ -1538,16 +1634,13 @@
     if (STATE.open || STATE.busy || STATE.manualIntent) return Promise.resolve(false);
     // Jangan pop-up di tab yang tidak terlihat; dicek lagi saat tab kembali aktif.
     if (document.hidden) return Promise.resolve(false);
-    var now = new Date();
-    var curY = yearKeyOf(now);
-    var endOfYear = now.getMonth() === 11 && now.getDate() === 31 && now.getHours() === 23 && now.getMinutes() >= 56;
-    var cands = [];
-    if (endOfYear && !store.marks['pre:year:' + curY]) cands.push({ kind: 'year', key: curY, markKey: 'pre:year:' + curY, localMark: true });
+    // Tidak ada preview menjelang pergantian tahun: laporan hanya keluar pada
+    // jendela 1 Januari (mulai 2027), setelah sesi auth siap.
+    if (!STATE.authSettled || !recapWindowOpen(new Date())) return Promise.resolve(false);
     // Recap periode baru muncul otomatis jam berapa pun selama jendela
     // RECAP_WINDOW_DAYS hari pertama, sekali per periode (ditandai saat dibuka).
-    // Tunggu sesi auth siap dulu supaya mark dari server (perangkat lain) ikut
-    // diperhitungkan dan recap yang sudah ditonton tidak muncul lagi.
-    if (STATE.authSettled) freshRecaps().forEach(function (c) { cands.push(c); });
+    // Mark dari server (perangkat lain) ikut diperhitungkan lewat loadRecap.
+    var cands = freshRecaps();
     if (!cands.length) return Promise.resolve(false);
 
     var tryNext = function (i) {
@@ -1563,10 +1656,26 @@
           else cloudMarkShown(key);
           return tryNext(i + 1);
         }
-        return startRecap(c.kind, c.key, { auto: true, markKey: c.markKey, localMark: c.localMark }).then(function () { return true; });
+        return startRecap(c.kind, c.key, { auto: true, blackout: true, markKey: c.markKey, localMark: c.localMark }).then(function () { return true; });
       });
     };
     return tryNext(0);
+  }
+
+  function scheduleRecapRelease() {
+    if (STATE.releaseTimer) { clearTimeout(STATE.releaseTimer); STATE.releaseTimer = null; }
+    var now = new Date();
+    // Selalu arahkan ke 1 Januari berikutnya. Batas setTimeout 2^31-1 ms
+    // berarti timer dipasang ulang berkala bila rilisnya masih jauh.
+    var targetYear = Math.max(RECAP_FIRST_RELEASE_YEAR, now.getFullYear() + 1);
+    var target = new Date(targetYear, 0, 1, 0, 0, 0, 0);
+    var delay = Math.max(250, Math.min(target.getTime() - now.getTime(), 2147483647));
+    STATE.releaseTimer = setTimeout(function () {
+      STATE.releaseTimer = null;
+      updateRecapButton().catch(function () {});
+      setTimeout(function () { maybeShowDue().catch(function () {}); }, 900);
+      scheduleRecapRelease();
+    }, delay + 25);
   }
 
   function startTicker() {
@@ -1591,6 +1700,7 @@
     bindEntryButton();
     setRecapButtonVisible(false);
     startTicker();
+    scheduleRecapRelease();
     var kick = function () {
       var owner = window.ChirootAuth && ChirootAuth.session && ChirootAuth.session.user
         ? String(ChirootAuth.session.user.id || '') : '';
@@ -1620,7 +1730,7 @@
   }
 
   window.ChirootRecap = {
-    open: function (kind, key) { return startRecap('year', key || yearKeyOf(new Date()), { manual: true }); },
+    open: function (kind, key) { return startRecap('year', key || yearKeyOf(new Date()), { manual: true, blackout: true }); },
     picker: openPicker,
     close: finishRecap,
     check: maybeShowDue,
