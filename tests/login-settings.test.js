@@ -569,7 +569,6 @@ function mainCrateBackupSetup(opts) {
     },
     loadPlaylist: async () => [],
     renderPlaylist() {},
-    renderTop10() {},
     showToast: m => toasts.push(m),
     tracks: [],
     document: {

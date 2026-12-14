@@ -428,16 +428,6 @@
 
       </section>
 
-      <section class="top10-section">
-        <div class="top10-header">
-          <h2 class="top10-title">Top 5 Song of the Month <span id="top10-month"></span></h2>
-        </div>
-        <div class="top10-wrap sketch-border-soft" id="top10-wrap">
-          <ul class="top10-list" id="top10-list"></ul>
-        </div>
-        <p class="top10-hint">Klik lagu untuk <b>putar & tambahkan ke Crate</b> otomatis ✦</p>
-      </section>
-
       <footer class="player-footer">
         <span>Made by ChirootDevTeam</span>
         <span class="footer-dot">✦</span>
@@ -2634,7 +2624,6 @@ const LEGACY_ASSET_MAP = {
   'Coldplay - Hymn For The Weekend.mp3': 'audio/hymn-for-the-weekend.mp3',
   'Harvey.mp3': 'audio/harvey.mp3',
   'Day 1.mp3': 'audio/day-1.mp3',
-  'vidssave.com Malcolm Todd - Sweet Boy (Lyrics) LOW.mp3': 'audio/sweet-boy.mp3',
   'Smile.mp3': 'audio/smile.mp3',
   'Coldplay.jpeg': 'assets/covers/hymn-for-the-weekend.jpg',
   'Harvey.jpeg': 'assets/covers/harvey.jpg',
@@ -2761,7 +2750,6 @@ async function caEnterGuestMode(note) {
     tracks = [];
   }
   renderPlaylist();
-  renderTop10();
   if (tracks.length) loadTrack(currentIndex, false, true);
   showToast(note || 'Mode Guest ✦ lagu tersimpan di device ini. Login untuk sinkron ke cloud.');
 }
@@ -2802,15 +2790,13 @@ async function caMigrateGuestCrateToAccount() {
       tracks = await loadPlaylist();
       if (currentIndex >= tracks.length) currentIndex = Math.max(0, tracks.length - 1);
       renderPlaylist();
-      renderTop10();
     } catch (e) {}
     showToast('✦ ' + moved + ' lagu dari mode Guest dipindah ke akunmu' + (failed ? ' (' + failed + ' gagal)' : ''));
   }
 }
 
-/* caFetchCrate dipanggil dari beberapa titik saat boot (loadPlaylist, render
-   top10, backup/restore, reset). Tanpa dedupe, satu boot bisa memicu 3+
-   request GET crate_tracks yang identik. Yang dibagi adalah promise in-flight
+/* caFetchCrate dipanggil dari beberapa titik saat boot (loadPlaylist, backup/restore, reset).
+   Tanpa dedupe, satu boot bisa memicu beberapa request GET crate_tracks yang identik. Yang dibagi adalah promise in-flight
    plus jendela "baru" yang sangat pendek: ini alat dedupe boot, bukan cache
    data. Jendela 2 detik sengaja dibuat pendek supaya kalau ada satu titik
    invalidasi yang terlewat, data basi tidak bisa bertahan lebih dari satu
@@ -4214,49 +4200,6 @@ const npArtistEl = $('#np-artist-live');
 
 const DEFAULT_TRACKS = [];
 
-const TOP10_SONGS = [
-  {
-    title: "Hymn for the weekend",
-    artist: "ColdPlay",
-    src: "audio/hymn-for-the-weekend.mp3",
-    cover: "assets/covers/hymn-for-the-weekend.jpg",
-    labelColor: "#d84a3a",
-    vinylColor: "#1e1e24"
-  },
-  {
-    title: "Harvey",
-    artist: "Her's",
-    src: "audio/harvey.mp3",
-    cover: "assets/covers/harvey.jpg",
-    labelColor: "#c9a227",
-    vinylColor: "#1e1e24"
-  },
-  {
-    title: "Day 1",
-    artist: "Red Velvet",
-    src: "audio/day-1.mp3",
-    cover: "assets/covers/day-1.png",
-    labelColor: "#3a8a6a",
-    vinylColor: "#1a2a1e"
-  },
-  {
-    title: "Sweet Boy",
-    artist: "Malcolm Todd",
-    src: "audio/sweet-boy.mp3",
-    cover: "assets/covers/sweet-boy.jpg",
-    labelColor: "#5b6ee1",
-    vinylColor: "#1a2238"
-  },
-  {
-    title: "Smile",
-    artist: "Lily Allen",
-    src: "audio/smile.mp3",
-    cover: "assets/covers/smile.jpg",
-    labelColor: "#b65a9a",
-    vinylColor: "#2a1a1e"
-  }
-];
-
 const LS_STATE = 'gramophone_state_v2';
 window.__CHIROOT_APP_READY_FOR_STATE__ = false;
 function caPlayerStateStorageKey(userId) {
@@ -4268,7 +4211,6 @@ const RATE_LIMIT_STORAGE_KEY = 'gramophone_rate_limit_v1';
 const RATE_LIMITS = {
   youtubeFetch: { max: 5, windowMs: 60 * 1000, label: 'YouTube auto-fill' },
   addTrack: { max: 12, windowMs: 10 * 60 * 1000, label: 'Add/Edit Music' },
-  top10Add: { max: 30, windowMs: 5 * 60 * 1000, label: 'Top 5 add' },
   profileSave: { max: 10, windowMs: 60 * 1000, label: 'Simpan profil' },
   onboardSave: { max: 5, windowMs: 10 * 60 * 1000, label: 'Buat profil' }
 };
@@ -4293,7 +4235,6 @@ window.ChirootHooks = {
       if (typeof caRestoreDynamicSongTracks === 'function') { try { await caRestoreDynamicSongTracks(); } catch (e) {} }
       restoreState();
       renderPlaylist();
-      renderTop10();
       if (tracks.length) loadTrack(currentIndex, false, true);
       window.__CHIROOT_APP_READY_FOR_STATE__ = true;
     } catch (err) {
@@ -4307,150 +4248,11 @@ window.ChirootHooks = {
   onProfileUpdated() { try { if (window.__chirootRenderProfileBox) window.__chirootRenderProfileBox(); } catch (e) {} }
 };
 
-function renderTop10(){
-  var list = document.getElementById('top10-list');
-  if(!list) return;
-  list.innerHTML = '';
-  if(!TOP10_SONGS || !TOP10_SONGS.length){
-    list.innerHTML = '<li class="top10-empty"><div class="top10-empty-icon"></div><div class="top10-empty-title">Belum ada Top 5</div><div>Edit array TOP10_SONGS di source code untuk menambahkan lagu.</div></li>';
-    return;
-  }
-  TOP10_SONGS.forEach(function(song, i){
-    var inCrate = tracks.some(function(t){ return t.title === song.title && t.artist === song.artist; });
-    var li = document.createElement('li');
-    li.className = 'top10-item' + (inCrate ? ' in-crate' : '');
-    li.dataset.index = i;
-    var rankClass = i === 0 ? ' rank-1' : (i === 1 ? ' rank-2' : (i === 2 ? ' rank-3' : ''));
-    var thumb = song.cover
-      ? '<img src="' + escapeHtmlAttr(song.cover) + '" alt="">'
-      : '<div style="background:' + (song.labelColor || '#d84a3a') + ';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-family:Kalam,sans-serif;color:#fff6e2;border-radius:50%;">' + escapeHtml(initials(song.title)) + '</div>';
-    li.innerHTML =
-      '<div class="top10-rank' + rankClass + '">#' + (i + 1) + '</div>' +
-      '<div class="top10-thumb" style="background:' + (song.cover ? '#15151c' : '#1f1f26') + '">' + thumb + '</div>' +
-      '<div class="top10-meta">' +
-        '<p class="top10-song-title">' + escapeHtml(song.title) + '</p>' +
-        '<div class="top10-artist">' + escapeHtml(song.artist) + '</div>' +
-      '</div>' +
-      '<button class="top10-add-btn' + (inCrate ? ' added' : '') + '" data-add="' + i + '">' +
-        (inCrate ? '✓ Added' : 'Add to Crate') +
-      '</button>';
-    li.addEventListener('click', function(e){
-      if(e.target.closest('.top10-add-btn')) return;
-      addTop10ToCrate(i);
-    });
-    var btn = li.querySelector('.top10-add-btn');
-    if(btn){
-      btn.addEventListener('click', function(e){
-        e.stopPropagation();
-        addTop10ToCrate(i);
-      });
-    }
-    list.appendChild(li);
-  });
-}
-
-async function addTop10ToCrate(idx){
-  var song = TOP10_SONGS[idx];
-  if(!song) return;
-  var existingIdx = tracks.findIndex(function(t){ return t.title === song.title && t.artist === song.artist; });
-  if(existingIdx >= 0){
-    jumpTo(existingIdx, true);
-    showToast('"' + song.title + '" sudah ada di Crate – memutar...');
-    return;
-  }
-  if(!(window.ChirootAuth && ChirootAuth.isAuthed())){
-    if(!consumeClientRateLimit('top10Add', RATE_LIMITS.top10Add)) return;
-    var stopA = startCrateWaitToasts();
-    try {
-      const gTrack = await caGuestAddTrack({
-        title: song.title,
-        artist: song.artist,
-        labelColor: song.labelColor || '#c9a227',
-        vinylColor: song.vinylColor || '#1e1e24'
-      }, null, null, String(song.src).trim(), song.cover ? String(song.cover).trim() : null);
-      tracks.push(gTrack);
-      renderPlaylist();
-      renderTop10();
-      loadTrack(tracks.length - 1, true, true);
-      stopA('✦ "' + song.title + '" ditambahkan — tersimpan di device ini');
-    } catch (err) {
-      console.error(err);
-      stopA(null);
-      showToast('Gagal menambah track: ' + (err && err.message ? err.message : err));
-    }
-    return;
-  }
-  if(!consumeClientRateLimit('top10Add', RATE_LIMITS.top10Add)) return;
-
-  if(/^https?:\/\//i.test(String(song.src || ''))){
-    if(!consumeClientRateLimit('addTrack', RATE_LIMITS.addTrack)) return;
-    var stopB = startCrateWaitToasts();
-    try {
-      var pos = await caNextPosition();
-      var newTrack = await caCrateAdd({
-        title: song.title,
-        artist: song.artist,
-        labelColor: song.labelColor || '#c9a227',
-        vinylColor: song.vinylColor || '#1e1e24',
-        position: pos
-      }, null, null, String(song.src).trim());
-      tracks.push(newTrack);
-      renderPlaylist();
-      renderTop10();
-      loadTrack(tracks.length - 1, true, true);
-      stopB('✦ "' + song.title + '" ditambahkan – diputar dari URL!');
-    } catch (err) {
-      console.error(err);
-      stopB(null);
-      showToast('Gagal menambah track: ' + (err && err.message ? err.message : err));
-    }
-    return;
-  }
-
-  var stopC = startCrateWaitToasts();
-  try {
-    var res = await fetch(song.src);
-    if(!res.ok) throw new Error('HTTP ' + res.status);
-    var audioBlob = await res.blob();
-    if(!audioBlob || !audioBlob.size) throw new Error('File MP3 kosong');
-    var coverBlob = null;
-    if(song.cover){
-      try {
-        var imgRes = await fetch(song.cover);
-        if(imgRes.ok){
-          var imgBlob = await imgRes.blob();
-          if(imgBlob.type && imgBlob.type.indexOf('image') === 0){
-            coverBlob = await imageBlobToJpegBlob(imgBlob, 900);
-          }
-        }
-      } catch(e){}
-    }
-    var pos2 = await caNextPosition();
-    var newTrack2 = await caCrateAdd({
-      title: song.title,
-      artist: song.artist,
-      labelColor: song.labelColor || '#c9a227',
-      vinylColor: song.vinylColor || '#1e1e24',
-      position: pos2
-    }, audioBlob, coverBlob, null);
-    tracks.push(newTrack2);
-    renderPlaylist();
-    renderTop10();
-    loadTrack(tracks.length - 1, true, true);
-    stopC('✦ "' + song.title + '" ditambahkan ke Crate!');
-  } catch(e){
-    console.error(e);
-    stopC(null);
-    showToast('Gagal menambah track: ' + (e && e.message ? e.message : e) + '. Pastikan file ada di "' + song.src + '"');
-  }
-}
-
 async function init() {
   try {
     audio.volume = parseFloat(volumeInput.value) || 0.82;
     bindEvents();
     updateVolumeUI();
-    renderTop10();
 
     /* Discord Rich Presence: mirror the player to the local companion
        (companion/). Safe no-op when the companion or Discord is absent. */
@@ -4466,7 +4268,6 @@ async function init() {
     if (authed) {
       await ChirootAuth.crateLoaded;
       renderPlaylist();
-      renderTop10();
     } else {
       renderPlaylist();
     }
@@ -5626,7 +5427,6 @@ function removeTrack(idx){
       currentIndex--;
     }
     renderPlaylist();
-    renderTop10();
     if (wasCurrent) {
       stop();
       loadTrack(currentIndex, false, true);
@@ -6020,7 +5820,6 @@ function setupAddModal(){
         const updated = await crateUpdate(t, { title, artist, labelColor: chosenColor, vinylColor: chosenVinyl }, audioBlob, coverBlob);
         tracks[editIndex] = updated;
         renderPlaylist();
-        renderTop10();
         if(editIndex === currentIndex){
           loadTrack(currentIndex, isPlaying, true);
           updatePlayPauseUI();
@@ -6049,7 +5848,6 @@ function setupAddModal(){
 
       tracks.push(newTrack);
       renderPlaylist();
-      renderTop10();
       form.reset();
       audioHint.textContent = 'MP3 only – max 25 MB';
       coverHint.textContent = 'jpg / png – doodle label will use it';
@@ -6191,7 +5989,6 @@ function resetCrate() {
       currentIndex = 0;
       clearQueue(false);
       renderPlaylist();
-      renderTop10();
       stop();
       loadTrack(0, false, true);
       cbStatus('Crate berhasil dikosongkan.');
@@ -7167,7 +6964,6 @@ async function cbImportCrateZip(file){
       if (typeof caFetchCrate === 'function' && typeof caFetchCrate.invalidate === 'function') caFetchCrate.invalidate();
       tracks = await loadPlaylist();
       renderPlaylist();
-      renderTop10();
     }
     cbStatus('✓ Selesai: ' + ok + ' lagu diimpor' + (skipped ? ', ' + skipped + ' dilewati' : '') + '.');
     showToast(ok ? 'Restore berhasil ✦ (' + ok + ' lagu)' : 'Tidak ada lagu yang bisa diimpor.');
@@ -7867,14 +7663,7 @@ if (btnRefreshLyrics) {
 })();
 </script>
 
-<script>
-(function(){
-  var el = document.getElementById('top10-month');
-  if(!el) return;
-  var months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-  el.textContent = months[new Date().getMonth()];
-})();
-</script>
+
 <script>(function() {
     if (window.__chirootWidgetBridge) return;
     window.__chirootWidgetBridge = true;

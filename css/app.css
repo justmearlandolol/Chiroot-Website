@@ -486,7 +486,7 @@ html[data-theme='light'] .modal-card {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
 }
 
-/* ---------- 4d. Adaptasi tema lanjutan: playlist, chips, topbar, top10 ---------- */
+/* ---------- 4d. Adaptasi tema lanjutan: playlist, chips, topbar ---------- */
 html[data-theme='dark'] .playlist-item {
   background: var(--cr-surface) !important;
   border: 1px solid var(--cr-line) !important;
@@ -591,35 +591,6 @@ html[data-theme='dark'] .crate-search-kbd {
   color: var(--cr-muted) !important;
 }
 
-html[data-theme='dark'] .top10-item {
-  background: var(--cr-surface) !important;
-  border: 1px solid var(--cr-line) !important;
-  border-radius: var(--cr-radius-sm) !important;
-  box-shadow: none !important;
-}
-
-html[data-theme='dark'] .top10-song-title {
-  color: var(--cr-text) !important;
-}
-
-html[data-theme='dark'] .top10-artist {
-  color: var(--cr-muted) !important;
-}
-
-html[data-theme='dark'] .top10-add-btn {
-  background: var(--cr-elevated) !important;
-  border: 1px solid var(--cr-line) !important;
-  color: var(--cr-text) !important;
-  border-radius: 999px !important;
-  box-shadow: none !important;
-}
-
-html[data-theme='dark'] .top10-add-btn.added,
-html[data-theme='dark'] .top10-add-btn:hover {
-  border-color: var(--cr-accent) !important;
-  color: var(--cr-accent) !important;
-}
-
 html[data-theme='dark'] :is(.track-header .vinyl-stamp, .player-footer, .crate-count, .crate-search-status) {
   color: var(--cr-muted);
 }
@@ -669,14 +640,14 @@ html[data-theme='dark'] #auth-overlay {
 }
 
 html[data-theme='dark'] :is(.player-footer, .hint-text, .np-eyebrow, .np-artist, .modal-sub, .form-note,
-  .file-hint, .gate-note, .crate-search-status, .crate-count, .top10-artist, .acct-hint, .pn-meta,
+  .file-hint, .gate-note, .crate-search-status, .crate-count, .acct-hint, .pn-meta,
   .footer-dot, .label-brand, .lp-label, .queue-sub, .p-artist, .p-duration, .vinyl-stamp,
-  .artist-name, .top10-add-btn, .crate-search-kbd) {
+  .artist-name, .crate-search-kbd) {
   color: var(--cr-muted);
 }
 
 html[data-theme='dark'] :is(.np-track, .song-title, .modal-title, .gate-status, .cnr-title,
-  .queue-title, .top10-song-title, .brand-text, .greeting-text, .gate-title, .auth-overlay-title,
+  .queue-title, .brand-text, .greeting-text, .gate-title, .auth-overlay-title,
   .auth-overlay-sub, .acct-list strong, .delete-confirm-box, .crate-no-results) {
   color: var(--cr-text);
 }

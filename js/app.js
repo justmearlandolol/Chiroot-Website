@@ -960,7 +960,31 @@
 
   function artistSongs(name, rows) {
     var key = String(name || '').trim().toLowerCase();
-    return (rows || []).filter(function (s) { return String(s.artist || '').trim().toLowerCase() === key; });
+    var seen = Object.create(null);
+    return (rows || []).filter(function (s) {
+      if (String(s.artist || '').trim().toLowerCase() !== key) return false;
+      var id = String(s.id || '');
+      if (id && seen[id]) return false;
+      if (id) seen[id] = true;
+      return true;
+    });
+  }
+
+  var artistDurationLookups = Object.create(null);
+  function lookupArtistDuration(song) {
+    if (Number(song.duration_seconds) > 0 || artistDurationLookups[song.id] || !song.audio_path) return;
+    artistDurationLookups[song.id] = true;
+    var probe = new Audio();
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = function () {
+      if (isFinite(probe.duration) && probe.duration > 0) {
+        song.duration_seconds = probe.duration;
+        if (artistName) renderArtistView();
+      }
+      probe.src = '';
+    };
+    probe.onerror = function () { probe.src = ''; };
+    probe.src = songAudioUrl(song);
   }
 
   function fmtCount(n) {
@@ -1005,6 +1029,7 @@
     var state = $('artist-state');
     var list = $('artist-tracks');
     if (list) {
+      songs.forEach(lookupArtistDuration);
       list.innerHTML = songs.map(function (s) {
         var added = addedStatus(s.id);
         return '<li class="artist-track' + (isSongPlaying(s.id) ? ' playing' : '') + '" data-artist-song="' + esc(s.id) + '">' +
@@ -1064,7 +1089,10 @@
       '&order=published_at.desc.nullslast&limit=50';
     publicApi(q).then(function (rows) {
       if (request !== artistRequest) return;
-      discState.home = (discState.home || []).concat(rows || []);
+      var cached = discState.home || [];
+      var byId = Object.create(null);
+      cached.concat(rows || []).forEach(function (song) { if (song && song.id) byId[song.id] = song; });
+      discState.home = Object.keys(byId).map(function (id) { return byId[id]; });
       renderArtistView();
     }).catch(function (err) {
       if (request !== artistRequest) return;
