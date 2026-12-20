@@ -953,6 +953,9 @@ button:focus-visible, input:focus-visible{
   gap:10px;
   align-items:center;
   flex-wrap:wrap;
+  /* After removing the Bluetooth/Settings buttons, keep the remaining
+     "+ Add Music" control anchored to the header's trailing edge. */
+  margin-left:auto;
 }
 .reset-btn{
   background:#fff4f0;

@@ -377,14 +377,6 @@
         <div class="playlist-header">
           <h2 class="playlist-title">The Crate <span class="crate-count" id="crate-count">• 0 records</span></h2>
           <div class="playlist-actions">
-          <button type="button" class="share-btn bluetooth-btn sketch-border-soft" id="btn-bluetooth-open" title="Pilih headset Bluetooth" aria-label="Pilih headset Bluetooth">
-            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"><path d="M7 17L17 7L12 2V22L17 17L7 7" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></g></svg>
-            <span>Bluetooth</span>
-          </button>
-          <button type="button" class="share-btn settings-button sketch-border-soft" id="btn-settings-open" title="Settings" aria-label="Settings">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" aria-hidden="true"><path d="M 50,15 C 53,16 54,23 57,24 C 61,23 64,19 68,21 C 71,23 69,29 71,32 C 75,34 80,33 82,37 C 83,41 78,45 78,48 C 79,52 84,54 83,59 C 82,62 76,62 74,66 C 74,70 77,75 74,78 C 71,81 66,78 63,79 C 60,82 59,88 54,88 C 50,87 49,81 46,80 C 42,81 38,85 34,83 C 31,81 33,75 31,72 C 27,70 22,71 20,67 C 19,63 24,59 24,56 C 23,52 18,50 19,45 C 20,41 26,42 28,38 C 28,34 25,29 28,26 C 31,23 36,26 39,25 C 42,22 43,16 48,15 Z" fill="none" stroke="#333333" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M 50,38 C 57,37 63,42 63,49 C 64,56 57,63 49,62 C 42,62 37,56 38,49 C 39,42 44,39 50,38 Z" fill="none" stroke="#333333" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-            <span class="sr-only">Settings</span>
-          </button>
           <button type="button" class="rc-report-btn" id="btn-recap-open" title="Recap baru sudah siap" aria-label="Buka Recap" aria-hidden="true" style="display:none">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17V9.5"/><path d="M9 17V5"/><path d="M15 17v-5.5"/><path d="M21 17V7"/></svg>
             <span>Recap</span>
@@ -1570,6 +1562,26 @@
     <form method="dialog" class="st-actions">
       <button value="cancel" class="st-btn st-btn-secondary" autofocus>Batal</button>
       <button value="reset" class="st-btn st-btn-danger">Hapus seluruh crate</button>
+    </form>
+  </dialog>
+
+  <dialog id="crate-export-dialog" class="st-dialog crate-export-dialog" aria-labelledby="crate-export-title" aria-describedby="crate-export-desc">
+    <form id="crate-export-form" method="dialog">
+      <h2 id="crate-export-title">Simpan backup</h2>
+      <p id="crate-export-desc">File ZIP sudah dibuat. Beri nama file, unduh dengan nama default, atau batalkan.</p>
+      <label class="crate-export-field" for="crate-export-name">
+        <span>Nama file</span>
+        <span class="crate-export-name-field">
+          <input id="crate-export-name" name="crate-export-name" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="crate-export-error">
+          <span class="crate-export-ext" aria-hidden="true">.zip</span>
+        </span>
+      </label>
+      <p class="crate-export-error" id="crate-export-error" role="alert" hidden></p>
+      <div class="st-actions crate-export-actions">
+        <button type="button" class="st-btn st-btn-secondary" id="crate-export-cancel">Batal</button>
+        <button type="button" class="st-btn st-btn-secondary" id="crate-export-default">Nama default</button>
+        <button type="submit" class="st-btn st-btn-primary" id="crate-export-download">Unduh</button>
+      </div>
     </form>
   </dialog>
 
@@ -6689,6 +6701,135 @@ function cbStatus(msg, isErr){
     el.className = 'st-status' + (isErr ? ' error' : (msg ? ' ok' : ''));
   }
 }
+/* Nama file ekspor: pengguna hanya mengedit nama dasar (tanpa ".zip").
+   cbSanitizeExportBaseName mengembalikan '' bila tidak ada nama yang valid. */
+function cbSanitizeExportBaseName(raw){
+  let s = String(raw == null ? '' : raw).trim();
+  /* Tempelan nama lengkap ("foo.zip", "foo.ZIP.ZIP") dinormalkan dulu
+     supaya ekstensi hanya ditambahkan sekali di akhir. */
+  while (/\.zip$/i.test(s)) s = s.slice(0, -4).trim();
+  /* Karakter yang tidak valid di nama file Windows/Android/desktop
+     (/ \ : * ? " < > |) dan karakter kontrol diganti "-", bukan dibuang,
+     agar nama seperti "lagu: favorit?" tetap terbaca sebagai teks. */
+  s = s.replace(/[\\/:*?"<>|]/g, '-').replace(/[\u0000-\u001F\u007F]/g, '-');
+  s = s.replace(/^[\s.\-]+/, '').replace(/[\s.\-]+$/, '');
+  if (!s) return '';
+  /* Nama perangkat Windows tidak bisa dipakai sebagai nama file. */
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s)) s += '-backup';
+  /* Jauh di bawah batas 255 karakter sistem file, termasuk ".zip". */
+  if (s.length > 180) s = s.slice(0, 180).replace(/[\s.\-]+$/, '');
+  return s;
+}
+function cbExportFileName(raw){
+  const base = cbSanitizeExportBaseName(raw);
+  return base ? base + '.zip' : '';
+}
+function cbTriggerExportDownload(blob, fname){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+}
+/* Dialog nama file setelah ZIP jadi, sebelum unduhan dipicu.
+   Menyelesaikan dengan nama file final (dengan satu ".zip"), null bila
+   pengguna membatalkan, atau nama default bila dialog tidak tersedia
+   (browser/WebView lama) sehingga perilaku lama tetap berjalan. */
+function cbPromptExportFilename(defaultFname){
+  return new Promise(function (resolve) {
+    const dialog = document.getElementById('crate-export-dialog');
+    if (!dialog || typeof dialog.showModal !== 'function') { resolve(defaultFname); return; }
+    const input = document.getElementById('crate-export-name');
+    if (!input) { resolve(defaultFname); return; }
+    const form = document.getElementById('crate-export-form');
+    const errEl = document.getElementById('crate-export-error');
+    const btnCancel = document.getElementById('crate-export-cancel');
+    const btnDefault = document.getElementById('crate-export-default');
+    const btnDownload = document.getElementById('crate-export-download');
+    const actionBtns = [btnCancel, btnDefault, btnDownload];
+    const defaultBase = String(defaultFname || '').replace(/\.zip$/i, '');
+    let settled = false;
+    let busy = false;
+    function setBtnsDisabled(disabled){
+      actionBtns.forEach(function (b) { if (b) b.disabled = disabled; });
+    }
+    function on(el, ev, fn){ if (el && typeof el.addEventListener === 'function') el.addEventListener(ev, fn); }
+    function off(el, ev, fn){ if (el && typeof el.removeEventListener === 'function') el.removeEventListener(ev, fn); }
+    function cleanup(){
+      off(btnCancel, 'click', onCancel);
+      off(btnDefault, 'click', onDefault);
+      off(btnDownload, 'click', onDownloadClick);
+      off(form, 'submit', onSubmit);
+      off(input, 'input', onInput);
+      off(dialog, 'click', onDialogClick);
+      off(dialog, 'close', onDialogClose);
+    }
+    function finish(value){
+      if (settled) return;
+      settled = true;
+      cleanup();
+      try { if (dialog.open) dialog.close(); } catch (e) {}
+      resolve(value);
+    }
+    function showError(msg){
+      if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+      if (typeof input.setAttribute === 'function') input.setAttribute('aria-invalid', 'true');
+    }
+    function clearError(){
+      if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
+      if (typeof input.removeAttribute === 'function') input.removeAttribute('aria-invalid');
+    }
+    function tryDownload(overrideBase){
+      /* Klik beruntun (klik + submit form, dobel-tap) tidak boleh
+         menghasilkan unduhan kedua: kunci dipasang sinkron sebelum
+         validasi, dan hanya dilepas lagi bila nama ditolak. */
+      if (settled || busy) return;
+      busy = true;
+      setBtnsDisabled(true);
+      const base = overrideBase !== undefined ? overrideBase : cbSanitizeExportBaseName(input.value);
+      if (!base) {
+        busy = false;
+        setBtnsDisabled(false);
+        showError('Nama file tidak boleh kosong atau hanya berisi karakter yang tidak valid.');
+        try { input.focus(); } catch (e) {}
+        return;
+      }
+      finish(base + '.zip');
+    }
+    function onCancel(){ if (!settled && !busy) { busy = true; setBtnsDisabled(true); finish(null); } }
+    function onDefault(){ tryDownload(defaultBase); }
+    function onDownloadClick(e){ if (e && typeof e.preventDefault === 'function') e.preventDefault(); tryDownload(); }
+    function onSubmit(e){ if (e && typeof e.preventDefault === 'function') e.preventDefault(); tryDownload(); }
+    function onInput(){ clearError(); }
+    function onDialogClick(e){ if (e && e.target === dialog) onCancel(); }
+    function onDialogClose(){ if (!settled) { settled = true; cleanup(); resolve(null); } }
+    on(btnCancel, 'click', onCancel);
+    on(btnDefault, 'click', onDefault);
+    on(btnDownload, 'click', onDownloadClick);
+    on(form, 'submit', onSubmit);
+    on(input, 'input', onInput);
+    on(dialog, 'click', onDialogClick);
+    on(dialog, 'close', onDialogClose);
+    input.value = defaultBase;
+    clearError();
+    setBtnsDisabled(false);
+    try {
+      dialog.showModal();
+    } catch (e) {
+      /* Dialog tidak bisa dibuka (mis. sudah terbuka): jangan sampai
+         backup yang sudah jadi hilang, unduh dengan nama default. */
+      cleanup();
+      settled = true;
+      resolve(defaultFname);
+      return;
+    }
+    try { input.focus(); } catch (e) {}
+    if (typeof input.select === 'function') { try { input.select(); } catch (e) {} }
+  });
+}
 async function cbFetchBlob(url){
   const res = await fetch(url);
   if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -6842,15 +6983,14 @@ async function cbExportCrateZip(){
     const d = new Date();
     const pad = function (x) { return String(x).padStart(2, '0'); };
     const fname = 'chiroot-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.zip';
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fname;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-    cbStatus('✓ Backup diunduh: ' + fname + ' (' + crate.length + ' lagu' + (failed ? ', ' + failed + ' gagal diambil' : '') + ')');
+    /* ZIP sudah jadi; pengguna memilih nama (atau default/batal) dulu,
+       baru URL unduhan dibuat dan klik unduhan dipicu sekali. __crateZipBusy
+       tetap true selama dialog terbuka sehingga ekspor/impor/reset lain
+       tidak bisa berjalan bersamaan. */
+    const chosenFname = await cbPromptExportFilename(fname);
+    if (!chosenFname) { cbStatus('Export dibatalkan.'); return; }
+    cbTriggerExportDownload(blob, chosenFname);
+    cbStatus('✓ Backup diunduh: ' + chosenFname + ' (' + crate.length + ' lagu' + (failed ? ', ' + failed + ' gagal diambil' : '') + ')');
     showToast('Backup ZIP dibuat ✦');
   } catch (err) {
     cbStatus('Gagal export: ' + (err && err.message ? err.message : err), true);
@@ -7294,7 +7434,10 @@ if (btnRefreshLyrics) {
   var statusTitle = document.getElementById('bluetooth-status-title');
   var statusDetail = document.getElementById('bluetooth-status-detail');
   var audioEl = document.getElementById('audio');
-  if (!modal || !openBtn || !closeBtn || !pickBtn || !refreshBtn || !defaultBtn || !deviceList || !deviceCount || !statusDot || !statusTitle || !statusDetail || !audioEl) return;
+  /* Tombol Bluetooth di header Crate sudah dihapus; modal ini kini dibuka
+     dari pemutar kompak (window.__chirootOpenBluetooth). openBtn dibuat
+     opsional agar script ini tidak mati hanya karena tombol itu hilang. */
+  if (!modal || !closeBtn || !pickBtn || !refreshBtn || !defaultBtn || !deviceList || !deviceCount || !statusDot || !statusTitle || !statusDetail || !audioEl) return;
 
   var storageKey = 'chiroot_audio_output_v1';
   var currentDeviceId = typeof audioEl.sinkId === 'string' ? audioEl.sinkId : '';
@@ -7637,7 +7780,7 @@ if (btnRefreshLyrics) {
   function closeModal() {
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
-    openBtn.focus();
+    if (openBtn) openBtn.focus();
   }
 
   async function restoreOutput() {
@@ -7653,7 +7796,8 @@ if (btnRefreshLyrics) {
     await refreshDevices(false, false);
   }
 
-  openBtn.addEventListener('click', openModal);
+  if (openBtn) openBtn.addEventListener('click', openModal);
+  window.__chirootOpenBluetooth = openModal;
   closeBtn.addEventListener('click', closeModal);
   pickBtn.addEventListener('click', chooseOutput);
   refreshBtn.addEventListener('click', function () { refreshDevices(false, false); });
@@ -8695,11 +8839,24 @@ if (btnRefreshLyrics) {
   });
   actBt.addEventListener('click', function () {
     closeExpanded();
-    clickOrig('btn-bluetooth-open');
+    /* Tombol Bluetooth header Crate sudah dihapus; buka modalnya langsung
+       lewat opener yang dipublikasikan script Bluetooth. */
+    if (typeof window.__chirootOpenBluetooth === 'function') {
+      window.__chirootOpenBluetooth();
+    } else {
+      clickOrig('btn-bluetooth-open');
+    }
   });
   actSettings.addEventListener('click', function () {
     closeExpanded();
-    clickOrig('btn-settings-open');
+    /* Tombol Settings header Crate sudah dihapus; navigasi Settings utama
+       (nav aplikasi / rute #/settings) tidak berubah. */
+    var settingsBtn = document.getElementById('btn-settings-open');
+    if (settingsBtn) {
+      clickOrig('btn-settings-open');
+    } else {
+      window.location.hash = '#/settings';
+    }
   });
 
   btnPlay.addEventListener('click', function (e) {
