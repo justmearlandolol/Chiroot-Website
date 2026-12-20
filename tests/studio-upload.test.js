@@ -31,8 +31,9 @@ function makeDom() {
   }
 
   const ids = ['studio-gate', 'studio-body', 'catalog-list', 'catalog-state', 'catalog-more', 'catalog-search',
-    'catalog-add', 'record-modal', 'record-modal-title', 'record-modal-sub', 'record-id', 'record-title',
-    'record-artist', 'record-album', 'record-publish', 'record-audio-file', 'record-audio-name',
+    'catalog-add', 'catalog-from-crate', 'crate-import', 'crate-import-list', 'crate-import-state',
+    'crate-import-all', 'record-modal', 'record-modal-title', 'record-modal-sub', 'record-id', 'record-title',
+    'record-artist', 'record-album', 'record-publish', 'record-publish-label', 'record-audio-file', 'record-audio-name',
     'record-cover-file', 'record-cover-name', 'record-audio-required', 'record-youtube-url',
     'record-youtube-preview', 'record-youtube-fetch', 'record-error', 'record-progress',
     'record-progress-fill', 'record-progress-label', 'record-state-rows', 'record-cover-preview',
@@ -76,7 +77,7 @@ function makeDom() {
 
 function boot(options = {}) {
   const dom = makeDom();
-  const log = { uploads: [], deletes: [], rpc: [], requests: [], toasts: [] };
+  const log = { uploads: [], deletes: [], rpc: [], requests: [], toasts: [], patches: [] };
 
   const ctx = {
     document: dom.document,
@@ -98,18 +99,31 @@ function boot(options = {}) {
           return { ok: false, status: 403, text: async () => JSON.stringify({ message: 'Akses admin diperlukan', code: '42501' }) };
         }
         const body = JSON.parse(init.body);
-        return json([{ id: 'generated-id', title: body.p_title, artist: body.p_artist,
-          audio_path: body.p_audio_path, cover_path: body.p_cover_path,
-          visibility: body.p_publish ? 'public' : 'private' }]);
+        // Mirror the live RPC: publish can turn a row public, but an edit that
+        // unchecks the box keeps the previous (public) visibility.
+        const visibility = body.p_publish ? 'public' : (body.p_id ? 'public' : 'private');
+        return json([{ id: body.p_id || 'generated-id', title: body.p_title, artist: body.p_artist,
+          audio_path: body.p_audio_path, cover_path: body.p_cover_path, visibility: visibility }]);
+      }
+      if (url.includes('/rest/v1/crate_tracks')) {
+        return json(options.crateRows || []);
       }
       if (url.includes('/rest/v1/songs')) {
         if ((init && init.method) === 'DELETE') log.deletes.push(url);
+        if ((init && init.method) === 'PATCH') {
+          const body = JSON.parse(init.body);
+          log.patches.push({ url, body });
+          return json([Object.assign({ id: 'patched-id', visibility: body.visibility }, body)]);
+        }
         return json(typeof options.rows === 'function' ? options.rows(url) : (options.rows || []));
       }
       if ((init && init.method) === 'DELETE') log.deletes.push(url);
       if (url.includes('youtube-fetch')) {
         if (options.youtubeFails) return { ok: false, status: 500, text: async () => '{}', json: async () => ({ error: 'nope' }) };
-        return json({ items: [{ snippet: { title: 'EVE - Underdog (Official Video)', channelTitle: 'EVE - Topic' } }] });
+        return json({
+          items: [{ snippet: { title: 'EVE - Underdog (Official Video)', channelTitle: 'EVE - Topic' } }],
+          thumbnailBase64: options.youtubeCover || undefined
+        });
       }
       return json([]);
     },
@@ -137,7 +151,18 @@ function boot(options = {}) {
     crypto: { randomUUID: () => 'generated-id' },
     console,
     CustomEvent: function (name, init) { this.type = name; this.detail = init && init.detail; },
-    Promise, Object, String, Number, Date, Math, JSON, Array, Error, isFinite, Boolean
+    Promise, Object, String, Number, Date, Math, JSON, Array, Error, isFinite, Boolean,
+    atob, btoa, Uint8Array,
+    Blob: typeof Blob === 'function' ? Blob : function (parts, opts) {
+      this.size = (parts && parts[0] && parts[0].length) || 0;
+      this.type = (opts && opts.type) || '';
+      this.name = '';
+    },
+    File: typeof File === 'function' ? File : function (parts, name, opts) {
+      this.size = (parts && parts[0] && parts[0].byteLength) || (parts && parts[0] && parts[0].length) || 0;
+      this.type = (opts && opts.type) || '';
+      this.name = name;
+    }
   };
   ctx.window.crypto = ctx.crypto;
   ctx.window.showToast = msg => log.toasts.push(['toast', msg]);
@@ -414,8 +439,20 @@ test('YouTube auto-fill fills title and artist but never fakes the audio file', 
 
   assert.equal(env.dom.nodes.get('record-title').value, 'Underdog');
   assert.equal(env.dom.nodes.get('record-artist').value, 'EVE');
-  assert.match(env.dom.nodes.get('record-youtube-preview').innerHTML, /MP3 dan cover tetap harus diunggah/);
+  assert.match(env.dom.nodes.get('record-youtube-preview').innerHTML, /MP3 tetap harus diunggah sendiri/);
   assert.equal(env.log.uploads.length, 0, 'metadata fill performs no upload');
+});
+
+test('YouTube auto-fill uses thumbnailBase64 as the cover file', async () => {
+  const cover = 'data:image/jpeg;base64,QQ==';
+  const env = boot({ rows: [], youtubeCover: cover });
+  await env.studio.show(null, session, cfg);
+  env.studio.openNew();
+  env.dom.nodes.get('record-youtube-url').value = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+  env.dom.fire('record-youtube-fetch', 'click');
+  await until(() => /cover terisi dari YouTube/.test(env.dom.nodes.get('record-youtube-preview').innerHTML), 'the filled cover');
+  assert.match(env.dom.nodes.get('record-cover-name').textContent, /youtube-dQw4w9WgXcQ/);
+  assert.equal(env.log.uploads.length, 0, 'cover is only staged, not uploaded yet');
 });
 
 test('an invalid YouTube link is rejected without a request', async () => {
@@ -467,6 +504,9 @@ test('Studio catalog styles are loaded by Main and constrain covers on desktop a
   assert.match(css, /\.app-view-studio \.catalog-cover\s*\{[^}]*width:\s*56px;[^}]*height:\s*56px/s);
   assert.match(css, /\.app-view-studio \.catalog-cover img\s*\{[^}]*object-fit:\s*cover/s);
   assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.app-view-studio \.catalog-cover\s*\{\s*width:\s*48px;\s*height:\s*48px/s);
+  assert.match(css, /#record-modal\s*\{\s*z-index:\s*80/);
+  assert.match(html, /id="catalog-from-crate"/);
+  assert.match(html, /id="record-modal-close"[\s\S]*?data-record-close/);
 });
 
 test('Studio upload modal uses Main page styles and hides native duplicate file controls', async () => {
@@ -483,4 +523,54 @@ test('Studio upload modal uses Main page styles and hides native duplicate file 
   await env.studio.show(null, session, cfg);
   env.studio.openNew();
   assert.equal(env.dom.nodes.get('record-cover-preview').hidden, true, 'empty cover preview does not occupy form space');
+});
+
+test('the edit record close button actually closes the modal', async () => {
+  const env = boot({ rows: [{ id: '1', title: 'Harvey', artist: "Her's", visibility: 'public', audio_path: 'admin/h.mp3', cover_path: 'admin/h.jpg' }] });
+  await env.studio.show(null, session, cfg);
+  await until(() => env.dom.nodes.get('catalog-list').innerHTML.includes('Harvey'), 'catalog row');
+  env.dom.fireDocument('click', {
+    target: { closest: sel => (sel === '[data-catalog-edit]' ? { dataset: { catalogEdit: '0' }, closest: () => null } : null) }
+  });
+  assert.ok(env.dom.nodes.get('record-modal').classList.contains('open'));
+  env.dom.fire('record-modal-close', 'click');
+  assert.equal(env.dom.nodes.get('record-modal').classList.contains('open'), false);
+});
+
+test('editing can unpublish by patching visibility after the catalog upsert', async () => {
+  const record = {
+    id: 'aaaaaaaa-1111-2222-3333-444444444444', title: 'Harvey', artist: "Her's",
+    audio_path: 'admin/h.mp3', cover_path: 'admin/h.jpg', visibility: 'public', duration_seconds: 200
+  };
+  const env = boot({ rows: [record] });
+  await env.studio.show(null, session, cfg);
+  await until(() => env.dom.nodes.get('catalog-list').innerHTML.includes('Harvey'), 'catalog row');
+  env.dom.fireDocument('click', {
+    target: { closest: sel => (sel === '[data-catalog-edit]' ? { dataset: { catalogEdit: '0' }, closest: () => null } : null) }
+  });
+  env.dom.nodes.get('record-publish').checked = false;
+  env.dom.fire('record-save', 'click');
+  await until(() => env.log.rpc.length > 0, 'the edit write');
+  await until(() => env.log.patches.length > 0, 'the visibility patch');
+  assert.equal(env.log.patches[0].body.visibility, 'private');
+  assert.equal(env.log.patches[0].body.published_at, null);
+});
+
+test('admin can import a Home crate track that is missing from the studio catalog', async () => {
+  const crateRows = [
+    { id: 'crate-1', title: 'Lotus Water', artist: 'Jepgd', audio_path: 'admin-1/lotus.mp3', cover_path: 'admin-1/lotus.jpg' }
+  ];
+  const env = boot({ rows: [], crateRows });
+  await env.studio.show(null, session, cfg);
+  env.dom.fire('catalog-from-crate', 'click');
+  await until(() => env.dom.nodes.get('crate-import').hidden === false, 'crate panel');
+  await until(() => env.dom.nodes.get('crate-import-list').innerHTML.includes('Lotus Water'), 'crate row');
+  env.dom.fireDocument('click', {
+    target: { closest: sel => (sel === '[data-crate-import]' ? { dataset: { crateImport: 'crate-1' }, closest: () => null } : null) }
+  });
+  await until(() => env.log.rpc.some(b => b.p_title === 'Lotus Water'), 'the imported catalog write');
+  const body = env.log.rpc.find(b => b.p_title === 'Lotus Water');
+  assert.equal(body.p_id, null);
+  assert.equal(body.p_publish, true);
+  assert.match(body.p_audio_path, /admin\/.+\.mp3$/);
 });

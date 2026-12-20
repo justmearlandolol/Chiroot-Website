@@ -4208,6 +4208,30 @@ body:has(.st-dialog[open]) { overflow: hidden; }
 .app-view-studio .catalog-delete { color: var(--cr-danger); border-color: var(--color-danger-line, var(--cr-danger)); }
 .app-view-studio .catalog-delete:hover { background: var(--color-danger-tint); }
 .app-view-studio #catalog-more { margin-top: 16px; }
+.app-view-studio .catalog-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.app-view-studio .crate-import {
+  margin: 0 0 18px;
+  padding: 14px;
+  border: 1px solid var(--cr-line);
+  border-radius: 14px;
+  background: var(--cr-surface);
+}
+.app-view-studio .crate-import[hidden] { display: none; }
+.app-view-studio .crate-import-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.app-view-studio .crate-import-title {
+  margin: 0;
+  color: var(--cr-text);
+  font-size: 13px;
+  font-weight: 750;
+}
+.app-view-studio .crate-import .catalog-table { margin-top: 8px; }
 @media (max-width: 600px) {
   .app-view-studio .catalog-row { grid-template-columns: 48px minmax(0, 1fr); gap: 10px 12px; padding: 12px; }
   .app-view-studio .catalog-cover { width: 48px; height: 48px; }
@@ -4281,13 +4305,22 @@ body:has(.st-dialog[open]) { overflow: hidden; }
 .rec-file input[type='file']:focus-visible + .rec-file-btn { outline: 2px solid var(--cr-accent); outline-offset: 2px; }
 
 /* Studio's record form is rendered inside Main.html; keep its complete styles
-   here rather than relying on admin.css, which belongs to a different page. */
+   here rather than relying on admin.css, which belongs to a different page.
+   Sit above the mobile mini-player (.cmp-mini is z-index 62) so the edit
+   sheet is not covered by the currently playing track. */
+#record-modal {
+  z-index: 80;
+}
 #record-modal .rec-modal {
   width: min(540px, 100%);
   max-width: 540px;
   padding: 22px;
   box-sizing: border-box;
   overflow-x: hidden;
+}
+#record-modal .modal-close {
+  z-index: 2;
+  pointer-events: auto;
 }
 #record-modal .rec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 #record-modal .rec-meta-grid > :last-child { grid-column: 1 / -1; }
@@ -4328,6 +4361,18 @@ body:has(.st-dialog[open]) { overflow: hidden; }
   #record-modal .rec-grid { grid-template-columns: minmax(0, 1fr); }
   #record-modal .rec-meta-grid > :last-child { grid-column: auto; }
   #record-modal .rec-modal-actions > button { flex: 1; justify-content: center; }
+}
+@media (max-width: 768px) {
+  #record-modal {
+    align-items: flex-start;
+    padding: 10px 10px 12px;
+  }
+  #record-modal .rec-modal {
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 28px;
+  }
 }
 
 @media (max-width: 760px) {
