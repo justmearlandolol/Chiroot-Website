@@ -636,13 +636,24 @@
           <h2 class="app-view-title">Admin Studio — Katalog Lagu</h2>
           <p class="app-view-sub">Upload lagu baru, edit judul/artis, ganti cover atau MP3. Semua perubahan langsung tersedia di Discover dan Search.</p>
         </div>
-        <button type="button" class="song-btn primary" id="catalog-add">＋ Tambah lagu</button>
+        <div class="catalog-head-actions">
+          <button type="button" class="song-btn" id="catalog-from-crate">Dari Crate</button>
+          <button type="button" class="song-btn primary" id="catalog-add">＋ Tambah lagu</button>
+        </div>
       </div>
       <div class="catalog-toolbar">
         <div class="crd-search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
           <input type="search" id="catalog-search" placeholder="Cari judul atau artis…" aria-label="Cari di katalog">
         </div>
+      </div>
+      <div id="crate-import" class="crate-import" hidden>
+        <div class="crate-import-head">
+          <p class="crate-import-title">Lagu dari Home (Crate)</p>
+          <button type="button" class="song-btn" id="crate-import-all">Tambah semua yang belum ada</button>
+        </div>
+        <p class="rec-hint" id="crate-import-state" hidden></p>
+        <div class="catalog-table" id="crate-import-list"></div>
       </div>
       <div class="crd-state" id="catalog-state" hidden></div>
       <div class="catalog-table" id="catalog-list"></div>
@@ -1036,7 +1047,7 @@
             <input type="url" id="record-youtube-url" class="sketch-input" placeholder="https://www.youtube.com/watch?v=…" inputmode="url" autocomplete="off" style="flex:1; min-width:200px;">
             <button type="button" id="record-youtube-fetch" class="song-btn" style="min-height:44px; white-space:nowrap;">Ambil Data</button>
           </div>
-          <p class="rec-hint">Tempel link YouTube untuk mengisi Judul &amp; Artis otomatis. MP3 tetap harus diunggah manual — link YouTube bukan file audio.</p>
+          <p class="rec-hint">Tempel link YouTube untuk mengisi Judul, Artis, dan cover otomatis. MP3 tetap harus diunggah manual — link YouTube bukan file audio.</p>
           <div id="record-youtube-preview"></div>
         </div>
       </div>
@@ -1087,7 +1098,7 @@
           </div>
         </div>
         <label class="rec-field" style="align-content:end;">
-          <span><input type="checkbox" id="record-publish" checked> Publikasikan langsung</span>
+          <span><input type="checkbox" id="record-publish" checked> <span id="record-publish-label">Publikasikan langsung</span></span>
         </label>
       </div>
 

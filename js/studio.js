@@ -21,6 +21,7 @@
   var AUDIO_MAX_BYTES = 25 * 1024 * 1024;   // bucket limit of chiroot-shared
   var COVER_MAX_BYTES = 8 * 1024 * 1024;    // artwork limit from the spec
   var BUCKET = 'chiroot-shared';
+  var CRATE_BUCKET = 'chiroot-crate';
   var PAGE = 20;
   var YOUTUBE_FN = '/functions/v1/youtube-fetch';
 
@@ -39,7 +40,10 @@
     editing: null,
     files: { audio: null, cover: null },
     colors: { label: LABEL_COLORS[1], vinyl: VINYL_COLORS[0] },
-    uploading: false
+    uploading: false,
+    crateOpen: false,
+    crateRows: [],
+    crateImporting: false
   };
 
   /* ------------------------------------------------------------------ util */
@@ -54,6 +58,18 @@
       if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
     } catch (e) {}
     return String(Date.now()) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+  function userId() {
+    if (state.session && state.session.user && state.session.user.id) return String(state.session.user.id);
+    try {
+      var token = state.session && state.session.access_token;
+      if (!token) return '';
+      var payload = String(token).split('.')[1] || '';
+      var b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      var data = JSON.parse(atob(b64));
+      return String((data && (data.sub || data.user_id)) || '');
+    } catch (e) { return ''; }
   }
   function fmtBytes(n) {
     if (!n && n !== 0) return '';
@@ -231,6 +247,8 @@
     $('record-artist').value = record ? (record.artist || '') : '';
     $('record-album').value = record ? (record.album || '') : '';
     $('record-publish').checked = record ? record.visibility === 'public' : true;
+    var pubLabel = $('record-publish-label');
+    if (pubLabel) pubLabel.textContent = record ? 'Publik (tampil di Discover & Search)' : 'Publikasikan langsung';
     $('record-audio-file').value = '';
     $('record-cover-file').value = '';
     $('record-audio-name').textContent = record ? 'Audio saat ini dipertahankan' : 'No file chosen';
@@ -461,10 +479,12 @@
       if (!state.editing) payload.p_id = null;
       return api('/rest/v1/rpc/chiroot_catalog_upsert', { method: 'POST', body: payload });
     }).then(function (row) {
+      var saved = Array.isArray(row) ? row[0] : row;
+      return applyVisibility(saved, publish);
+    }).then(function (saved) {
       statuses[2] = 'done';
       setSavedState(statuses);
       setProgress(100, publish ? 'Published ✓' : 'Tersimpan sebagai privat ✓');
-      var saved = Array.isArray(row) ? row[0] : row;
       toast(publish ? 'Lagu dipublikasikan ke Discover & Search ✓' : 'Lagu tersimpan ✓', 'ok');
       cleanupReplacedObjects(oldPaths, saved || {});
       state.uploading = false;
@@ -493,6 +513,27 @@
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
     state.editing = null;
+  }
+
+  /* chiroot_catalog_upsert can raise visibility to public, but an edit that
+     unchecks the box keeps the previous value. Patch the row so Edit can
+     actually toggle Privat/Publik without a database change. */
+  function applyVisibility(saved, publish) {
+    if (!saved || !saved.id) return Promise.resolve(saved);
+    var want = publish ? 'public' : 'private';
+    if (saved.visibility === want) return Promise.resolve(saved);
+    return api('/rest/v1/songs?id=eq.' + encodeURIComponent(saved.id), {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        visibility: want,
+        published_at: publish ? (saved.published_at || new Date().toISOString()) : null
+      }
+    }).then(function (rows) {
+      var next = Array.isArray(rows) ? rows[0] : saved;
+      if (next) next.visibility = want;
+      return next || saved;
+    }).catch(function () { return saved; });
   }
 
   /* Only remove the *replaced* object, and only when it is no longer used by
@@ -526,6 +567,213 @@
     try { window.dispatchEvent(new CustomEvent('chiroot:catalog-changed', { detail: row || null })); } catch (e) {}
   }
 
+  /* ------------------------------------------------------ crate → catalog */
+  function crateCoverUrl(path) {
+    if (!path) return '';
+    if (/^https:\/\//i.test(path)) return path;
+    return state.cfg.url + '/storage/v1/object/public/' + CRATE_BUCKET + '/' + String(path).replace(/^\/+/, '');
+  }
+
+  function catalogKey(row) {
+    return String((row && row.title) || '').trim().toLowerCase() + '\n' + String((row && row.artist) || '').trim().toLowerCase();
+  }
+
+  function loadCrateImport() {
+    var panel = $('crate-import');
+    var list = $('crate-import-list');
+    var status = $('crate-import-state');
+    var uid = userId();
+    if (!panel || !list) return Promise.resolve();
+    if (!uid) {
+      panel.hidden = false;
+      state.crateOpen = true;
+      if (status) { status.hidden = false; status.textContent = 'Sesi admin tidak punya user id.'; }
+      list.innerHTML = '';
+      return Promise.resolve();
+    }
+    panel.hidden = false;
+    state.crateOpen = true;
+    if (status) { status.hidden = false; status.textContent = 'Memuat lagu dari Home…'; }
+    var cratePath = '/rest/v1/crate_tracks?select=id,title,artist,audio_path,cover_path,audio_url&user_id=eq.' + encodeURIComponent(uid) + '&order=position.asc';
+    var songsPath = '/rest/v1/songs?select=id,title,artist,source_crate_track_id&limit=1000';
+    return Promise.all([api(cratePath), api(songsPath)]).then(function (pair) {
+      var crate = pair[0] || [];
+      var songs = pair[1] || [];
+      var linked = {};
+      var keys = {};
+      (songs || []).forEach(function (s) {
+        if (s.source_crate_track_id) linked[String(s.source_crate_track_id)] = true;
+        keys[catalogKey(s)] = true;
+      });
+      state.crateRows = (crate || []).filter(function (row) {
+        if (!row || !row.id) return false;
+        if (!(row.audio_path || (/^https:\/\//i.test(String(row.audio_url || ''))))) return false;
+        if (linked[String(row.id)]) return false;
+        if (keys[catalogKey(row)]) return false;
+        return true;
+      });
+      renderCrateImport();
+    }).catch(function (err) {
+      if (status) { status.hidden = false; status.textContent = friendlyError(err); }
+    });
+  }
+
+  function renderCrateImport() {
+    var list = $('crate-import-list');
+    var status = $('crate-import-state');
+    var all = $('crate-import-all');
+    if (!list) return;
+    if (!state.crateRows.length) {
+      list.innerHTML = '<div class="empty-state"><div class="empty-title">Semua lagu Crate sudah ada di katalog</div><div>Upload baru lewat “＋ Tambah lagu”, atau cek Home kalau Crate masih kosong.</div></div>';
+      if (status) status.hidden = true;
+      if (all) all.hidden = true;
+      return;
+    }
+    if (status) {
+      status.hidden = false;
+      status.textContent = state.crateRows.length + ' lagu di Home belum ada di Studio.';
+    }
+    if (all) all.hidden = false;
+    list.innerHTML = state.crateRows.map(function (s) {
+      var cover = crateCoverUrl(s.cover_path);
+      var title = s.title || 'Tanpa judul';
+      return '<div class="catalog-row">' +
+        '<div class="catalog-cover" aria-hidden="true"><span>♫</span>' + (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</div>' +
+        '<div class="catalog-info">' +
+          '<p class="catalog-title" title="' + esc(title) + '">' + esc(title) + '</p>' +
+          '<p class="catalog-sub">' + esc(s.artist || 'Tanpa artis') + '</p>' +
+        '</div>' +
+        '<div class="catalog-actions">' +
+          '<button type="button" class="song-btn primary" data-crate-import="' + esc(s.id) + '" aria-label="Tambah ' + esc(title) + ' ke katalog">Tambah</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function toggleCrateImport() {
+    if (state.crateOpen) {
+      state.crateOpen = false;
+      var panel = $('crate-import');
+      if (panel) panel.hidden = true;
+      return;
+    }
+    loadCrateImport();
+  }
+
+  function copyObject(sourceBucket, sourceKey, destKey) {
+    return fetch(state.cfg.url + '/storage/v1/object/copy', {
+      method: 'POST',
+      headers: headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        bucketId: sourceBucket,
+        sourceKey: sourceKey,
+        destinationBucket: BUCKET,
+        destinationKey: destKey
+      })
+    }).then(function (res) {
+      if (!res.ok) throw new Error('Copy storage gagal (HTTP ' + res.status + ')');
+      return destKey;
+    });
+  }
+
+  function downloadCrateObject(path) {
+    return fetch(state.cfg.url + '/storage/v1/object/' + CRATE_BUCKET + '/' + path, {
+      headers: headers()
+    }).then(function (res) {
+      if (!res.ok) throw new Error('Gagal membaca file Crate');
+      return res.blob();
+    });
+  }
+
+  function copyCrateFile(sourcePath, destPath, contentType) {
+    if (!sourcePath) return Promise.resolve('');
+    if (/^https:\/\//i.test(sourcePath)) return Promise.resolve(sourcePath);
+    return copyObject(CRATE_BUCKET, sourcePath, destPath).catch(function () {
+      return downloadCrateObject(sourcePath).then(function (blob) {
+        return uploadObject(destPath, blob, contentType || blob.type || 'application/octet-stream');
+      });
+    });
+  }
+
+  function importCrateTrack(track) {
+    if (!track) return Promise.resolve();
+    var copied = [];
+    var destAudio = track.audio_path ? ('admin/' + uuidHint() + '.mp3') : '';
+    var destCover = track.cover_path ? ('admin/' + uuidHint() + '-cover.jpg') : '';
+    var audioPath = track.audio_url && !track.audio_path ? track.audio_url : '';
+    var coverPath = '';
+    var audioStep = track.audio_path
+      ? copyCrateFile(track.audio_path, destAudio, 'audio/mpeg').then(function (path) {
+          audioPath = path;
+          if (path && path === destAudio) copied.push(path);
+        })
+      : Promise.resolve();
+    return audioStep.then(function () {
+      if (!track.cover_path) return '';
+      return copyCrateFile(track.cover_path, destCover, 'image/jpeg').then(function (path) {
+        coverPath = path;
+        if (path && path === destCover) copied.push(path);
+      });
+    }).then(function () {
+      if (!audioPath) throw new Error('Lagu Crate ini tidak punya file audio.');
+      return api('/rest/v1/rpc/chiroot_catalog_upsert', {
+        method: 'POST',
+        body: {
+          p_id: null,
+          p_title: String(track.title || 'Tanpa judul').slice(0, 200),
+          p_artist: String(track.artist || 'Unknown Artist').slice(0, 200),
+          p_audio_path: audioPath,
+          p_cover_path: coverPath || null,
+          p_duration_seconds: null,
+          p_album: null,
+          p_publish: true
+        }
+      });
+    }).then(function (row) {
+      notifyCatalogChanged(Array.isArray(row) ? row[0] : row);
+      return row;
+    }).catch(function (err) {
+      copied.forEach(function (path) { deleteObject(path); });
+      throw err;
+    });
+  }
+
+  function importCrateTrackById(id) {
+    if (state.crateImporting) return;
+    var track = state.crateRows.filter(function (r) { return String(r.id) === String(id); })[0];
+    if (!track) return;
+    state.crateImporting = true;
+    var status = $('crate-import-state');
+    if (status) { status.hidden = false; status.textContent = 'Menambahkan “' + (track.title || 'lagu') + '” ke katalog…'; }
+    importCrateTrack(track).then(function () {
+      toast('“' + (track.title || 'Lagu') + '” masuk katalog Studio ✓', 'ok');
+      return Promise.all([loadCatalog(true), loadCrateImport()]);
+    }).catch(function (err) {
+      toast(friendlyError(err), 'err');
+      if (status) { status.hidden = false; status.textContent = friendlyError(err); }
+    }).then(function () { state.crateImporting = false; });
+  }
+
+  function importAllCrateTracks() {
+    if (state.crateImporting) return;
+    var rows = state.crateRows.slice();
+    if (!rows.length) return;
+    if (!window.confirm('Tambahkan ' + rows.length + ' lagu dari Home ke katalog Studio?\n\nLagu akan dipublikasikan ke Discover & Search.')) return;
+    state.crateImporting = true;
+    var status = $('crate-import-state');
+    var done = 0, failed = 0;
+    function next(i) {
+      if (i >= rows.length) {
+        state.crateImporting = false;
+        toast('Selesai: ' + (done - failed) + ' lagu masuk katalog' + (failed ? ', ' + failed + ' gagal' : '') + '.', failed ? 'err' : 'ok');
+        return Promise.all([loadCatalog(true), loadCrateImport()]).then(function () {});
+      }
+      if (status) { status.hidden = false; status.textContent = 'Menambahkan ' + (i + 1) + '/' + rows.length + '…'; }
+      return importCrateTrack(rows[i]).then(function () { done++; }).catch(function () { failed++; }).then(function () { return next(i + 1); });
+    }
+    next(0);
+  }
+
   /* ------------------------------------------------------ YouTube autofill */
   function extractVideoId(url) {
     var s = String(url || '').trim();
@@ -553,6 +801,91 @@
     return { title: title.replace(junk, '').trim() || title, artist: chan };
   }
 
+  function fileFromBase64(dataUrl, basename) {
+    var raw = String(dataUrl || '');
+    if (!raw) return null;
+    var parts = raw.split(',');
+    var header = parts.length > 1 ? parts[0] : '';
+    var body = parts.length > 1 ? parts[1] : parts[0];
+    var mimeMatch = header.match(/data:(.*?);base64/i);
+    var mime = (mimeMatch && mimeMatch[1]) || 'image/jpeg';
+    if (!/^image\/(jpeg|jpg|png)$/i.test(mime)) mime = 'image/jpeg';
+    try {
+      var binary = atob(body);
+      var bytes = new Uint8Array(binary.length);
+      for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      var type = mime.indexOf('png') >= 0 ? 'image/png' : 'image/jpeg';
+      var blob = new Blob([bytes], { type: type });
+      var name = (basename || 'youtube-cover') + (type === 'image/png' ? '.png' : '.jpg');
+      if (typeof File === 'function') {
+        try { return new File([blob], name, { type: type }); } catch (e) {}
+      }
+      blob.name = name;
+      return blob;
+    } catch (e) { return null; }
+  }
+
+  function applyYouTubeCover(file) {
+    if (!file || file.size > COVER_MAX_BYTES) return false;
+    state.files.cover = file;
+    var nameEl = $('record-cover-name');
+    if (nameEl) nameEl.textContent = (file.name || 'youtube-cover.jpg') + ' · ' + fmtBytes(file.size);
+    try { renderCoverPreview(URL.createObjectURL(file)); } catch (e) {}
+    return true;
+  }
+
+  function fetchThumbAsFile(url, basename) {
+    return fetch(url, { mode: 'cors' }).then(function (res) {
+      if (!res.ok) throw new Error('thumb');
+      return res.blob();
+    }).then(function (blob) {
+      if (!blob) throw new Error('thumb');
+      var type = blob.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      var name = (basename || 'youtube-cover') + (type === 'image/png' ? '.png' : '.jpg');
+      if (typeof File === 'function') {
+        try { return new File([blob], name, { type: type }); } catch (e) {}
+      }
+      blob.name = name;
+      return blob;
+    });
+  }
+
+  function oEmbedYouTube(videoId) {
+    var url = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + videoId);
+    return fetch(url).then(function (res) {
+      if (!res.ok) throw new Error('oEmbed HTTP ' + res.status);
+      return res.json();
+    }).then(function (data) {
+      if (!data || !data.title) throw new Error('Video tidak ditemukan.');
+      return { title: data.title, author: data.author_name || '', thumbUrl: data.thumbnail_url || '' };
+    });
+  }
+
+  function fetchYouTubeMeta(videoId) {
+    var h = { 'Content-Type': 'application/json', apikey: state.cfg.key };
+    if (state.session && state.session.access_token) h.Authorization = 'Bearer ' + state.session.access_token;
+    return fetch(state.cfg.url + YOUTUBE_FN, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify({ videoId: videoId })
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error((data && (data.error && data.error.message || data.error)) || ('HTTP ' + res.status));
+        var snippet = data.items && data.items[0] && data.items[0].snippet;
+        if (!snippet) throw new Error('Video tidak ditemukan.');
+        var thumbs = snippet.thumbnails || {};
+        var thumbUrl = (thumbs.maxres && thumbs.maxres.url) || (thumbs.high && thumbs.high.url) ||
+          (thumbs.medium && thumbs.medium.url) || ('https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg');
+        return {
+          title: snippet.title,
+          author: snippet.channelTitle,
+          thumbBase64: data.thumbnailBase64 || '',
+          thumbUrl: thumbUrl
+        };
+      });
+    });
+  }
+
   function fetchYouTube() {
     var url = ($('record-youtube-url').value || '').trim();
     var videoId = extractVideoId(url);
@@ -562,27 +895,29 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Mengambil…'; }
     if (preview) preview.innerHTML = '<p class="rec-hint">Mengambil metadata dari YouTube…</p>';
 
-    fetch(state.cfg.url + YOUTUBE_FN, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: state.cfg.key },
-      body: JSON.stringify({ videoId: videoId })
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (data) {
-        if (!res.ok) throw new Error((data && (data.error && data.error.message || data.error)) || ('HTTP ' + res.status));
-        return data;
-      });
-    }).then(function (data) {
-      var snippet = data.items && data.items[0] && data.items[0].snippet;
-      if (!snippet) throw new Error('Video tidak ditemukan.');
-      var parsed = splitTitleArtist(snippet.title, snippet.channelTitle);
+    fetchYouTubeMeta(videoId).catch(function (err) {
+      return oEmbedYouTube(videoId).then(function (data) {
+        return { title: data.title, author: data.author, thumbBase64: '', thumbUrl: data.thumbUrl };
+      }).catch(function () { throw err; });
+    }).then(function (meta) {
+      var parsed = splitTitleArtist(meta.title, meta.author);
       $('record-title').value = parsed.title.slice(0, 200);
       $('record-artist').value = parsed.artist.slice(0, 200);
-      var thumb = 'https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg';
-      if (preview) {
-        preview.innerHTML = '<div class="rec-cover-preview"><img src="' + esc(thumb) + '" alt="Thumbnail YouTube" onerror="this.remove()">' +
-          '<p class="rec-hint">Judul &amp; artis terisi otomatis. MP3 dan cover tetap harus diunggah sendiri — link YouTube bukan file audio.</p></div>';
-      }
-      toast('Metadata YouTube terisi — periksa sebelum upload ✓', 'ok');
+      var thumb = meta.thumbUrl || ('https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg');
+      var coverPromise = meta.thumbBase64
+        ? Promise.resolve(fileFromBase64(meta.thumbBase64, 'youtube-' + videoId))
+        : (thumb ? fetchThumbAsFile(thumb, 'youtube-' + videoId).catch(function () { return null; }) : Promise.resolve(null));
+      return coverPromise.then(function (file) {
+        var gotCover = applyYouTubeCover(file);
+        if (preview) {
+          preview.innerHTML = '<div class="rec-cover-preview"><img src="' + esc(thumb) + '" alt="Thumbnail YouTube" onerror="this.remove()">' +
+            (gotCover
+              ? '<p class="rec-hint">Judul, artis, dan cover terisi dari YouTube. MP3 tetap harus diunggah sendiri — link YouTube bukan file audio.</p>'
+              : '<p class="rec-hint">Judul &amp; artis terisi. Cover gagal diambil — unggah manual. MP3 tetap harus diunggah sendiri.</p>') +
+            '</div>';
+        }
+        toast(gotCover ? 'Metadata & cover YouTube terisi — periksa sebelum upload ✓' : 'Metadata YouTube terisi — unggah cover manual.', 'ok');
+      });
     }).catch(function (err) {
       if (preview) preview.innerHTML = '<p class="rec-hint">Auto-fill gagal: ' + esc(err.message || err) + '. Isi judul &amp; artis manual.</p>';
     }).then(function () {
@@ -596,12 +931,22 @@
     if (overlay) {
       overlay.addEventListener('click', function (e) { if (e.target === overlay) closeModal(); });
     }
+    var closeBtn = $('record-modal-close');
+    if (closeBtn) closeBtn.addEventListener('click', function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      if (e && e.stopPropagation) e.stopPropagation();
+      closeModal();
+    });
     var cancel = $('record-cancel');
     if (cancel) cancel.addEventListener('click', closeModal);
     var save = $('record-save');
     if (save) save.addEventListener('click', submitRecord);
     var yt = $('record-youtube-fetch');
     if (yt) yt.addEventListener('click', fetchYouTube);
+    var fromCrate = $('catalog-from-crate');
+    if (fromCrate) fromCrate.addEventListener('click', toggleCrateImport);
+    var crateAll = $('crate-import-all');
+    if (crateAll) crateAll.addEventListener('click', importAllCrateTracks);
 
     var audioInput = $('record-audio-file');
     if (audioInput) audioInput.addEventListener('change', function () {
@@ -644,6 +989,10 @@
         }
         return;
       }
+      var closeHit = e.target.closest('[data-record-close]') || e.target.closest('#record-modal-close');
+      if (closeHit) { closeModal(); return; }
+      var crateAdd = e.target.closest('[data-crate-import]');
+      if (crateAdd) { importCrateTrackById(crateAdd.dataset.crateImport); return; }
       var edit = e.target.closest('[data-catalog-edit]');
       if (edit) { openModal(state.list[Number(edit.dataset.catalogEdit)]); return; }
       var del = e.target.closest('[data-catalog-delete]');
