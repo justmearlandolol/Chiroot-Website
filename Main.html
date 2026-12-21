@@ -327,13 +327,22 @@
             </svg>
           </button>
 
-          <button class="ctrl-btn sketchy" id="btn-loop" title="Loop" aria-label="Loop">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="17 1 21 5 17 9"/>
-              <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-              <polyline points="7 23 3 19 7 15"/>
-              <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-            </svg>
+          <button class="ctrl-btn sketchy" id="btn-loop" type="button" title="Repeat: Off" aria-label="Repeat: Off" aria-pressed="false" data-repeat="off">
+            <span class="repeat-icon-stack" aria-hidden="true">
+              <svg class="repeat-icon repeat-icon-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#8A8A8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/>
+                <path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>
+              </svg>
+              <svg class="repeat-icon repeat-icon-all" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/>
+                <path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>
+              </svg>
+              <svg class="repeat-icon repeat-icon-one" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/>
+                <path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>
+                <text x="12" y="14.2" text-anchor="middle" fill="#FFFFFF" stroke="none" font-size="8" font-weight="700" font-family="Arial, sans-serif">1</text>
+              </svg>
+            </span>
           </button>
 
           <button id="btn-reverb" class="ctrl-btn sketchy" title="Reverb" aria-label="Reverb" style="min-width:60px;min-height:56px;padding:11px 13px;">
@@ -999,7 +1008,7 @@
   <dialog id="playlist-cover-dialog" class="collection-dialog" aria-labelledby="pl-cover-title"><h2 id="pl-cover-title">Ubah cover playlist</h2><p class="app-view-sub">Format JPG, JPEG, atau PNG. Maksimal 20 MB. Hanya pemilik yang dapat mengubah cover.</p><label>Pilih gambar<input id="pl-cover-file" type="file" accept="image/jpeg,image/png"></label><p id="pl-cover-error" role="alert"></p><div class="collection-dialog-actions"><button type="button" class="song-btn" id="pl-cover-remove">Hapus cover</button><button type="button" class="song-btn" id="pl-cover-cancel">Batal</button><button type="button" class="song-btn primary" id="pl-cover-save">Ganti cover</button></div></dialog>
   <div class="persistent-player" id="persistent-player" hidden role="region" aria-label="Pemutar musik">
     <button type="button" class="persistent-track" data-route="home" aria-label="Buka pemutar dan antrean"><img id="persistent-cover" alt=""><span><strong id="persistent-title"></strong><small id="persistent-artist"></small></span></button>
-    <div class="persistent-center"><div class="persistent-controls"><button type="button" id="persistent-shuffle" class="persistent-toggle" aria-label="Acak" aria-pressed="false" title="Acak">🔀</button><button type="button" id="persistent-prev" aria-label="Lagu sebelumnya">⏮</button><button type="button" id="persistent-play" aria-label="Putar">▶</button><button type="button" id="persistent-next" aria-label="Lagu berikutnya">⏭</button><button type="button" id="persistent-loop" class="persistent-toggle" aria-label="Ulangi" aria-pressed="false" title="Ulangi">🔁</button></div><div class="persistent-progress"><span id="persistent-time">0:00</span><input type="range" id="persistent-seek" min="0" max="100" value="0" step="0.1" aria-label="Posisi lagu"><span id="persistent-duration">0:00</span></div></div>
+    <div class="persistent-center"><div class="persistent-controls"><button type="button" id="persistent-shuffle" class="persistent-toggle" aria-label="Acak" aria-pressed="false" title="Acak">🔀</button><button type="button" id="persistent-prev" aria-label="Lagu sebelumnya">⏮</button><button type="button" id="persistent-play" aria-label="Putar">▶</button><button type="button" id="persistent-next" aria-label="Lagu berikutnya">⏭</button><button type="button" id="persistent-loop" class="persistent-toggle" aria-label="Repeat: Off" aria-pressed="false" title="Repeat: Off" data-repeat="off"><span class="repeat-icon-stack" aria-hidden="true"><svg class="repeat-icon repeat-icon-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#8A8A8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg><svg class="repeat-icon repeat-icon-all" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg><svg class="repeat-icon repeat-icon-one" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/><text x="12" y="14.2" text-anchor="middle" fill="#FFFFFF" stroke="none" font-size="8" font-weight="700" font-family="Arial, sans-serif">1</text></svg></span></button></div><div class="persistent-progress"><span id="persistent-time">0:00</span><input type="range" id="persistent-seek" min="0" max="100" value="0" step="0.1" aria-label="Posisi lagu"><span id="persistent-duration">0:00</span></div></div>
     <div class="persistent-extra"><button type="button" class="song-btn" id="persistent-share-song" aria-label="Salin link lagu">↗</button><button type="button" class="song-btn" id="persistent-add-playlist" aria-label="Tambah ke playlist">＋</button><button type="button" class="song-btn" id="persistent-like" hidden aria-label="Sukai lagu">♡</button><label class="persistent-volume">Volume <input type="range" id="persistent-volume" min="0" max="1" step="0.01" aria-label="Volume"></label></div>
   </div>
   <nav class="app-bottomnav" aria-label="Navigasi utama">
@@ -4243,12 +4252,126 @@ let tracks = [];
 let currentIndex = 0;
 let isPlaying = false;
 let isShuffle = false;
-let isLoop = false;
+/* ================= Repeat mode: OFF / ALL / ONE =================
+   Three-state repeat. `repeatMode` is the source of truth; `isLoop`
+   stays as a legacy mirror (true when any repeat state is active) so
+   older widgets and reports keep working. The native audio.loop
+   property is intentionally never used: the single `ended` listener
+   below owns repeat behaviour, which keeps repeat-one from becoming
+   infinite. */
+const REPEAT_OFF = 0;
+const REPEAT_ALL = 1;
+const REPEAT_ONE = 2;
+const REPEAT_ORDER = [REPEAT_OFF, REPEAT_ALL, REPEAT_ONE];
+const REPEAT_LABELS = {
+  [REPEAT_OFF]: 'Repeat: Off',
+  [REPEAT_ALL]: 'Repeat: All',
+  [REPEAT_ONE]: 'Repeat: One'
+};
+let repeatMode = REPEAT_OFF;
+let isLoop = false;                 // legacy compatibility mirror
+let repeatOneReplayPending = false; // current track still owes its one replay
 let isSeeking = false;
 let playOrder = [];
 let shufflePointer = 0;
 let playQueue = [];
 let playlistLoopIds = [];
+
+function nextRepeatMode(mode) {
+  const i = REPEAT_ORDER.indexOf(mode);
+  return REPEAT_ORDER[(i + 1) % REPEAT_ORDER.length];
+}
+
+/* Decide what the single ended-event handler should do.
+   'replay'    -> replay the current track once (repeat-one, first pass)
+   'next-wrap' -> advance, wrapping at the end (repeat-all)
+   'next'      -> advance without wrapping (off / repeat-one after replay) */
+function planRepeatEnded(mode, replayedOnce) {
+  if (mode === REPEAT_ONE) return replayedOnce ? 'next' : 'replay';
+  if (mode === REPEAT_ALL) return 'next-wrap';
+  return 'next';
+}
+
+function setRepeatMode(mode, options) {
+  const next = REPEAT_ORDER.indexOf(mode) !== -1 ? mode : REPEAT_OFF;
+  const changed = next !== repeatMode;
+  repeatMode = next;
+  isLoop = next !== REPEAT_OFF;
+  repeatOneReplayPending = false;
+  audio.loop = false; // repeat is driven by the ended handler only
+  updateRepeatUI();
+  if (changed) {
+    document.dispatchEvent(new CustomEvent('chiroot:loop-change', {
+      detail: { isLoop: isLoop, repeatMode: repeatMode }
+    }));
+  }
+  if (!options || options.save !== false) saveState();
+  return repeatMode;
+}
+
+function cycleRepeatMode() {
+  return setRepeatMode(nextRepeatMode(repeatMode));
+}
+
+function updateRepeatUI() {
+  const mode = repeatMode;
+  const key = mode === REPEAT_ALL ? 'all' : mode === REPEAT_ONE ? 'one' : 'off';
+  const label = REPEAT_LABELS[mode] || REPEAT_LABELS[REPEAT_OFF];
+  const pressed = mode !== REPEAT_OFF ? 'true' : 'false';
+  if (loopBtn) {
+    loopBtn.setAttribute('data-repeat', key);
+    loopBtn.classList.toggle('active', mode !== REPEAT_OFF);
+    loopBtn.setAttribute('aria-pressed', pressed);
+    loopBtn.setAttribute('aria-label', label);
+    loopBtn.title = label;
+  }
+  const pl = document.getElementById('persistent-loop');
+  if (pl) {
+    pl.setAttribute('data-repeat', key);
+    pl.classList.toggle('active', mode !== REPEAT_OFF);
+    pl.setAttribute('aria-pressed', pressed);
+    pl.setAttribute('aria-label', label);
+    pl.title = label;
+  }
+  const cmp = document.getElementById('cmp-btn-loop');
+  if (cmp) {
+    cmp.setAttribute('data-repeat', key);
+    cmp.classList.toggle('is-active', mode !== REPEAT_OFF);
+    cmp.setAttribute('aria-pressed', pressed);
+    cmp.setAttribute('aria-label', label);
+    cmp.title = label;
+  }
+}
+
+/*REPEAT_END_HANDLER_START*/
+function handleTrackEnded() {
+  recordEl.classList.remove('playing');
+  if (isEggActive) {
+    isEggActive = false;
+    activeEggTrack = null;
+    if (tracks && tracks.length > 0) nextTrack();
+    else { stop(); if (typeof showEmptyState === 'function') showEmptyState(); }
+    return;
+  }
+  const plan = planRepeatEnded(repeatMode, repeatOneReplayPending);
+  if (plan === 'replay') {
+    repeatOneReplayPending = true;
+    audio.currentTime = 0;
+    play();
+    return;
+  }
+  repeatOneReplayPending = false;
+  const autoplayNext = (typeof window.__chirootAutoplayNext === 'function') ? window.__chirootAutoplayNext() : true;
+  if (autoplayNext) {
+    nextTrack(plan === 'next-wrap');
+  } else {
+    isPlaying = false;
+    updatePlayPauseUI();
+    if (tonearm) tonearm.classList.remove('on-record');
+    document.body.classList.remove('is-playing');
+  }
+}
+/*REPEAT_END_HANDLER_END*/
 
 window.ChirootHooks = {
   async onProfileReady() {
@@ -4295,7 +4418,7 @@ async function init() {
       renderPlaylist();
     }
 
-    loopBtn.classList.toggle('active', isLoop);
+    updateRepeatUI();
     shuffleBtn.classList.toggle('active', isShuffle);
     if (typeof syncPersistentToggles === 'function') syncPersistentToggles();
     if (isShuffle) buildShuffleOrder();
@@ -4389,7 +4512,7 @@ function saveState(force) {
     // account crate has loaded, or let an unauthenticated picker save defaults.
     if (!ownerId || !ChirootAuth.profile || !window.__CHIROOT_APP_READY_FOR_STATE__ || !storageKey) return;
     var queue = playQueue.slice();
-    var sig = ownerId + '|' + currentIndex + '|' + isLoop + '|' + isShuffle + '|' + queue.join(',') + '|' + Math.round((audio.volume || 0) * 100);
+    var sig = ownerId + '|' + currentIndex + '|' + repeatMode + '|' + isShuffle + '|' + queue.join(',') + '|' + Math.round((audio.volume || 0) * 100);
     // Lewati penulisan kalau tidak ada yang berubah (kecuali dipaksa, mis. saat ditutup).
     if (!force && sig === __stateSig) return;
     __stateSig = sig;
@@ -4400,6 +4523,7 @@ function saveState(force) {
       time: audio.currentTime || 0,
       volume: audio.volume,
       isLoop,
+      repeatMode,
       isShuffle
     }));
     // Lagu yang ditambahkan dinamis (Discover/Playlist/Liked) ikut dipersistenkan
@@ -4417,7 +4541,18 @@ function restoreState(){
     if (typeof s.currentIndex === 'number' && s.currentIndex >= 0 && tracks.length) currentIndex = Math.min(s.currentIndex, tracks.length - 1);
     else currentIndex = 0;
     if (typeof s.volume === 'number') { audio.volume = s.volume; volumeInput.value = s.volume; }
-    if (typeof s.isLoop === 'boolean') { isLoop = s.isLoop; audio.loop = isLoop; }
+    if (typeof s.repeatMode === 'number' && REPEAT_ORDER.indexOf(s.repeatMode) !== -1) {
+      repeatMode = s.repeatMode;
+      isLoop = repeatMode !== REPEAT_OFF;
+    } else if (typeof s.isLoop === 'boolean') {
+      /* Legacy state stored a single "loop" flag. Map it to the first
+         active state of the new cycle (REPEAT_ALL) so existing users
+         keep a repeating playback instead of silently losing the flag. */
+      repeatMode = s.isLoop ? REPEAT_ALL : REPEAT_OFF;
+      isLoop = s.isLoop;
+    }
+    repeatOneReplayPending = false;
+    audio.loop = false;
     if (typeof s.isShuffle === 'boolean') isShuffle = s.isShuffle;
     if (Array.isArray(s.queue)) {
       playQueue = s.queue.map(String).filter(function (id) {
@@ -4426,6 +4561,7 @@ function restoreState(){
     }
     audio._resumeTime = 0;
   }catch(e){}
+  if (typeof updateRepeatUI === 'function') updateRepeatUI();
   renderQueue();
 }
 
@@ -4518,7 +4654,7 @@ function renderPlaylist(){
   });
 
   crateCountEl.textContent = `• ${tracks.length} record${tracks.length!==1?'s':''}`;
-  loopBtn.classList.toggle('active', isLoop);
+  updateRepeatUI();
   shuffleBtn.classList.toggle('active', isShuffle);
   if (typeof syncPersistentToggles === 'function') syncPersistentToggles();
 }
@@ -4756,7 +4892,7 @@ async function triggerChirootEasterEgg() {
     }
 
     setAudioSource(eggTrack.src);
-    audio.loop = isLoop;
+    audio.loop = false;
     audio._resumeTime = 0;
 
     if ('mediaSession' in navigator) {
@@ -4978,6 +5114,8 @@ function loadTrack(index, autoPlay = false, withTransition = true) {
   activeEggTrack = null;
   const track = tracks[index];
   currentIndex = index;
+  /* A new track gets its own single replay when repeat-one is active. */
+  repeatOneReplayPending = false;
   if (typeof updateTransportDisabled === 'function') updateTransportDisabled(false);
 
   const doLoad = () => {
@@ -5007,7 +5145,7 @@ function loadTrack(index, autoPlay = false, withTransition = true) {
       if (typeof openSm._redrawShare === 'function') setTimeout(() => openSm._redrawShare(), 20);
     }
     setAudioSource(track.src);
-    audio.loop = isLoop;
+    audio.loop = false;
     audio._resumeTime = 0;
 
     if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
@@ -5122,14 +5260,32 @@ function pause(updateState = true) {
 function stop() {
   pause();
   audio.currentTime = 0;
+  repeatOneReplayPending = false;
   if (tonearm) tonearm.classList.remove('on-record');
   document.body.classList.remove('is-playing');
   updateProgressUI();
   chirootRpcNotify();
 }
 
+function stopAtEnd() {
+  isPlaying = false;
+  audio.pause();
+  updatePlayPauseUI();
+  if (recordEl) recordEl.classList.remove('playing');
+  if (tonearm) tonearm.classList.remove('on-record');
+  document.body.classList.remove('is-playing');
+  chirootRpcNotify();
+}
+
+/* `wrap` controls what happens at the end of the crate. Manual next
+   presses keep the historical wrap-around; the ended handler passes
+   false for repeat-off / repeat-one so playback can complete. */
 function nextTrack() {
+  /* `wrap` is passed positionally (false = stop at the end of the crate).
+     Manual next presses keep the historical wrap-around. */
+  const wrap = arguments[0] !== false;
   clearSwapLock();
+  repeatOneReplayPending = false;
   if (!tracks || !tracks.length) {
     if (typeof showToast === 'function') showToast('Crate kosong – Add Music dulu ya!');
     return;
@@ -5145,9 +5301,13 @@ function nextTrack() {
     playlistLoopIds = [];
   }
   if (tracks.length === 1) {
-    audio.currentTime = 0;
-    play();
-    updateProgressUI();
+    if (wrap) {
+      audio.currentTime = 0;
+      play();
+      updateProgressUI();
+    } else {
+      stopAtEnd();
+    }
     return;
   }
   if (isShuffle) {
@@ -5156,12 +5316,15 @@ function nextTrack() {
     return;
   }
   const baseIdx = (typeof currentIndex === 'number' && currentIndex >= 0 && currentIndex < tracks.length) ? currentIndex : 0;
-  const n = (baseIdx + 1) % tracks.length;
-  loadTrack(n, true, !isMobilePlayerActive());
+  const n = baseIdx + 1;
+  if (n < tracks.length) loadTrack(n, true, !isMobilePlayerActive());
+  else if (wrap) loadTrack(0, true, !isMobilePlayerActive());
+  else stopAtEnd();
 }
 
 function prevTrack(forcePrevTrack) {
   clearSwapLock();
+  repeatOneReplayPending = false;
   if (!tracks || !tracks.length) {
     if (typeof showToast === 'function') showToast('Crate kosong – Add Music dulu ya!');
     return;
@@ -5264,17 +5427,13 @@ function bindEvents(){
     var ps = document.getElementById('persistent-shuffle');
     var pl = document.getElementById('persistent-loop');
     if (ps) { ps.classList.toggle('active', !!isShuffle); ps.setAttribute('aria-pressed', isShuffle ? 'true' : 'false'); ps.title = isShuffle ? 'Acak aktif' : 'Acak'; }
-    if (pl) { pl.classList.toggle('active', !!isLoop); pl.setAttribute('aria-pressed', isLoop ? 'true' : 'false'); pl.title = isLoop ? 'Ulangi aktif' : 'Ulangi'; }
+    if (pl) { pl.setAttribute('data-repeat', repeatMode === REPEAT_ALL ? 'all' : repeatMode === REPEAT_ONE ? 'one' : 'off'); pl.classList.toggle('active', repeatMode !== REPEAT_OFF); pl.setAttribute('aria-pressed', repeatMode !== REPEAT_OFF ? 'true' : 'false'); pl.title = REPEAT_LABELS[repeatMode] || REPEAT_LABELS[REPEAT_OFF]; pl.setAttribute('aria-label', REPEAT_LABELS[repeatMode] || REPEAT_LABELS[REPEAT_OFF]); }
   }
   window.__chirootSyncPersistentToggles = syncPersistentToggles;
 
   safeOn(loopBtn,'click', ()=>{
-    isLoop = !isLoop;
-    audio.loop = isLoop;
-    loopBtn.classList.toggle('active', isLoop);
+    cycleRepeatMode();
     syncPersistentToggles();
-    document.dispatchEvent(new CustomEvent('chiroot:loop-change', { detail: { isLoop: isLoop } }));
-    saveState();
   });
   safeOn(shuffleBtn,'click', ()=>{
     isShuffle = !isShuffle;
@@ -5335,21 +5494,7 @@ function bindEvents(){
   });
   safeOn(audio,'play', ()=>{ isPlaying=true; recordEl.classList.add('playing'); tonearm.classList.add('on-record'); document.body.classList.add('is-playing'); updatePlayPauseUI(); if(window.__ChirootAudioContext && window.__ChirootAudioContext.state==='suspended'){window.__ChirootAudioContext.resume().catch(function(){});} });
   safeOn(audio,'pause', ()=>{ if (audio._switchingSource) return;  isPlaying=false; updatePlayPauseUI(); recordEl.classList.remove('playing'); document.body.classList.remove('is-playing'); });
-  safeOn(audio,'ended', ()=>{
-    recordEl.classList.remove('playing');
-    if (isLoop) { audio.currentTime=0; play(); }
-    else if (isEggActive) {
-      isEggActive = false;
-      activeEggTrack = null;
-      if (tracks && tracks.length > 0) nextTrack();
-      else { stop(); if (typeof showEmptyState === 'function') showEmptyState(); }
-    }
-    else {
-      var __autoplayNext = (typeof window.__chirootAutoplayNext === 'function') ? window.__chirootAutoplayNext() : true;
-      if (__autoplayNext) { nextTrack(); }
-      else { isPlaying = false; updatePlayPauseUI(); tonearm.classList.remove('on-record'); document.body.classList.remove('is-playing'); }
-    }
-  });
+  safeOn(audio,'ended', handleTrackEnded);
   safeOn(audio,'volumechange', updateVolumeUI);
 
   let audioRetryCount = 0;
@@ -8021,6 +8166,7 @@ if (btnRefreshLyrics) {
             isPlaying: !!(au && !au.paused && !au.ended),
             armOn: !!(arm && arm.classList.contains("on-record")),
             isLoop: typeof isLoop !== "undefined" ? !!isLoop : false,
+            repeatMode: typeof repeatMode !== "undefined" ? repeatMode : 0,
             isShuffle: typeof isShuffle !== "undefined" ? !!isShuffle : false,
             reverb: !!(rv && rv.classList.contains("active")),
             position: au ? au.currentTime || 0 : 0,
@@ -8037,7 +8183,7 @@ if (btnRefreshLyrics) {
     function pushState(force) {
         if (!rt || !rt.joined) return;
         var s = buildState();
-        var sig = JSON.stringify([ s.trackId, s.title, s.cover, s.isPlaying, s.armOn, s.isLoop, s.isShuffle, s.reverb, Math.round(s.volume * 100), s.muted, Math.round(s.duration), s.queue.map(function(x) {
+        var sig = JSON.stringify([ s.trackId, s.title, s.cover, s.isPlaying, s.armOn, s.isLoop, s.repeatMode, s.isShuffle, s.reverb, Math.round(s.volume * 100), s.muted, Math.round(s.duration), s.queue.map(function(x) {
             return x.id;
         }).join(",") ]);
         if (!force && sig === lastSig && Date.now() - lastSent < 5e3) return;
@@ -8101,6 +8247,21 @@ if (btnRefreshLyrics) {
             later(function() {
                 var b = el("btn-loop");
                 if (b) b.click();
+            });
+            break;
+
+          case "repeat":
+            /* Optional explicit state: 'off' | 'all' | 'one' | 0 | 1 | 2.
+               Without a state the button cycles, same as "loop". */
+            later(function() {
+                var mode = c.mode !== undefined ? c.mode : c.state;
+                if (typeof setRepeatMode === "function" && mode !== undefined && mode !== null) {
+                    var m = mode === "off" ? 0 : mode === "all" ? 1 : mode === "one" ? 2 : mode;
+                    setRepeatMode(m);
+                } else {
+                    var b = el("btn-loop");
+                    if (b) b.click();
+                }
             });
             break;
 
@@ -8344,26 +8505,21 @@ if (btnRefreshLyrics) {
       </div>
 
       <div class="cmp-more-drawer" id="cmp-more-drawer">
-        <button type="button" class="cmp-more-item" id="cmp-act-like"><span>♡ Suka / batal suka</span></button>
-        <button type="button" class="cmp-more-item" id="cmp-act-playlist"><span>＋ Tambah ke playlist</span></button>
-        <button type="button" class="cmp-more-item" id="cmp-act-link"><span>↗ Salin link lagu</span></button>
-        <button type="button" class="cmp-more-item" id="cmp-act-reverb">
-          <span>♪ Reverb</span>
+        <button type="button" class="cmp-more-item" id="cmp-act-like" aria-label="Tambah ke Liked Songs" aria-pressed="false" title="Tambah ke Liked Songs">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
         </button>
-        <button type="button" class="cmp-more-item" id="cmp-act-share">
-          <span>✦ Poster</span>
+        <button type="button" class="cmp-more-item" id="cmp-act-playlist" aria-label="Tambah ke playlist" title="Tambah ke playlist">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><line x1="12" y1="10" x2="12" y2="16"/><line x1="9" y1="13" x2="15" y2="13"/></svg>
         </button>
-        <button type="button" class="cmp-more-item" id="cmp-act-queue">
-          <span>＋ Queue</span>
+        <button type="button" class="cmp-more-item" id="cmp-act-link" aria-label="Salin link lagu" title="Salin link lagu">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07L12 4.93"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07L12 19.07"/></svg>
         </button>
-        <button type="button" class="cmp-more-item" id="cmp-act-stop">
-          <span>■ Stop</span>
+        <button type="button" class="cmp-more-item" id="cmp-act-queue" aria-label="Tambah ke antrean" title="Tambah ke antrean">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.6h10.5"/><path d="M4 11h10.5"/><path d="M4 15.4h5.5"/><path d="M18.4 10.2v7.6"/><path d="M14.6 14h7.6"/></svg>
         </button>
-        <button type="button" class="cmp-more-item" id="cmp-act-bt">
-          <span>Bluetooth</span>
-        </button>
-        <button type="button" class="cmp-more-item" id="cmp-act-settings">
-          <span>⚙ Settings</span>
+        <button type="button" class="cmp-more-item cmp-more-item--wide" id="cmp-act-share" aria-label="Poster" title="Poster">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          <span>Poster</span>
         </button>
       </div>
 
@@ -8408,11 +8564,22 @@ if (btnRefreshLyrics) {
           </svg>
         </button>
 
-        <button type="button" class="cmp-ctrl-btn" id="cmp-btn-loop" aria-label="Repeat">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="17 2 21 6 17 10"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-            <polyline points="7 22 3 18 7 14"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-          </svg>
+        <button type="button" class="cmp-ctrl-btn" id="cmp-btn-loop" aria-label="Repeat: Off" aria-pressed="false" title="Repeat: Off" data-repeat="off">
+          <span class="repeat-icon-stack" aria-hidden="true">
+            <svg class="repeat-icon repeat-icon-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#8A8A8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/>
+              <path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>
+            </svg>
+            <svg class="repeat-icon repeat-icon-all" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/>
+              <path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>
+            </svg>
+            <svg class="repeat-icon repeat-icon-one" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/>
+              <path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>
+              <text x="12" y="14.2" text-anchor="middle" fill="#FFFFFF" stroke="none" font-size="8" font-weight="700" font-family="Arial, sans-serif">1</text>
+            </svg>
+          </span>
         </button>
       </div>
 
@@ -8489,12 +8656,8 @@ if (btnRefreshLyrics) {
   var volThumb = document.getElementById('cmp-vol-thumb');
   var volPct = document.getElementById('cmp-vol-pct');
 
-  var actReverb = document.getElementById('cmp-act-reverb');
   var actShare = document.getElementById('cmp-act-share');
   var actQueue = document.getElementById('cmp-act-queue');
-  var actStop = document.getElementById('cmp-act-stop');
-  var actBt = document.getElementById('cmp-act-bt');
-  var actSettings = document.getElementById('cmp-act-settings');
 
   var PLAY_SVG_SM = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M7.5 5.6v12.8c0 .8.9 1.3 1.6.8l10.2-6.4c.6-.4.6-1.3 0-1.7L9.1 4.8c-.7-.5-1.6 0-1.6.8z"/></svg>';
   var PAUSE_SVG_SM = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.6"/><rect x="13.5" y="5" width="4" height="14" rx="1.6"/></svg>';
@@ -8609,10 +8772,14 @@ if (btnRefreshLyrics) {
 
     var shufOrig = document.getElementById('btn-shuffle');
     var loopOrig = document.getElementById('btn-loop');
-    var revOrig = document.getElementById('btn-reverb');
     if (shufOrig) btnShuffle.classList.toggle('is-active', shufOrig.classList.contains('active'));
-    if (loopOrig) btnLoop.classList.toggle('is-active', loopOrig.classList.contains('active'));
-    if (revOrig && actReverb) actReverb.classList.toggle('is-active', revOrig.classList.contains('active'));
+    if (loopOrig) {
+      btnLoop.classList.toggle('is-active', loopOrig.classList.contains('active'));
+      var repeatKey = loopOrig.getAttribute('data-repeat');
+      if (repeatKey) btnLoop.setAttribute('data-repeat', repeatKey);
+      var repeatLabel = loopOrig.getAttribute('aria-label');
+      if (repeatLabel) { btnLoop.setAttribute('aria-label', repeatLabel); btnLoop.title = repeatLabel; }
+    }
   }
 
   function syncProgress() {
@@ -8817,9 +8984,6 @@ if (btnRefreshLyrics) {
     syncPlayAndModes();
   });
 
-  actReverb.addEventListener('click', function () {
-    clickOrig('btn-reverb');
-  });
   actShare.addEventListener('click', function () {
     closeExpanded();
     if (typeof openShareCard === 'function') openShareCard();
@@ -8834,31 +8998,6 @@ if (btnRefreshLyrics) {
     var qBtn = document.querySelector('.playlist-item.active .queue-track');
     if (qBtn) qBtn.click();
   });
-  actStop.addEventListener('click', function () {
-    clickOrig('btn-stop');
-  });
-  actBt.addEventListener('click', function () {
-    closeExpanded();
-    /* Tombol Bluetooth header Crate sudah dihapus; buka modalnya langsung
-       lewat opener yang dipublikasikan script Bluetooth. */
-    if (typeof window.__chirootOpenBluetooth === 'function') {
-      window.__chirootOpenBluetooth();
-    } else {
-      clickOrig('btn-bluetooth-open');
-    }
-  });
-  actSettings.addEventListener('click', function () {
-    closeExpanded();
-    /* Tombol Settings header Crate sudah dihapus; navigasi Settings utama
-       (nav aplikasi / rute #/settings) tidak berubah. */
-    var settingsBtn = document.getElementById('btn-settings-open');
-    if (settingsBtn) {
-      clickOrig('btn-settings-open');
-    } else {
-      window.location.hash = '#/settings';
-    }
-  });
-
   btnPlay.addEventListener('click', function (e) {
     e.stopPropagation();
     pulseBtn(btnPlay);

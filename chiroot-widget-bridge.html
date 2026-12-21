@@ -114,6 +114,7 @@
       isPlaying: !!(au && !au.paused && !au.ended),
       armOn: !!(arm && arm.classList.contains('on-record')),
       isLoop: typeof isLoop !== 'undefined' ? !!isLoop : false,
+      repeatMode: typeof repeatMode !== 'undefined' ? repeatMode : 0,
       isShuffle: typeof isShuffle !== 'undefined' ? !!isShuffle : false,
       reverb: !!(rv && rv.classList.contains('active')),
       position: au ? (au.currentTime || 0) : 0,
@@ -127,7 +128,7 @@
   function pushState(force) {
     if (!rt || !rt.joined) return;
     var s = buildState();
-    var sig = JSON.stringify([s.trackId, s.title, s.cover, s.isPlaying, s.armOn, s.isLoop, s.isShuffle, s.reverb, Math.round(s.duration), s.queue.map(function (x) { return x.id; }).join(',')]);
+    var sig = JSON.stringify([s.trackId, s.title, s.cover, s.isPlaying, s.armOn, s.isLoop, s.repeatMode, s.isShuffle, s.reverb, Math.round(s.duration), s.queue.map(function (x) { return x.id; }).join(',')]);
     if (!force && sig === lastSig && Date.now() - lastSent < 5000) return;
     lastSig = sig;
     lastSent = Date.now();
@@ -148,6 +149,19 @@
       case 'next': later(function () { if (typeof nextTrack === 'function') nextTrack(); else el('btn-next').click(); }); break;
       case 'prev': later(function () { if (typeof prevTrack === 'function') prevTrack(); else el('btn-prev').click(); }); break;
       case 'loop': later(function () { var b = el('btn-loop'); if (b) b.click(); }); break;
+      /* Optional explicit state: 'off' | 'all' | 'one' | 0 | 1 | 2. */
+      case 'repeat':
+        later(function () {
+          var mode = c.mode !== undefined ? c.mode : c.state;
+          if (typeof setRepeatMode === 'function' && mode !== undefined && mode !== null) {
+            var m = mode === 'off' ? 0 : mode === 'all' ? 1 : mode === 'one' ? 2 : mode;
+            setRepeatMode(m);
+          } else {
+            var b = el('btn-loop');
+            if (b) b.click();
+          }
+        });
+        break;
       case 'reverb': later(function () { var b = el('btn-reverb'); if (b) b.click(); }); break;
       case 'shuffle': later(function () { var b = el('btn-shuffle'); if (b) b.click(); }); break;
       case 'seek':
