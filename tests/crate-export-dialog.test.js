@@ -301,15 +301,16 @@ test('The Crate header drops Bluetooth/Settings buttons but keeps Add Music and 
   assert.ok(html.includes('id="btn-add-open"'), '"+ Add Music" kept');
   assert.ok(/id="btn-add-open"[^>]*>\s*<span class="plus">\+<\/span> Add Music/.test(html), 'Add Music label kept');
 
-  // Bluetooth functionality elsewhere (compact player -> modal) is preserved.
-  assert.ok(html.includes('id="cmp-act-bt"'), 'compact player Bluetooth action kept');
+  // Bluetooth support itself is untouched (modal + published opener); only
+  // the redundant action was dropped from the compact player's panel.
+  assert.ok(!html.includes('id="cmp-act-bt"'), 'compact player Bluetooth action removed from the action panel');
   assert.ok(html.includes('id="bluetooth-modal"'), 'Bluetooth modal kept');
-  assert.ok(html.includes('window.__chirootOpenBluetooth = openModal'), 'compact player wired to the Bluetooth modal opener');
-  assert.ok(html.includes("typeof window.__chirootOpenBluetooth === 'function'"), 'compact Bluetooth handler uses the opener');
+  assert.ok(html.includes('window.__chirootOpenBluetooth = openModal'), 'Bluetooth modal opener still published');
 
   // Main Settings navigation/page preserved.
   assert.ok(html.includes('id="app-nav-settings"'), 'main app nav Settings kept');
-  assert.ok(html.includes("window.location.hash = '#/settings'"), 'compact Settings action still navigates to #/settings');
+  assert.ok(html.includes("window.location.hash = '#/settings'"), 'main Settings navigation still works');
+  assert.ok(!html.includes('id="cmp-act-settings"'), 'compact player Settings action removed from the action panel');
   assert.ok(html.includes('id="btn-crate-export"'), 'Settings data/backup section kept');
 
   // Export rename dialog markup.

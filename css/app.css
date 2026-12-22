@@ -1702,6 +1702,35 @@ html[data-theme='light'] .cmp-backdrop {
   color: var(--cr-text) !important;
 }
 
+/* Icon-first mobile actions. The inline artwork inherits the theme through
+   currentColor, so both dark and light keep their contrast. The like heart
+   is the one coloured action: muted grey when unliked, danger red when liked. */
+.cmp-more-item svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+.cmp-more-item--wide {
+  flex-direction: row;
+  justify-content: center;
+  gap: 8px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+#cmp-act-like {
+  color: var(--cr-muted) !important;
+  transition: transform .12s ease, background .15s ease, color .18s ease;
+}
+#cmp-act-like.is-liked {
+  color: var(--cr-danger) !important;
+}
+#cmp-act-like svg {
+  fill: none;
+}
+#cmp-act-like.is-liked svg {
+  fill: currentColor;
+}
+
 .cmp-handle-pill {
   background: var(--cr-muted) !important;
 }
@@ -5520,4 +5549,83 @@ html[data-theme='dark'] .wn-patch-new {
 .disc-loading-artist { width: 50%; height: 11px; margin-top: 8px; border-radius: 5px; }
 @media (prefers-reduced-motion: reduce) {
   :is(.disc-feature-art, .disc-quick-art, .disc-card-art, .disc-tile-art, .artist-track-cover, .recent-art, .song-cover):has(img:not(.is-loaded)) { animation: none; }
+}
+
+/* ============================================================
+   Repeat button — three inline SVG states (off / all / one)
+   Artwork is transparent: off is gray, active states are white
+   with the "1" badge for repeat-one. Icons cross-fade and scale.
+   ============================================================ */
+.repeat-icon-stack {
+  position: relative;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+.repeat-icon-stack > .repeat-icon {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transform: scale(.78);
+  transition: opacity .18s ease, transform .18s ease;
+  pointer-events: none;
+}
+#btn-loop[data-repeat="off"] .repeat-icon-off,
+#btn-loop[data-repeat="all"] .repeat-icon-all,
+#btn-loop[data-repeat="one"] .repeat-icon-one,
+#cmp-btn-loop[data-repeat="off"] .repeat-icon-off,
+#cmp-btn-loop[data-repeat="all"] .repeat-icon-all,
+#cmp-btn-loop[data-repeat="one"] .repeat-icon-one,
+#persistent-loop[data-repeat="off"] .repeat-icon-off,
+#persistent-loop[data-repeat="all"] .repeat-icon-all,
+#persistent-loop[data-repeat="one"] .repeat-icon-one {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* The white active artwork needs a dark surface on the light
+   gramophone panel. Size, position and hit area are unchanged. */
+#btn-loop[data-repeat="all"],
+#btn-loop[data-repeat="one"] {
+  background: #2b2216;
+  border-color: #1a1a1a;
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.35), 0 2px 0 #6b4a12;
+}
+#btn-loop[data-repeat="off"],
+#btn-loop[data-repeat="all"],
+#btn-loop[data-repeat="one"] {
+  transition: transform .12s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+/* Compact persistent bar (dark glass). */
+#persistent-loop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#persistent-loop .repeat-icon-stack {
+  width: 15px;
+  height: 15px;
+}
+
+/* Mobile sheet: active repeat gets the accent surface so the white
+   artwork stays legible in both themes. */
+#cmp-btn-loop[data-repeat="all"],
+#cmp-btn-loop[data-repeat="one"] {
+  background: var(--cr-accent) !important;
+  border-color: var(--cr-accent) !important;
+}
+#cmp-btn-loop[data-repeat="all"] .repeat-icon-all,
+#cmp-btn-loop[data-repeat="one"] .repeat-icon-one {
+  stroke: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .repeat-icon-stack > .repeat-icon,
+  #btn-loop[data-repeat="off"],
+  #btn-loop[data-repeat="all"],
+  #btn-loop[data-repeat="one"] { transition: none; }
 }

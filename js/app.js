@@ -2681,8 +2681,21 @@
         button.textContent = linked && likedIds[linked] ? '♥ Hapus dari Liked Songs' : '♡ Tambah ke Liked Songs';
       });
     }
-    var track = typeof displayedPlayerTrack === 'function' ? displayedPlayerTrack() : null, btn = $('persistent-like');
-    if (btn && track) { var linked = track._songId || track._linkedSongId || (((typeof songsCache !== 'undefined' && songsCache) || []).find(function (s) { return String(s.source_crate_track_id) === String(track.id); }) || {}).id; btn.textContent = linked && likedIds[linked] ? '♥' : '♡'; btn.setAttribute('aria-label', linked && likedIds[linked] ? 'Hapus dari Liked Songs' : 'Tambah ke Liked Songs'); }
+    var track = typeof displayedPlayerTrack === 'function' ? displayedPlayerTrack() : null;
+    var linked = track ? (track._songId || track._linkedSongId || (((typeof songsCache !== 'undefined' && songsCache) || []).find(function (s) { return String(s.source_crate_track_id) === String(track.id); }) || {}).id) : null;
+    var liked = !!(linked && likedIds[linked]);
+    var likeLabel = liked ? 'Hapus dari Liked Songs' : 'Tambah ke Liked Songs';
+    var btn = $('persistent-like');
+    if (btn && track) { btn.textContent = liked ? '♥' : '♡'; btn.setAttribute('aria-label', likeLabel); }
+    /* Mobile action panel: icon-only heart. Colour is never the only signal —
+       the pressed state and the accessible name follow the same source. */
+    var mobileLike = $('cmp-act-like');
+    if (mobileLike) {
+      mobileLike.classList.toggle('is-liked', liked);
+      mobileLike.setAttribute('aria-pressed', liked ? 'true' : 'false');
+      mobileLike.setAttribute('aria-label', likeLabel);
+      mobileLike.title = likeLabel;
+    }
   }
   var likesOwner = '';
   var likesRequest = 0;
@@ -2934,7 +2947,16 @@
       var mainShuffle = document.getElementById('btn-shuffle');
       var mainLoop = document.getElementById('btn-loop');
       if (pShuffle) { var sOn = mainShuffle ? mainShuffle.classList.contains('active') : !!(window.__chirootIsShuffle); pShuffle.classList.toggle('active', sOn); pShuffle.setAttribute('aria-pressed', sOn ? 'true' : 'false'); pShuffle.title = sOn ? 'Acak aktif' : 'Acak'; }
-      if (pLoop) { var lOn = mainLoop ? mainLoop.classList.contains('active') : !!audio.loop; pLoop.classList.toggle('active', lOn); pLoop.setAttribute('aria-pressed', lOn ? 'true' : 'false'); pLoop.title = lOn ? 'Ulangi aktif' : 'Ulangi'; }
+      if (pLoop) {
+        var lOn = mainLoop ? mainLoop.classList.contains('active') : !!audio.loop;
+        var repeatKey = mainLoop ? (mainLoop.getAttribute('data-repeat') || 'off') : (audio.loop ? 'all' : 'off');
+        var repeatLabel = repeatKey === 'one' ? 'Repeat: One' : repeatKey === 'all' ? 'Repeat: All' : 'Repeat: Off';
+        pLoop.classList.toggle('active', lOn);
+        pLoop.setAttribute('aria-pressed', lOn ? 'true' : 'false');
+        pLoop.setAttribute('data-repeat', repeatKey);
+        pLoop.title = repeatLabel;
+        pLoop.setAttribute('aria-label', repeatLabel);
+      }
     }
     $('persistent-like').addEventListener('click', function () { doTrackAction(displayedPlayerTrack(), 'like'); });
     $('persistent-play').addEventListener('click', function () { if (audio.paused) play(); else pause(); });

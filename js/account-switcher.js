@@ -300,7 +300,8 @@ function caStopPlaybackForSwitch() {
     if (typeof isEggActive === 'boolean') isEggActive = false;
     if (typeof activeEggTrack !== 'undefined') activeEggTrack = null;
     if (typeof isPlaying === 'boolean') isPlaying = false;
-    if (typeof isLoop === 'boolean') isLoop = false;
+    if (typeof setRepeatMode === 'function') { try { setRepeatMode(0, { save: false }); } catch (e) {} }
+    else if (typeof isLoop === 'boolean') isLoop = false;
     if (typeof isShuffle === 'boolean') isShuffle = false;
     if (Array.isArray(playOrder)) playOrder = [];
     if (Array.isArray(playQueue)) playQueue = [];

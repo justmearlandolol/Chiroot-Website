@@ -3195,10 +3195,10 @@ html body #add-modal .file-field input[type=file]{overflow:hidden!important;text
   .cmp-more-item:active {
     transform: scale(0.95);
   }
-  .cmp-more-item.is-active {
-    background: #E8D3BE;
-    border-color: #7B4D32;
-    color: #5C351E;
+  /* Five icon-first actions fill two rows exactly: three on top and
+     Queue + the wider Poster pill below, so no cell is left empty. */
+  .cmp-more-item--wide {
+    grid-column: span 2;
   }
 
   .cmp-prog-row {
