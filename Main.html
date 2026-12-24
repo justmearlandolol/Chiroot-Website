@@ -4257,8 +4257,8 @@ let isShuffle = false;
    stays as a legacy mirror (true when any repeat state is active) so
    older widgets and reports keep working. The native audio.loop
    property is intentionally never used: the single `ended` listener
-   below owns repeat behaviour, which keeps repeat-one from becoming
-   infinite. */
+   below owns repeat behaviour. Repeat-one loops the *same* track
+   indefinitely while it is active; repeat-all wraps the whole queue. */
 const REPEAT_OFF = 0;
 const REPEAT_ALL = 1;
 const REPEAT_ONE = 2;
@@ -4270,12 +4270,12 @@ const REPEAT_LABELS = {
 };
 let repeatMode = REPEAT_OFF;
 let isLoop = false;                 // legacy compatibility mirror
-let repeatOneReplayPending = false; // current track still owes its one replay
 let isSeeking = false;
 let playOrder = [];
 let shufflePointer = 0;
 let playQueue = [];
 let playlistLoopIds = [];
+let knownDuration = 0;           // last known-good finite track duration (fallback for the progress bar)
 
 function nextRepeatMode(mode) {
   const i = REPEAT_ORDER.indexOf(mode);
@@ -4283,11 +4283,11 @@ function nextRepeatMode(mode) {
 }
 
 /* Decide what the single ended-event handler should do.
-   'replay'    -> replay the current track once (repeat-one, first pass)
+   'replay'    -> replay the current track indefinitely (repeat-one)
    'next-wrap' -> advance, wrapping at the end (repeat-all)
-   'next'      -> advance without wrapping (off / repeat-one after replay) */
-function planRepeatEnded(mode, replayedOnce) {
-  if (mode === REPEAT_ONE) return replayedOnce ? 'next' : 'replay';
+   'next'      -> advance without wrapping (off) */
+function planRepeatEnded(mode) {
+  if (mode === REPEAT_ONE) return 'replay';
   if (mode === REPEAT_ALL) return 'next-wrap';
   return 'next';
 }
@@ -4297,7 +4297,6 @@ function setRepeatMode(mode, options) {
   const changed = next !== repeatMode;
   repeatMode = next;
   isLoop = next !== REPEAT_OFF;
-  repeatOneReplayPending = false;
   audio.loop = false; // repeat is driven by the ended handler only
   updateRepeatUI();
   if (changed) {
@@ -4353,14 +4352,13 @@ function handleTrackEnded() {
     else { stop(); if (typeof showEmptyState === 'function') showEmptyState(); }
     return;
   }
-  const plan = planRepeatEnded(repeatMode, repeatOneReplayPending);
+  const plan = planRepeatEnded(repeatMode);
   if (plan === 'replay') {
-    repeatOneReplayPending = true;
     audio.currentTime = 0;
+    updateProgressUI();            // snap the yellow fill back to 0 before replaying
     play();
     return;
   }
-  repeatOneReplayPending = false;
   const autoplayNext = (typeof window.__chirootAutoplayNext === 'function') ? window.__chirootAutoplayNext() : true;
   if (autoplayNext) {
     nextTrack(plan === 'next-wrap');
@@ -4551,7 +4549,6 @@ function restoreState(){
       repeatMode = s.isLoop ? REPEAT_ALL : REPEAT_OFF;
       isLoop = s.isLoop;
     }
-    repeatOneReplayPending = false;
     audio.loop = false;
     if (typeof s.isShuffle === 'boolean') isShuffle = s.isShuffle;
     if (Array.isArray(s.queue)) {
@@ -5085,6 +5082,7 @@ function isMobilePlayerActive() {
 }
 
 function setAudioSource(src) {
+  knownDuration = 0; // do not reuse the previous track's duration while metadata loads
   audio._switchingSource = true;
   try { audio.pause(); } catch (e) {}
   const busted = typeof caBustUrl === 'function' ? caBustUrl(src) : src;
@@ -5114,8 +5112,6 @@ function loadTrack(index, autoPlay = false, withTransition = true) {
   activeEggTrack = null;
   const track = tracks[index];
   currentIndex = index;
-  /* A new track gets its own single replay when repeat-one is active. */
-  repeatOneReplayPending = false;
   if (typeof updateTransportDisabled === 'function') updateTransportDisabled(false);
 
   const doLoad = () => {
@@ -5260,7 +5256,6 @@ function pause(updateState = true) {
 function stop() {
   pause();
   audio.currentTime = 0;
-  repeatOneReplayPending = false;
   if (tonearm) tonearm.classList.remove('on-record');
   document.body.classList.remove('is-playing');
   updateProgressUI();
@@ -5279,13 +5274,12 @@ function stopAtEnd() {
 
 /* `wrap` controls what happens at the end of the crate. Manual next
    presses keep the historical wrap-around; the ended handler passes
-   false for repeat-off / repeat-one so playback can complete. */
+   false for repeat-off so playback can complete. */
 function nextTrack() {
   /* `wrap` is passed positionally (false = stop at the end of the crate).
      Manual next presses keep the historical wrap-around. */
   const wrap = arguments[0] !== false;
   clearSwapLock();
-  repeatOneReplayPending = false;
   if (!tracks || !tracks.length) {
     if (typeof showToast === 'function') showToast('Crate kosong – Add Music dulu ya!');
     return;
@@ -5324,7 +5318,6 @@ function nextTrack() {
 
 function prevTrack(forcePrevTrack) {
   clearSwapLock();
-  repeatOneReplayPending = false;
   if (!tracks || !tracks.length) {
     if (typeof showToast === 'function') showToast('Crate kosong – Add Music dulu ya!');
     return;
@@ -5391,10 +5384,15 @@ function fmtTime(s){
 }
 function updateProgressUI(){
   const cur = audio.currentTime || 0;
-  const dur = audio.duration || 0;
+  const rawDur = audio.duration;
+  // Cache the last known-good finite duration so the progress bar keeps
+  // tracking if the element temporarily reports an invalid duration during
+  // a Repeat-One replay.
+  if (Number.isFinite(rawDur) && rawDur > 0) knownDuration = rawDur;
+  const dur = (Number.isFinite(rawDur) && rawDur > 0) ? rawDur : (knownDuration || 0);
   currentTimeEl.textContent = fmtTime(cur);
   durationEl.textContent = fmtTime(dur);
-  const pct = dur ? (cur/dur)*100 : 0;
+  const pct = dur ? Math.min(100, Math.max(0, (cur/dur)*100)) : 0;
   progressInput.value = pct;
   progressFill.style.width = pct + '%';
   progressThumb.style.left = pct + '%';
@@ -8782,10 +8780,19 @@ if (btnRefreshLyrics) {
     }
   }
 
+  var cmpKnownDuration = 0;       // last known-good finite duration for the mini player
+  var cmpKnownSource = '';
   function syncProgress() {
     if (cmpSeeking) return;
+    var source = audioEl.src || '';
+    if (source !== cmpKnownSource) {
+      cmpKnownSource = source;
+      cmpKnownDuration = 0;       // never reuse a previous track's duration
+    }
     var cur = audioEl.currentTime || 0;
-    var dur = audioEl.duration || 0;
+    var rawDur = audioEl.duration;
+    if (rawDur && isFinite(rawDur) && rawDur > 0) cmpKnownDuration = rawDur;
+    var dur = (rawDur && isFinite(rawDur) && rawDur > 0) ? rawDur : (cmpKnownDuration || 0);
     var pct = (dur && isFinite(dur)) ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
     miniProgFill.style.width = pct + '%';
     seekFill.style.width = pct + '%';

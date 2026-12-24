@@ -3,7 +3,7 @@
 // Repeat mode: three states (off / all / one) on the transport repeat
 // button. The artwork is the provided transparent inline SVG set; the
 // playback behaviour is owned by one `ended` handler so repeat-one can
-// never become an infinite loop.
+// loop the same track indefinitely.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -111,7 +111,7 @@ function makeButton(id) {
 }
 
 function repeatApi() {
-  const calls = { play: 0, next: [], stop: 0, empty: 0 };
+  const calls = { play: 0, next: [], stop: 0, empty: 0, progress: 0 };
   const els = {
     'btn-loop': makeButton('btn-loop'),
     'persistent-loop': makeButton('persistent-loop'),
@@ -136,6 +136,7 @@ function repeatApi() {
     activeEggTrack: null,
     isPlaying: true,
     play() { calls.play++; },
+    updateProgressUI() { calls.progress++; },
     nextTrack(wrap) { calls.next.push(wrap); },
     stop() { calls.stop++; },
     showEmptyState() { calls.empty++; },
@@ -149,9 +150,7 @@ function repeatApi() {
     'setRepeatMode: setRepeatMode, ' +
     'cycleRepeatMode: cycleRepeatMode, ' +
     'REPEAT_OFF: REPEAT_OFF, REPEAT_ALL: REPEAT_ALL, REPEAT_ONE: REPEAT_ONE, ' +
-    'setMode: function (m) { repeatMode = m; }, ' +
-    'getPending: function () { return repeatOneReplayPending; }, ' +
-    'setPending: function (v) { repeatOneReplayPending = v; } };';
+    'setMode: function (m) { repeatMode = m; } };';
   vm.runInContext(repeatBlock() + harness, ctx, { filename: 'repeat-block.js' });
   return { ctx, api: ctx.__repeatTestApi, calls, els };
 }
@@ -202,11 +201,11 @@ test('setRepeatMode drives every repeat control to the matching state', () => {
 
 test('planRepeatEnded distinguishes the three states', () => {
   const { api } = repeatApi();
-  assert.equal(api.planRepeatEnded(api.REPEAT_OFF, false), 'next');
-  assert.equal(api.planRepeatEnded(api.REPEAT_ALL, false), 'next-wrap');
-  assert.equal(api.planRepeatEnded(api.REPEAT_ONE, false), 'replay');
-  assert.equal(api.planRepeatEnded(api.REPEAT_ONE, true), 'next',
-    'the second ending of repeat-one advances instead of replaying again');
+  assert.equal(api.planRepeatEnded(api.REPEAT_OFF), 'next');
+  assert.equal(api.planRepeatEnded(api.REPEAT_ALL), 'next-wrap');
+  assert.equal(api.planRepeatEnded(api.REPEAT_ONE), 'replay');
+  assert.equal(api.planRepeatEnded(api.REPEAT_ONE), 'replay',
+    'repeat-one chooses replay on every ending');
 });
 
 /* ------------------------------------------------------------------ */
@@ -216,7 +215,6 @@ test('planRepeatEnded distinguishes the three states', () => {
 test('repeat off advances without wrapping and never replays', () => {
   const { api, calls } = repeatApi();
   api.setMode(api.REPEAT_OFF);
-  api.setPending(false);
   api.handleTrackEnded();
   assert.deepEqual(calls.next, [false], 'off advances with wrap disabled');
   assert.equal(calls.play, 0, 'off does not replay the track');
@@ -230,41 +228,30 @@ test('repeat all advances with wrapping', () => {
   assert.equal(calls.play, 0, 'all does not replay the same track');
 });
 
-test('repeat one replays exactly once, then advances', () => {
-  const { api, calls } = repeatApi();
+test('repeat one replays the same track on every ending', () => {
+  const { api, calls, ctx } = repeatApi();
   api.setMode(api.REPEAT_ONE);
-  api.setPending(false);
 
-  api.handleTrackEnded(); // first ending -> the single extra play
-  assert.equal(calls.play, 1, 'the track is replayed once');
-  assert.equal(api.getPending(), true, 'the replay debt is recorded');
-  assert.equal(calls.next.length, 0, 'no advance happens on the first ending');
-
-  api.handleTrackEnded(); // second ending -> normal advance
-  assert.equal(calls.play, 1, 'the replay is not repeated a second time');
-  assert.equal(api.getPending(), false, 'the replay debt is cleared');
-  assert.deepEqual(calls.next, [false], 'playback advances after the single replay');
-
-  // A new track is armed by nextTrack/loadTrack, so every track gets at
-  // most one replay. Alternate the two endings to prove the same track
-  // never loops forever.
-  for (let i = 0; i < 5; i++) {
-    api.setPending(false);       // simulates the track change after nextTrack()
-    api.handleTrackEnded();      // first ending of the new track -> replay
-    api.handleTrackEnded();      // second ending -> advance
+  for (let i = 0; i < 6; i++) {
+    ctx.audio.currentTime = 180; // simulate the track reaching its end
+    api.handleTrackEnded();
+    assert.equal(ctx.audio.currentTime, 0, 'each ending rewinds the same track');
+    assert.equal(calls.play, i + 1, 'each ending starts another replay');
+    assert.equal(calls.progress, i + 1, 'each replay resets the progress UI');
+    assert.equal(calls.next.length, 0, 'repeat-one never advances to another track');
   }
-  assert.equal(calls.play, 6, 'exactly one replay per track');
-  assert.equal(calls.next.length, 6, 'every track advances after its replay');
 });
 
-test('entering repeat-one clears any stale replay debt', () => {
+test('leaving repeat-one restores normal ended handling', () => {
   const { api, calls } = repeatApi();
-  api.setPending(true); // stale debt from a previous track
   api.setRepeatMode(api.REPEAT_ONE);
-  assert.equal(api.getPending(), false,
-    'a freshly armed repeat-one track owes exactly one replay');
   api.handleTrackEnded();
-  assert.equal(calls.play, 1, 'the current track gets its one replay');
+  assert.equal(calls.play, 1, 'repeat-one replays the current track');
+
+  api.setRepeatMode(api.REPEAT_OFF);
+  api.handleTrackEnded();
+  assert.equal(calls.play, 1, 'off does not replay after the mode changes');
+  assert.deepEqual(calls.next, [false], 'off advances without wrapping');
 });
 
 test('the easter egg keeps its existing ended behaviour', () => {
@@ -327,4 +314,60 @@ test('updateRepeatUI keeps every repeat control in sync', () => {
   assert.match(source, /cmp\.setAttribute\('data-repeat', key\)/);
   assert.match(source, /loopBtn\.classList\.toggle\('active', mode !== REPEAT_OFF\)/);
   assert.match(source, /cmp\.classList\.toggle\('is-active', mode !== REPEAT_OFF\)/);
+});
+
+/* ------------------------------------------------------------------ */
+/* Progress UI during a repeat-one replay.                            */
+/* ------------------------------------------------------------------ */
+
+function progressApi(initialDuration) {
+  const start = html.indexOf('function fmtTime(s){');
+  const end = html.indexOf('\nfunction updateVolumeUI()', start);
+  assert.ok(start !== -1 && end > start, 'progress functions are present');
+  const ctx = {
+    audio: { currentTime: 0, duration: initialDuration },
+    knownDuration: 0,
+    currentTimeEl: { textContent: '' },
+    durationEl: { textContent: '' },
+    progressInput: { value: 0 },
+    progressFill: { style: {} },
+    progressThumb: { style: {} },
+    isFinite
+  };
+  vm.createContext(ctx);
+  vm.runInContext(html.slice(start, end) +
+    '\n;globalThis.__progressTestApi = { updateProgressUI: updateProgressUI };',
+    ctx, { filename: 'player-progress.js' });
+  return { ctx, api: ctx.__progressTestApi };
+}
+
+test('progress fill keeps tracking when replay reports an invalid duration', () => {
+  const { ctx, api } = progressApi(200);
+  ctx.audio.currentTime = 100;
+  api.updateProgressUI();
+  assert.equal(ctx.progressFill.style.width, '50%');
+  assert.equal(ctx.progressThumb.style.left, '50%');
+
+  [NaN, Infinity, 0].forEach(duration => {
+    ctx.audio.duration = duration;
+    ctx.audio.currentTime = 25;
+    api.updateProgressUI();
+    assert.equal(ctx.progressFill.style.width, '12.5%');
+    assert.equal(ctx.progressThumb.style.left, '12.5%');
+    assert.equal(ctx.durationEl.textContent, '3:20');
+  });
+
+  ctx.audio.currentTime = 0;
+  api.updateProgressUI();
+  assert.equal(ctx.progressFill.style.width, '0%', 'replay snaps the fill back to the start');
+});
+
+test('progress fill does not write NaN when no duration is known', () => {
+  const { ctx, api } = progressApi(NaN);
+  ctx.audio.currentTime = 10;
+  api.updateProgressUI();
+  assert.equal(ctx.progressFill.style.width, '0%');
+  assert.equal(ctx.progressThumb.style.left, '0%');
+  assert.equal(ctx.progressInput.value, 0);
+  assert.equal(ctx.durationEl.textContent, '0:00');
 });
