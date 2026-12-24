@@ -2921,6 +2921,7 @@
   /* Desktop bar uses the same legacy audio element and queue as the main player. */
   (function () {
     var bar = $('persistent-player'), seek = $('persistent-seek'), volume = $('persistent-volume');
+    var seeking = false;
     function sync() {
       var track = displayedPlayerTrack();
       var active = !!(track && audio.getAttribute('src'));
@@ -2940,7 +2941,9 @@
       $('persistent-time').textContent = fmtDur(audio.currentTime) || '0:00';
       $('persistent-duration').textContent = fmtDur(duration) || '0:00';
       seek.disabled = !duration;
-      if (document.activeElement !== seek) seek.value = duration ? audio.currentTime / duration * 100 : 0;
+      // Focus alone must not freeze the slider: after a seek it keeps focus,
+      // so repeat would otherwise leave the thumb stuck at the old position.
+      if (!seeking) seek.value = duration ? audio.currentTime / duration * 100 : 0;
       if (document.activeElement !== volume) volume.value = audio.volume;
       var pShuffle = $('persistent-shuffle');
       var pLoop = $('persistent-loop');
@@ -2958,11 +2961,26 @@
         pLoop.setAttribute('aria-label', repeatLabel);
       }
     }
+    function endSeek() {
+      if (!seeking) return;
+      seeking = false;
+      sync();
+    }
     $('persistent-like').addEventListener('click', function () { doTrackAction(displayedPlayerTrack(), 'like'); });
     $('persistent-play').addEventListener('click', function () { if (audio.paused) play(); else pause(); });
     $('persistent-prev').addEventListener('click', function () { prevTrack(); });
     $('persistent-next').addEventListener('click', function () { nextTrack(); });
-    seek.addEventListener('input', function () { if (Number.isFinite(audio.duration)) audio.currentTime = audio.duration * Number(seek.value) / 100; });
+    seek.addEventListener('pointerdown', function () { seeking = true; });
+    seek.addEventListener('input', function () {
+      seeking = true;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        audio.currentTime = audio.duration * Number(seek.value) / 100;
+      }
+    });
+    seek.addEventListener('change', endSeek);
+    seek.addEventListener('blur', endSeek);
+    document.addEventListener('pointerup', endSeek);
+    document.addEventListener('pointercancel', endSeek);
     volume.addEventListener('input', function () { audio.volume = Number(volume.value); });
     ['loadstart', 'loadedmetadata', 'timeupdate', 'play', 'pause', 'ended', 'emptied', 'volumechange', 'error'].forEach(function (event) { audio.addEventListener(event, sync); });
     document.addEventListener('chiroot:loop-change', sync);
